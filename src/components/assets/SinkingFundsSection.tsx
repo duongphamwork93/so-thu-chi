@@ -16,7 +16,7 @@ interface SinkingFundsSectionProps {
 export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddGoal, onEditGoal, onCelebrate }) => {
   const { data, deleteGoal } = useFinance();
   const { plus, updatePlus, paydayPlans } = usePlus();
-  const [fundModal, setFundModal] = useState<{ goalId: string; mode: 'contribute' | 'link' } | null>(null);
+  const [fundModal, setFundModal] = useState<{ goalId: string; mode: 'contribute' | 'link' | 'spend' } | null>(null);
 
   const todayStr = getTodayDateString();
   const paydayDays = useMemo(() => Array.from(new Set(paydayPlans.map(p => p.day))), [paydayPlans]);
@@ -158,11 +158,11 @@ export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddG
                 </div>
               )}
 
-              <div className="grid grid-cols-4 gap-1.5 pt-1">
+              <div className="grid grid-cols-[auto_auto_1fr_1fr_1fr] gap-1.5 pt-1">
                 <button
                   type="button"
                   onClick={() => onEditGoal(goal)}
-                  className="min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                  className="min-h-[40px] w-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center cursor-pointer"
                   title="Sửa quỹ"
                   aria-label="Sửa quỹ"
                 >
@@ -171,7 +171,7 @@ export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddG
                 <button
                   type="button"
                   onClick={() => handleDelete(goal)}
-                  className="min-h-[40px] rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 flex items-center justify-center cursor-pointer"
+                  className="min-h-[40px] w-10 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 flex items-center justify-center cursor-pointer"
                   title="Xoá quỹ"
                   aria-label="Xoá quỹ"
                 >
@@ -185,6 +185,14 @@ export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddG
                 >
                   <Link2 size={14} />
                   <span>Sổ TK</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFundModal({ goalId: goal.id, mode: 'spend' })}
+                  disabled={f.total <= 0}
+                  className="min-h-[40px] rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 text-[11px] font-bold disabled:opacity-40 active:scale-95 transition-all cursor-pointer"
+                >
+                  − Chi quỹ
                 </button>
                 <button
                   type="button"
