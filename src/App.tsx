@@ -35,6 +35,12 @@ const MainApp: React.FC = () => {
 
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [transferInitialToId, setTransferInitialToId] = useState<string | undefined>(undefined);
+  const [transferInitialFromId, setTransferInitialFromId] = useState<string | undefined>(undefined);
+  const handlePayCard = (cardId: string, fromAccountId?: string) => {
+    setTransferInitialToId(cardId);
+    setTransferInitialFromId(fromAccountId);
+    setIsTransferModalOpen(true);
+  };
   const [isGitHubModalOpen, setIsGitHubModalOpen] = useState(false);
   const [isRecurringOpen, setIsRecurringOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
@@ -138,6 +144,7 @@ const MainApp: React.FC = () => {
             }}
             onOpenRecurring={() => setIsRecurringOpen(true)}
             onScanFiles={handleScanFiles}
+            onPayCard={handlePayCard}
             initialSection="overview"
           />
         )}
@@ -236,8 +243,10 @@ const MainApp: React.FC = () => {
         onClose={() => {
           setIsTransferModalOpen(false);
           setTransferInitialToId(undefined);
+          setTransferInitialFromId(undefined);
         }}
         initialToId={transferInitialToId}
+        initialFromId={transferInitialFromId}
       />
 
       <AddAssetModal

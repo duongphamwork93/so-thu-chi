@@ -2,43 +2,56 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Check, Settings2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
-import { computeIncomeBuffer, defaultBufferAccountId, estimateDailyEssential } from '../../utils/incomeBuffer';
+import { computeIncomeBuffer, defaultBufferAccountId, estimateDailyEssential, WaterfallStep } from '../../utils/incomeBuffer';
 import { formatVND, getTodayDateString } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
 import { BottomSheet, inputClass, labelClass } from '../ui/BottomSheet';
+import { IncomeBufferSettings } from '../../types/plus';
 
 const dm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 
+const TAG_STYLE: Record<WaterfallStep['tone'], string> = {
+  urgent: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+  soon: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+  locked: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300',
+};
+
 interface IncomeBufferCardProps {
   onOpenRecurring?: () => void;
+  /** Mở form thanh toán thẻ: từ ví vùng đệm → thẻ */
+  onPayCard?: (cardId: string, fromAccountId?: string) => void;
 }
 
-/** Thẻ "Vùng đệm an toàn chờ thu nhập giữa tháng" trên trang Tổng quan. */
-export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurring }) => {
+/** Thẻ "Vùng đệm chờ lương giữa tháng" dạng Kế hoạch Thanh toán Ưu tiên (waterfall). */
+export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurring, onPayCard }) => {
   const { data, categoryMap } = useFinance();
   const { plus, updatePlus } = usePlus();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const todayStr = getTodayDateString();
 
-  const st = useMemo(
-    () => computeIncomeBuffer({ data, plus, categoryMap, todayStr }),
-    [data, plus, categoryMap, todayStr]
-  );
+  const st = useMemo(() => computeIncomeBuffer({ data, plus, categoryMap, todayStr }), [data, plus, categoryMap, todayStr]);
 
   if (!st.active) return null;
-  const ok = st.shortfall === 0;
+  const livingShort = st.livingLeft < 0;
+  const belowNorm = !livingShort && st.livingPerDay < st.dailyEssential;
+  const stepTitles: Record<number, string> = {
+    1: 'Bước 1 · Thẻ đến hạn sớm nhất',
+    2: 'Bước 2 · Thẻ tiếp theo (trả sớm, tránh dồn ngày học phí)',
+    3: `Bước 3 · Khoản cố định trước ngày ${plus.buffer.midIncomeToDay}`,
+  };
 
   return (
     <div
       className={`rounded-3xl p-4 sm:p-5 border shadow-sm space-y-3 ${
-        ok
+        st.shortfall === 0
           ? 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800'
-          : 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'
+          : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300 dark:border-rose-800'
       }`}
     >
+      {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2 min-w-0">
-          {ok ? (
+          {st.shortfall === 0 ? (
             <ShieldCheck size={18} className="text-emerald-600 shrink-0 mt-0.5" />
           ) : (
             <ShieldAlert size={18} className="text-rose-600 shrink-0 mt-0.5" />
@@ -48,8 +61,8 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
               Vùng Đệm Chờ Lương Giữa Tháng
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Thu nhập giữa tháng về khoảng {dm(st.midIncomeFrom)}–{dm(st.bufferEnd)} · cần đủ tiền đến hết{' '}
-              <strong>{dm(st.bufferEnd)}</strong> ({st.days} ngày nữa)
+              Kế hoạch thanh toán ưu tiên đến hết <strong>{dm(st.bufferEnd)}</strong> ({st.days} ngày) · lương giữa tháng về{' '}
+              {dm(st.midIncomeFrom)}–{dm(st.bufferEnd)}
             </p>
           </div>
         </div>
@@ -63,64 +76,61 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
-          <span className="text-[11px] font-semibold text-slate-500 block truncate">Đang có trong {st.accountName}</span>
-          <span className="money-mask text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
-            {formatVND(st.accountBalance)}
-          </span>
-        </div>
-        <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
-          <span className="text-[11px] font-semibold text-slate-500 block">Vùng đệm cần giữ</span>
-          <span className="money-mask text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
-            {formatVND(st.required)}
-          </span>
-        </div>
+      {/* Số dư khởi điểm */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
+        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 min-w-0 truncate">
+          Đang có trong {st.accountName}
+        </span>
+        <strong className="money-mask text-sm font-black text-slate-900 dark:text-white tabular-nums shrink-0">
+          {formatVND(st.accountBalance)}
+        </strong>
       </div>
 
-      <div
-        className={`px-3 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-start gap-1.5 ${
-          ok
-            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
-            : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
-        }`}
-        role={ok ? 'status' : 'alert'}
-      >
-        {ok ? (
-          <span>
-            Đủ vùng đệm — dư <span className="money-mask">{formatVND(st.surplus)}</span> có thể dùng hoặc chuyển vào quỹ.
-          </span>
-        ) : (
-          <span>
-            Thiếu <span className="money-mask">{formatVND(st.shortfall)}</span> vùng đệm! Nếu thu nhập giữa tháng về chậm đến{' '}
-            {dm(st.bufferEnd)}, {st.accountName} sẽ không đủ chi. Hạn chế chi / chuyển thêm tiền vào ví này ngay.
-          </span>
-        )}
-      </div>
-
-      <ul className="text-xs space-y-1">
-        {[...st.cardItems, ...st.fixedItems]
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .map((it, i) => (
-            <li key={i} className="flex justify-between gap-2">
-              <span className="text-slate-600 dark:text-slate-300 min-w-0">
-                {it.kind === 'card' ? '💳' : '📌'} {it.label} <span className="text-slate-400">· {dm(it.date)}</span>
-              </span>
-              <span className="money-mask tabular-nums font-semibold text-slate-800 dark:text-slate-100 shrink-0">
-                {formatVND(it.amount)}
-              </span>
-            </li>
-          ))}
-        <li className="flex justify-between gap-2">
-          <span className="text-slate-600 dark:text-slate-300 min-w-0">
-            🛒 Sinh hoạt thiết yếu {st.days} ngày × <span className="money-mask">{formatVND(st.dailyEssential)}</span>
-            {st.dailyEssentialIsAuto && <span className="text-slate-400"> (tự ước tính)</span>}
-          </span>
-          <span className="money-mask tabular-nums font-semibold text-slate-800 dark:text-slate-100 shrink-0">
-            {formatVND(st.essentialTotal)}
-          </span>
-        </li>
-      </ul>
+      {/* Bước 1–3 */}
+      {st.waterfall.length > 0 && (
+        <ol className="space-y-2">
+          {st.waterfall.map((w, i) => {
+            const showTitle = i === 0 || st.waterfall[i - 1].step !== w.step;
+            return (
+              <li key={`${w.kind}_${w.label}_${w.date}`} className="space-y-1">
+                {showTitle && (
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-0.5 pt-0.5">{stepTitles[w.step]}</p>
+                )}
+                <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug break-words">
+                        {w.kind === 'card' ? '💳' : '📌'} {w.label}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${TAG_STYLE[w.tone]}`}>{w.tag}</span>
+                        <span className="text-[11px] text-slate-500">Hạn {dm(w.date)}</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <span className="money-mask text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
+                        {formatVND(w.amount)}
+                      </span>
+                      {w.kind === 'card' && w.cardId && onPayCard && (
+                        <button
+                          type="button"
+                          onClick={() => onPayCard(w.cardId!, st.accountId)}
+                          className="min-h-[32px] px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold active:scale-95 transition-all cursor-pointer"
+                        >
+                          Thanh toán
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className={`text-[11px] mt-1.5 tabular-nums ${w.balanceAfter < 0 ? 'text-rose-600 font-semibold' : 'text-slate-400'}`}>
+                    Còn lại trong ví sau khoản này: <span className="money-mask">{formatVND(w.balanceAfter)}</span>
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
       {st.fixedItems.length === 0 && onOpenRecurring && (
         <button
@@ -132,7 +142,47 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
         </button>
       )}
 
-      <BufferSettingsSheet isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} onSave={patch => updatePlus({ buffer: { ...plus.buffer, ...patch } })} />
+      {/* Bước 4 */}
+      <div className="space-y-1">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-0.5">
+          Bước 4 · Sinh hoạt đến hết {dm(st.bufferEnd)}
+        </p>
+        {livingShort ? (
+          <div role="alert" className="p-3 rounded-2xl bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs sm:text-sm font-bold leading-snug">
+            Thiếu <span className="money-mask">{formatVND(-st.livingLeft)}</span> — Cần thu hồi ngay khoản mua hộ Shopee hoặc chuyển thêm
+            tiền vào {st.accountName}, tuyệt đối không rút tiết kiệm.
+          </div>
+        ) : (
+          <div
+            className={`p-3 rounded-2xl border ${
+              belowNorm
+                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'
+                : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800'
+            }`}
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <span className="text-xs text-slate-600 dark:text-slate-300">Ngân sách sinh hoạt thực tế còn lại</span>
+              <strong className="money-mask text-sm font-black tabular-nums text-slate-900 dark:text-white">
+                {formatVND(st.livingLeft)}
+              </strong>
+            </div>
+            <p className={`text-xs font-bold mt-0.5 ${belowNorm ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
+              = <span className="money-mask">{formatVND(st.livingPerDay)}</span>/ngày trong {st.days} ngày
+              {belowNorm ? (
+                <> · thấp hơn định mức <span className="money-mask">{formatVND(st.dailyEssential)}</span>/ngày</>
+              ) : (
+                <> · đủ định mức <span className="money-mask">{formatVND(st.dailyEssential)}</span>/ngày</>
+              )}
+            </p>
+          </div>
+        )}
+      </div>
+
+      <BufferSettingsSheet
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        onSave={patch => updatePlus({ buffer: { ...plus.buffer, ...patch } })}
+      />
     </div>
   );
 };
@@ -140,24 +190,26 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
 const BufferSettingsSheet: React.FC<{
   isOpen: boolean;
   onClose: () => void;
-  onSave: (patch: Partial<import('../../types/plus').IncomeBufferSettings>) => void;
+  onSave: (patch: Partial<IncomeBufferSettings>) => void;
 }> = ({ isOpen, onClose, onSave }) => {
   const { data, categoryMap } = useFinance();
   const { plus } = usePlus();
   const [accountId, setAccountId] = useState('');
+  const [cardIds, setCardIds] = useState<string[]>([]);
   const [fromDay, setFromDay] = useState('10');
   const [toDay, setToDay] = useState('12');
   const [startDay, setStartDay] = useState('25');
   const [dailyStr, setDailyStr] = useState('');
-  const auto = estimateDailyEssential(data, categoryMap, getTodayDateString(), plus.monthlyIncome);
+  const estimate = estimateDailyEssential(data, categoryMap, getTodayDateString(), plus.monthlyIncome);
 
   useEffect(() => {
     if (!isOpen) return;
     setAccountId(plus.buffer.accountId || defaultBufferAccountId(data) || '');
+    setCardIds(plus.buffer.cardIds ?? data.cards.map(c => c.id));
     setFromDay(String(plus.buffer.midIncomeFromDay));
     setToDay(String(plus.buffer.midIncomeToDay));
     setStartDay(String(plus.buffer.startDay));
-    setDailyStr(plus.buffer.dailyEssential > 0 ? formatCurrencyInput(plus.buffer.dailyEssential) : '');
+    setDailyStr(formatCurrencyInput(plus.buffer.dailyEssential || 300_000));
   }, [isOpen]);
 
   const save = () => {
@@ -165,20 +217,23 @@ const BufferSettingsSheet: React.FC<{
     const t = Math.min(28, Math.max(f, Number(toDay) || 12));
     onSave({
       accountId: accountId || undefined,
+      cardIds,
       midIncomeFromDay: f,
       midIncomeToDay: t,
       startDay: Math.min(31, Math.max(t + 1, Number(startDay) || 25)),
-      dailyEssential: parseCurrencyInput(dailyStr),
+      dailyEssential: parseCurrencyInput(dailyStr) || 300_000,
     });
     onClose();
   };
+
+  const accName = data.accts.find(a => a.id === accountId)?.name || 'ví này';
 
   return (
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
       title="Thiết lập vùng đệm"
-      subtitle="Giữ đủ tiền đến ngày muộn nhất khoản thu giữa tháng về"
+      subtitle="Kế hoạch thanh toán ưu tiên đến ngày lương giữa tháng về"
       footer={
         <button
           type="button"
@@ -199,9 +254,52 @@ const BufferSettingsSheet: React.FC<{
           ))}
         </select>
       </div>
+
+      {data.cards.length > 0 && (
+        <div>
+          <label className={labelClass}>Thẻ tín dụng thanh toán bằng {accName}</label>
+          <div className="space-y-1.5">
+            {data.cards.map(c => {
+              const on = cardIds.includes(c.id);
+              return (
+                <label
+                  key={c.id}
+                  className={`min-h-[48px] px-3 rounded-2xl border flex items-center justify-between gap-2 cursor-pointer ${
+                    on ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">💳 {c.name}</span>
+                  <input
+                    type="checkbox"
+                    className="w-5 h-5 accent-emerald-600"
+                    checked={on}
+                    onChange={e => setCardIds(prev => (e.target.checked ? [...prev, c.id] : prev.filter(x => x !== c.id)))}
+                  />
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1">Bỏ chọn thẻ không trả bằng ví này (VD: thẻ trả bằng tài khoản khác).</p>
+        </div>
+      )}
+
+      <div>
+        <label className={labelClass}>Định mức sinh hoạt thực tế mỗi ngày (₫)</label>
+        <input
+          className={inputClass}
+          inputMode="numeric"
+          value={dailyStr}
+          onChange={e => setDailyStr(formatCurrencyInput(e.target.value))}
+          placeholder="300.000"
+        />
+        <p className="text-[11px] text-slate-400 mt-1">
+          Tham khảo: chi NEC lắt nhắt 60 ngày qua ≈ {formatVND(estimate)}/ngày (đã bỏ khoản cố định & trên 3 triệu).
+        </p>
+      </div>
+
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className={labelClass}>Thu nhập giữa tháng về sớm nhất</label>
+          <label className={labelClass}>Lương giữa tháng về sớm nhất</label>
           <input className={inputClass} inputMode="numeric" value={fromDay} onChange={e => setFromDay(e.target.value)} />
         </div>
         <div>
@@ -213,21 +311,8 @@ const BufferSettingsSheet: React.FC<{
         <label className={labelClass}>Bắt đầu theo dõi từ ngày (quanh kỳ lương cuối tháng)</label>
         <input className={inputClass} inputMode="numeric" value={startDay} onChange={e => setStartDay(e.target.value)} />
       </div>
-      <div>
-        <label className={labelClass}>Chi sinh hoạt thiết yếu mỗi ngày (₫)</label>
-        <input
-          className={inputClass}
-          inputMode="numeric"
-          value={dailyStr}
-          onChange={e => setDailyStr(formatCurrencyInput(e.target.value))}
-          placeholder={`Để trống = tự ước tính (${formatVND(auto)}/ngày)`}
-        />
-        <p className="text-[11px] text-slate-400 mt-1">
-          Ước tính từ chi tiêu hũ NEC 60 ngày qua (bỏ các khoản cố định &amp; khoản lớn trên 3 triệu): {formatVND(auto)}/ngày.
-        </p>
-      </div>
       <p className="text-[11px] text-slate-500">
-        Khoản cố định (học phí, thuê bao…) lấy từ <strong>Khoản chi định kỳ</strong> đang bật, có ngày trừ trước ngày muộn nhất.
+        Khoản cố định (học phí, can thiệp…) lấy từ <strong>Khoản chi định kỳ</strong> đang bật, có ngày trừ trước ngày muộn nhất.
       </p>
     </BottomSheet>
   );

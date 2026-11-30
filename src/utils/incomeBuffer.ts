@@ -20,6 +20,15 @@ export interface BufferItem {
   amount: number;
   date: string; // YYYY-MM-DD
   kind: 'fixed' | 'card';
+  cardId?: string;
+}
+
+/** Một bước trong Kế hoạch Thanh toán Ưu tiên (waterfall). */
+export interface WaterfallStep extends BufferItem {
+  step: 1 | 2 | 3;
+  tag: string;
+  tone: 'urgent' | 'soon' | 'locked';
+  balanceAfter: number; // số dư ví sau khi trả khoản này
 }
 
 export interface IncomeBufferStatus {
@@ -39,6 +48,11 @@ export interface IncomeBufferStatus {
   required: number;
   shortfall: number; // > 0 = thiếu
   surplus: number; // > 0 = dư
+  /** Kế hoạch thanh toán ưu tiên: B1 thẻ khẩn → B2 thẻ còn lại → B3 khoản cố định khoá cứng */
+  waterfall: WaterfallStep[];
+  /** B4: tiền còn lại cho sinh hoạt đến bufferEnd = số dư − (B1+B2+B3) */
+  livingLeft: number;
+  livingPerDay: number;
 }
 
 /** Ước tính chi sinh hoạt thiết yếu mỗi ngày từ 60 ngày gần nhất (hũ NEC, bỏ khoản cố định/lớn). */
@@ -115,23 +129,52 @@ export function computeIncomeBuffer(params: {
 
   // 2) Sao kê thẻ chưa trả, đến hạn trước bufferEnd (chỉ khi trả từ ví thanh toán)
   const cardItems: BufferItem[] = [];
-  data.cards.forEach(c => {
+  const allowedCards = cfg.cardIds ? new Set(cfg.cardIds) : null;
+  data.cards.filter(c => !allowedCards || allowedCards.has(c.id)).forEach(c => {
     const st = getCardStatementSummary(c, data.records, todayStr, plus.stmtOverrides);
     if (st.remainingDue > 0 && st.dueDate <= bufferEnd) {
-      cardItems.push({ label: `Sao kê ${c.name}`, amount: st.remainingDue, date: st.dueDate, kind: 'card' });
+      cardItems.push({ label: `Sao kê ${c.name}`, amount: st.remainingDue, date: st.dueDate, kind: 'card', cardId: c.id });
     }
   });
 
   // 3) Chi sinh hoạt thiết yếu đến hết bufferEnd
-  const dailyEssentialIsAuto = !(cfg.dailyEssential > 0);
-  const dailyEssential = dailyEssentialIsAuto
-    ? estimateDailyEssential(data, categoryMap, todayStr, plus.monthlyIncome)
-    : cfg.dailyEssential;
+  const dailyEssentialIsAuto = false;
+  const dailyEssential = cfg.dailyEssential > 0 ? cfg.dailyEssential : 300_000;
   const essentialTotal = dailyEssential * days;
 
   const required =
     fixedItems.reduce((s, i) => s + i.amount, 0) + cardItems.reduce((s, i) => s + i.amount, 0) + essentialTotal;
   const balance = acct?.balance || 0;
+
+  // ----- Kế hoạch thanh toán ưu tiên (waterfall) -----
+  const sortedCards = [...cardItems].sort((a, b) => a.date.localeCompare(b.date));
+  const sortedFixed = [...fixedItems].sort((a, b) => a.date.localeCompare(b.date));
+  const firstFixedDate = sortedFixed[0]?.date;
+  const urgentLimit = addDays(todayStr, 5);
+  const [by, bm] = bufferEnd.split('-').map(Number);
+  const payEarlyBy = clampedDate(by, bm, 5); // trả sớm trước ngày 05 để không dồn cục ngày đóng học phí
+  let running = balance;
+  const waterfall: WaterfallStep[] = [];
+  sortedCards.forEach((it, idx) => {
+    const urgent = it.date <= urgentLimit || idx === 0;
+    running -= it.amount;
+    const earlyBy = firstFixedDate && payEarlyBy < it.date ? payEarlyBy : addDays(it.date, -1);
+    waterfall.push({
+      ...it,
+      step: urgent ? 1 : 2,
+      tone: urgent ? 'urgent' : 'soon',
+      tag: urgent
+        ? 'Trả ngay hôm nay'
+        : `Trả trước ngày ${earlyBy.slice(8, 10)}/${earlyBy.slice(5, 7)}`,
+      balanceAfter: running,
+    });
+  });
+  sortedFixed.forEach(it => {
+    running -= it.amount;
+    waterfall.push({ ...it, step: 3, tone: 'locked', tag: 'Khóa cứng tiền mặt', balanceAfter: running });
+  });
+  const livingLeft = running;
+  const livingPerDay = days > 0 ? Math.floor(livingLeft / days / 1000) * 1000 : livingLeft;
 
   return {
     active,
@@ -149,5 +192,8 @@ export function computeIncomeBuffer(params: {
     required,
     shortfall: Math.max(0, required - balance),
     surplus: Math.max(0, balance - required),
+    waterfall,
+    livingLeft,
+    livingPerDay,
   };
 }

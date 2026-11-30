@@ -52,6 +52,8 @@ interface OverviewViewProps {
   onOpenRecurring?: () => void;
   /** Lối tắt: ảnh hoá đơn vừa chọn → mở Ghi sổ ở chế độ Quét và quét ngay */
   onScanFiles?: (files: File[]) => void;
+  /** Mở form thanh toán thẻ (từ ví → thẻ) */
+  onPayCard?: (cardId: string, fromAccountId?: string) => void;
   initialSection?: 'overview' | 'report';
 }
 
@@ -64,6 +66,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onOpenDebts,
   onOpenRecurring,
   onScanFiles,
+  onPayCard,
   initialSection = 'overview',
 }) => {
   const { data, currentMonth, recordRecurringNow, categoryMap } = useFinance();
@@ -447,7 +450,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           {/* 1a. VÙNG ĐỆM CHỜ THU NHẬP GIỮA THÁNG */}
-          <IncomeBufferCard onOpenRecurring={onOpenRecurring} />
+          <IncomeBufferCard onOpenRecurring={onOpenRecurring} onPayCard={onPayCard} />
 
           {/* 1b. NGÂN SÁCH 6 HŨ (Trần cố định) + CHIA TIỀN LƯƠNG */}
           <JarBudgetCard onOpenJarReport={() => openSpecificReport('sixjars', 'out')} />
