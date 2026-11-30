@@ -145,6 +145,10 @@ const MainApp: React.FC = () => {
             onOpenRecurring={() => setIsRecurringOpen(true)}
             onScanFiles={handleScanFiles}
             onPayCard={handlePayCard}
+            onOpenGoals={() => {
+              setAssetsInitialSubTab('goal');
+              setActiveTab('assets');
+            }}
             initialSection="overview"
           />
         )}

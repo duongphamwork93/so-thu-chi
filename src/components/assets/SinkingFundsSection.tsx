@@ -6,6 +6,7 @@ import { SavingsGoal } from '../../types/finance';
 import { calculateDepositAccrued, formatVND, formatVNDShort, getTodayDateString } from '../../utils/formatters';
 import { countPaydaysBetween, diffDays } from '../../utils/period';
 import { GoalFundModal } from '../modals/GoalFundModal';
+import { computeFundStatuses } from '../../utils/funds';
 
 interface SinkingFundsSectionProps {
   onAddGoal: () => void;
@@ -22,22 +23,8 @@ export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddG
   const paydayDays = useMemo(() => Array.from(new Set(paydayPlans.map(p => p.day))), [paydayPlans]);
 
   const funds = useMemo(
-    () =>
-      data.goals.map(goal => {
-        const linkedDeps = (plus.goalDepositLinks[goal.id] || [])
-          .map(id => data.deps.find(d => d.id === id && !d.closed))
-          .filter((d): d is NonNullable<typeof d> => Boolean(d));
-        const linkedSum = linkedDeps.reduce((s, d) => s + d.amount + calculateDepositAccrued(d).accrued, 0);
-        const total = goal.currentAmount + linkedSum;
-        const missing = Math.max(0, goal.targetAmount - total);
-        const pct = goal.targetAmount > 0 ? Math.round((total / goal.targetAmount) * 100) : 0;
-        const hasDate = Boolean(goal.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(goal.targetDate));
-        const daysLeft = hasDate ? diffDays(todayStr, goal.targetDate!) : null;
-        const paydaysLeft = hasDate ? countPaydaysBetween(paydayDays, todayStr, goal.targetDate!) : 0;
-        const perPayday = missing > 0 && paydaysLeft > 0 ? Math.ceil(missing / paydaysLeft / 1000) * 1000 : 0;
-        return { goal, linkedDeps, linkedSum, total, missing, pct, daysLeft, paydaysLeft, perPayday, hasDate };
-      }),
-    [data.goals, data.deps, plus.goalDepositLinks, paydayDays, todayStr]
+    () => computeFundStatuses(data, plus, paydayDays, todayStr),
+    [data, plus, paydayDays, todayStr]
   );
 
   const totalSaved = funds.reduce((s, f) => s + f.total, 0);
