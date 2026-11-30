@@ -12,9 +12,10 @@ interface TransferModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialToId?: string;
+  initialFromId?: string;
 }
 
-export const TransferModal: React.FC<TransferModalProps> = ({ isOpen, onClose, initialToId }) => {
+export const TransferModal: React.FC<TransferModalProps> = ({ isOpen, onClose, initialToId, initialFromId }) => {
   const { data, transferMoney, payCreditCard } = useFinance();
   const { plus } = usePlus();
 
@@ -49,7 +50,10 @@ export const TransferModal: React.FC<TransferModalProps> = ({ isOpen, onClose, i
     if (!isOpen) return;
 
     const defaultFrom =
-      data.accts.find(a => a.id !== initialToId)?.id || data.accts[0]?.id || '';
+      (initialFromId && data.accts.some(a => a.id === initialFromId) ? initialFromId : undefined) ||
+      data.accts.find(a => a.id !== initialToId)?.id ||
+      data.accts[0]?.id ||
+      '';
     setFromId(defaultFrom);
 
     const resolvedTo =
@@ -66,7 +70,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({ isOpen, onClose, i
       setAmountStr('');
       setNote('');
     }
-  }, [isOpen, initialToId]);
+  }, [isOpen, initialToId, initialFromId]);
 
   if (!isOpen) return null;
 

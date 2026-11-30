@@ -27,7 +27,7 @@ export function getDefaultPlus(): PlusData {
     dismissedAutoTx: {},
     recurringSeeded: false,
     categoryOverrides: {},
-    buffer: { midIncomeFromDay: 10, midIncomeToDay: 12, startDay: 25, dailyEssential: 0 },
+    buffer: { midIncomeFromDay: 10, midIncomeToDay: 12, startDay: 25, dailyEssential: 300_000 },
     loanSettled: {},
     savingsTargetPct: 51,
     familyPlanApplied: false,
@@ -85,7 +85,12 @@ export function normalizePlus(raw: unknown): PlusData {
       midIncomeFromDay: Math.min(28, Math.max(1, Math.round(num(isObj(raw.buffer) ? raw.buffer.midIncomeFromDay : 10, 10)))),
       midIncomeToDay: Math.min(28, Math.max(1, Math.round(num(isObj(raw.buffer) ? raw.buffer.midIncomeToDay : 12, 12)))),
       startDay: Math.min(31, Math.max(1, Math.round(num(isObj(raw.buffer) ? raw.buffer.startDay : 25, 25)))),
-      dailyEssential: Math.max(0, num(isObj(raw.buffer) ? raw.buffer.dailyEssential : 0, 0)),
+      // 0 (bản cũ = tự ước tính) → dùng định mức mặc định 300.000đ/ngày
+      dailyEssential: num(isObj(raw.buffer) ? raw.buffer.dailyEssential : 0, 0) > 0 ? raw.buffer.dailyEssential : 300_000,
+      cardIds:
+        isObj(raw.buffer) && Array.isArray(raw.buffer.cardIds)
+          ? raw.buffer.cardIds.filter((x: unknown) => typeof x === 'string')
+          : undefined,
     },
     loanSettled: isObj(raw.loanSettled) ? { ...raw.loanSettled } : {},
     savingsTargetPct: Math.min(100, Math.max(0, num(raw.savingsTargetPct, 51))),

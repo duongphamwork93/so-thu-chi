@@ -75,8 +75,10 @@ export interface IncomeBufferSettings {
   midIncomeToDay: number;
   /** Ngày bắt đầu theo dõi vùng đệm (quanh kỳ lương cuối tháng) */
   startDay: number;
-  /** Chi sinh hoạt thiết yếu mỗi ngày; 0 = tự ước tính từ lịch sử */
+  /** Định mức chi sinh hoạt thiết yếu mỗi ngày (mặc định 300.000đ) */
   dailyEssential: number;
+  /** Thẻ tín dụng được thanh toán từ ví vùng đệm (undefined = tất cả thẻ) */
+  cardIds?: string[];
 }
 
 export type JarChoice = 'nec' | 'ffa' | 'educ' | 'play' | 'give' | 'lts' | 'none';
