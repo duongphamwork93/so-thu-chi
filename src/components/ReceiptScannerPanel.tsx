@@ -663,14 +663,14 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
                 </div>
 
                 <div
-                  className={`grid grid-cols-2 sm:grid-cols-3 gap-2.5 ${
-                    compact ? 'max-h-60' : 'max-h-80'
-                  } overflow-y-auto p-1`}
+                  className={`grid grid-cols-2 sm:grid-cols-3 auto-rows-[11rem] sm:auto-rows-[12rem] content-start gap-2.5 ${
+                    compact ? 'max-h-[23rem]' : 'max-h-[25rem]'
+                  } overflow-y-auto overscroll-contain p-1`}
                 >
                   {selectedImages.map((img, idx) => (
                     <div
                       key={img.id}
-                      className={`relative rounded-2xl overflow-hidden border bg-slate-100 dark:bg-slate-800/80 aspect-[4/5] group ${
+                      className={`relative h-full min-h-0 rounded-2xl overflow-hidden border bg-slate-100 dark:bg-slate-800/80 group ${
                         img.status === 'error'
                           ? 'border-rose-400 dark:border-rose-600'
                           : img.status === 'done'
@@ -683,7 +683,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
                       <img
                         src={img.base64}
                         alt={`Ảnh #${idx + 1}`}
-                        className="w-full h-full object-cover"
+                        className="absolute inset-0 w-full h-full object-cover object-top"
                       />
 
                       {/* Top overlay: Index badge + Remove X */}
