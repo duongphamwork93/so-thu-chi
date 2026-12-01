@@ -250,7 +250,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
         </div>
       </div>
 
-      {/* Sao lưu & Khôi phục (JSON / CSV) */}
+      {/* Sao lưu & Khôi phục (JSON / Excel) */}
       <BackupRestoreCard />
 
     </div>

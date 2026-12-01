@@ -2,11 +2,11 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { usePlus } from '../context/PlusContext';
-import { exportTransactionsCSV } from '../utils/exportData';
+import { exportTransactionsXLSX } from '../utils/exportData';
 import { showToast } from '../utils/toast';
 import { getTodayDateString } from '../utils/formatters';
 
-/** Khu "Sao lưu & Khôi phục": JSON đầy đủ (sổ chính + Sổ Plus), CSV giao dịch, khôi phục JSON. */
+/** Khu "Sao lưu & Khôi phục": JSON đầy đủ (sổ chính + Sổ Plus), Excel giao dịch, khôi phục JSON. */
 export const BackupRestoreCard: React.FC = () => {
   const { data, categoryMap } = useFinance();
   const { plus, exportFullBackup, importFullBackup, getRangeForMonth } = usePlus();
@@ -62,8 +62,14 @@ export const BackupRestoreCard: React.FC = () => {
       showToast('warning', 'Không có giao dịch để xuất');
       return;
     }
-    exportTransactionsCSV(data, categoryMap, records, selected ? selected.key : 'tat_ca');
-    showToast('success', `Đã xuất ${records.length} giao dịch ra file CSV`);
+    exportTransactionsXLSX(
+      data,
+      categoryMap,
+      records,
+      selected ? selected.key : 'tat_ca',
+      selected ? `${selected.range.label} (${selected.range.rangeLabel})` : 'Toàn bộ lịch sử'
+    );
+    showToast('success', `Đã xuất ${records.length} giao dịch ra file Excel`);
   };
 
   const btn =
@@ -74,7 +80,7 @@ export const BackupRestoreCard: React.FC = () => {
       <div>
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Sao Lưu & Khôi Phục Dữ Liệu</h4>
         <p className="text-[11px] text-slate-400 mt-0.5">
-          File JSON chứa toàn bộ sổ (kể cả kịch bản chia lương, hạn mức thẻ, quỹ mục tiêu). CSV mở được bằng Excel / Google Sheets.
+          File JSON chứa toàn bộ sổ (kể cả kịch bản chia lương, hạn mức thẻ, quỹ mục tiêu). File Excel mở được bằng Excel / Google Sheets / Numbers.
         </p>
       </div>
 
@@ -95,7 +101,7 @@ export const BackupRestoreCard: React.FC = () => {
               <FileSpreadsheet size={18} />
             </span>
             <span>
-              <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Xuất giao dịch (CSV)</span>
+              <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Xuất giao dịch (Excel)</span>
               <span className="block text-[11px] text-slate-400">
                 {selected ? `${selected.range.label} (${selected.range.rangeLabel})` : 'Toàn bộ lịch sử'}
               </span>
@@ -105,7 +111,7 @@ export const BackupRestoreCard: React.FC = () => {
             value={selected ? csvScope : 'all'}
             onChange={e => setCsvScope(e.target.value)}
             className="w-full min-h-[34px] px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
-            aria-label="Chọn kỳ để xuất CSV"
+            aria-label="Chọn kỳ để xuất Excel"
           >
             <option value="all">Tất cả lịch sử</option>
             {monthOptions.map(o => (
