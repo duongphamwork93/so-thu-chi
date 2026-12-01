@@ -115,6 +115,13 @@ export function getInitialDemoData(): StorageData {
   };
 }
 
+/** Báo cho Sổ Plus ghi nhớ giao dịch đã xoá (để không bị gộp/xuất lại). */
+export const TX_DELETED_EVENT = 'sothuchi:tx-deleted';
+function notifyTxDeleted(ids: string[]) {
+  if (ids.length === 0 || typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(TX_DELETED_EVENT, { detail: { ids, at: Date.now() } }));
+}
+
 function loadLocalData(): StorageData {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
@@ -192,6 +199,8 @@ interface FinanceContextType {
   updateTransaction: (id: string, updates: Partial<Transaction>) => void;
   deleteTransaction: (id: string) => void;
   clearAllTransactions: (options?: { revertBalances?: boolean }) => void;
+  /** Gỡ giao dịch đã xoá trước đó nhưng bị gộp/đồng bộ lại (không hoàn số dư lần nữa) */
+  purgeTransactions: (ids: string[]) => void;
 
   // Accounts
   addAccount: (acc: Omit<Account, 'id'>) => void;
@@ -930,7 +939,21 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
+  const purgeTransactions = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const drop = new Set(ids);
+    setData(prev => ({ ...prev, records: prev.records.filter(r => !drop.has(r.id)) }));
+    runCloudWrite(async uid => {
+      for (let i = 0; i < ids.length; i += 400) {
+        const batch = writeBatch(db);
+        ids.slice(i, i + 400).forEach(id => batch.delete(doc(db, 'users', uid, 'transactions', sanitizeId(id))));
+        await batch.commit().catch(err => handleFirestoreError(err, OperationType.DELETE, `users/${uid}/transactions`));
+      }
+    });
+  };
+
   const deleteTransaction = (id: string) => {
+    notifyTxDeleted([id]);
     const prevSnap = dataRef.current;
     const oldTx = prevSnap.records.find(r => r.id === id);
 
@@ -1006,6 +1029,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const clearAllTransactions = (options?: { revertBalances?: boolean }) => {
     const revertBalances = Boolean(options?.revertBalances);
     const prevSnap = dataRef.current;
+    notifyTxDeleted(prevSnap.records.map(r => r.id));
 
     const accDeltas = new Map<string, number>();
     const cardDeltas = new Map<string, number>();
@@ -2526,6 +2550,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addTransaction,
         updateTransaction,
         deleteTransaction,
+        purgeTransactions,
         clearAllTransactions,
         addAccount,
         updateAccount,

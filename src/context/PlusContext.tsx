@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from './AuthContext';
-import { useFinance } from './FinanceContext';
+import { TX_DELETED_EVENT, useFinance } from './FinanceContext';
 import { sanitizeId } from '../utils/firestoreSync';
 import { DEFAULT_MONTHLY_INCOME, PaydayPlan, PeriodMode, PlusData } from '../types/plus';
 import { getPeriodRange, PeriodRange } from '../utils/period';
@@ -32,6 +32,7 @@ export function getDefaultPlus(): PlusData {
     savingsTargetPct: 51,
     familyPlanApplied: false,
     familyPlanV2Applied: false,
+    deletedTxIds: {},
   };
 }
 
@@ -96,6 +97,7 @@ export function normalizePlus(raw: unknown): PlusData {
     savingsTargetPct: Math.min(100, Math.max(0, num(raw.savingsTargetPct, 51))),
     familyPlanApplied: Boolean(raw.familyPlanApplied),
     familyPlanV2Applied: Boolean(raw.familyPlanV2Applied),
+    deletedTxIds: isObj(raw.deletedTxIds) ? { ...raw.deletedTxIds } : {},
   };
 }
 
@@ -164,7 +166,7 @@ const PlusContext = createContext<PlusContextType | undefined>(undefined);
 
 export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, authReady } = useAuth();
-  const { data, currentMonth, importBackupJSON, setCategoryOverrides } = useFinance();
+  const { data, currentMonth, importBackupJSON, setCategoryOverrides, purgeTransactions } = useFinance();
   const [plus, setPlus] = useState<PlusData>(() => loadPlus());
   const [plusCloudState, setPlusCloudState] = useState<'off' | 'synced' | 'blocked'>('off');
 
@@ -248,6 +250,33 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, 1200);
     return () => clearTimeout(timer);
   }, [plus, user]);
+
+  // Ghi nhớ giao dịch đã xoá (giữ tối đa 5.000 mục gần nhất)
+  useEffect(() => {
+    const onDeleted = (e: Event) => {
+      const { ids, at } = (e as CustomEvent<{ ids: string[]; at: number }>).detail || { ids: [], at: 0 };
+      if (!ids?.length) return;
+      updatePlus(prev => {
+        const next = { ...prev.deletedTxIds };
+        ids.forEach(id => (next[id] = at));
+        const keys = Object.keys(next);
+        if (keys.length > 5000) {
+          keys.sort((a, b) => next[a] - next[b]).slice(0, keys.length - 5000).forEach(k => delete next[k]);
+        }
+        return { deletedTxIds: next };
+      });
+    };
+    window.addEventListener(TX_DELETED_EVENT, onDeleted);
+    return () => window.removeEventListener(TX_DELETED_EVENT, onDeleted);
+  }, [updatePlus]);
+
+  // Giao dịch đã xoá nhưng bị gộp/đồng bộ lại từ bản cũ → tự gỡ (không đụng số dư)
+  useEffect(() => {
+    const del = plus.deletedTxIds;
+    if (!del || Object.keys(del).length === 0) return;
+    const revived = data.records.filter(r => del[r.id] !== undefined && (r.createdAt || 0) <= del[r.id]).map(r => r.id);
+    if (revived.length > 0) purgeTransactions(revived);
+  }, [data.records, plus.deletedTxIds]);
 
   // Đẩy chỉnh sửa danh mục sang sổ chính để mọi màn hình dùng chung tên/hũ mới
   useEffect(() => {
