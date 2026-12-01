@@ -1,16 +1,37 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { usePlus } from '../context/PlusContext';
 import { exportTransactionsCSV } from '../utils/exportData';
 import { showToast } from '../utils/toast';
+import { getTodayDateString } from '../utils/formatters';
 
 /** Khu "Sao lưu & Khôi phục": JSON đầy đủ (sổ chính + Sổ Plus), CSV giao dịch, khôi phục JSON. */
 export const BackupRestoreCard: React.FC = () => {
   const { data, categoryMap } = useFinance();
-  const { plus, exportFullBackup, importFullBackup, isInPeriod, periodRange } = usePlus();
+  const { plus, exportFullBackup, importFullBackup, getRangeForMonth } = usePlus();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [csvScope, setCsvScope] = useState<'all' | 'period'>('all');
+  const [csvScope, setCsvScope] = useState<string>('all'); // 'all' hoặc 'YYYY-MM'
+
+  // Danh sách kỳ/tháng: từ tháng hiện tại lùi về tháng có giao dịch cũ nhất
+  const monthOptions = useMemo(() => {
+    const now = getTodayDateString().slice(0, 7);
+    const oldest = data.records.reduce((m, r) => (r.date && r.date.slice(0, 7) < m ? r.date.slice(0, 7) : m), now);
+    const out: string[] = [];
+    let [y, m] = now.split('-').map(Number);
+    // thêm 1 tháng tới để có kỳ lương đang chạy (nếu tính theo kỳ lương)
+    let [ny, nm] = m === 12 ? [y + 1, 1] : [y, m + 1];
+    const next = `${ny}-${String(nm).padStart(2, '0')}`;
+    if (data.records.some(r => r.date && r.date >= getRangeForMonth(next).start)) out.push(next);
+    for (let i = 0; i < 120; i++) {
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      out.push(key);
+      if (key <= oldest) break;
+      [y, m] = m === 1 ? [y - 1, 12] : [y, m - 1];
+    }
+    return out.map(k => ({ key: k, range: getRangeForMonth(k) }));
+  }, [data.records, getRangeForMonth]);
+  const selected = monthOptions.find(o => o.key === csvScope);
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -36,12 +57,12 @@ export const BackupRestoreCard: React.FC = () => {
     // Chỉ xuất giao dịch đang có — bỏ các giao dịch đã xoá (kể cả bản cũ bị gộp/đồng bộ lại)
     const deleted = plus.deletedTxIds || {};
     const alive = data.records.filter(r => !(deleted[r.id] !== undefined && (r.createdAt || 0) <= deleted[r.id]));
-    const records = csvScope === 'all' ? alive : alive.filter(r => isInPeriod(r.date));
+    const records = !selected ? alive : alive.filter(r => r.date >= selected.range.start && r.date <= selected.range.end);
     if (records.length === 0) {
       showToast('warning', 'Không có giao dịch để xuất');
       return;
     }
-    exportTransactionsCSV(data, categoryMap, records, csvScope === 'all' ? 'tat_ca' : periodRange.start.slice(0, 7));
+    exportTransactionsCSV(data, categoryMap, records, selected ? selected.key : 'tat_ca');
     showToast('success', `Đã xuất ${records.length} giao dịch ra file CSV`);
   };
 
@@ -76,29 +97,23 @@ export const BackupRestoreCard: React.FC = () => {
             <span>
               <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Xuất giao dịch (CSV)</span>
               <span className="block text-[11px] text-slate-400">
-                {csvScope === 'all' ? 'Toàn bộ lịch sử' : `${periodRange.label} (${periodRange.rangeLabel})`}
+                {selected ? `${selected.range.label} (${selected.range.rangeLabel})` : 'Toàn bộ lịch sử'}
               </span>
             </span>
           </button>
-          <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-200/60 dark:bg-slate-700/60 rounded-lg">
-            {(
-              [
-                { k: 'all', label: 'Tất cả' },
-                { k: 'period', label: 'Kỳ đang xem' },
-              ] as const
-            ).map(o => (
-              <button
-                key={o.k}
-                type="button"
-                onClick={() => setCsvScope(o.k)}
-                className={`min-h-[28px] rounded-md text-[11px] font-bold cursor-pointer ${
-                  csvScope === o.k ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
-                }`}
-              >
-                {o.label}
-              </button>
+          <select
+            value={selected ? csvScope : 'all'}
+            onChange={e => setCsvScope(e.target.value)}
+            className="w-full min-h-[34px] px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
+            aria-label="Chọn kỳ để xuất CSV"
+          >
+            <option value="all">Tất cả lịch sử</option>
+            {monthOptions.map(o => (
+              <option key={o.key} value={o.key}>
+                {o.range.label} ({o.range.rangeLabel})
+              </option>
             ))}
-          </div>
+          </select>
         </div>
 
         <button type="button" onClick={() => fileRef.current?.click()} className={btn}>
