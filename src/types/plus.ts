@@ -65,6 +65,8 @@ export interface PlusData {
   familyPlanApplied: boolean;
   /** Đã áp dụng tỷ lệ tách GIVE/LTS (44/37/11/5/3/0) */
   familyPlanV2Applied: boolean;
+  /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
+  deletedTxIds: Record<string, number>;
 }
 
 export interface IncomeBufferSettings {

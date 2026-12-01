@@ -8,7 +8,7 @@ import { showToast } from '../utils/toast';
 /** Khu "Sao lưu & Khôi phục": JSON đầy đủ (sổ chính + Sổ Plus), CSV giao dịch, khôi phục JSON. */
 export const BackupRestoreCard: React.FC = () => {
   const { data, categoryMap } = useFinance();
-  const { exportFullBackup, importFullBackup, isInPeriod, periodRange } = usePlus();
+  const { plus, exportFullBackup, importFullBackup, isInPeriod, periodRange } = usePlus();
   const fileRef = useRef<HTMLInputElement>(null);
   const [csvScope, setCsvScope] = useState<'all' | 'period'>('all');
 
@@ -33,7 +33,10 @@ export const BackupRestoreCard: React.FC = () => {
   };
 
   const handleCsv = () => {
-    const records = csvScope === 'all' ? data.records : data.records.filter(r => isInPeriod(r.date));
+    // Chỉ xuất giao dịch đang có — bỏ các giao dịch đã xoá (kể cả bản cũ bị gộp/đồng bộ lại)
+    const deleted = plus.deletedTxIds || {};
+    const alive = data.records.filter(r => !(deleted[r.id] !== undefined && (r.createdAt || 0) <= deleted[r.id]));
+    const records = csvScope === 'all' ? alive : alive.filter(r => isInPeriod(r.date));
     if (records.length === 0) {
       showToast('warning', 'Không có giao dịch để xuất');
       return;
