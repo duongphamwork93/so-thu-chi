@@ -230,11 +230,8 @@ Hãy trả về giá thị trường mới nhất thực tế và hợp lý cho 
 
 
 /** Đơn vị tính suy ra từ tên (VD "Bạc Doji 1 Lượng", "Vàng nhẫn SJC (chỉ)"). */
+/** Quy ước của sổ: vàng tính theo CHỈ, bạc tính theo LƯỢNG. */
 function unitOf(h: any): string {
-  const n = String(h.name || '').toLowerCase();
-  if (/\bkg\b|kilo/.test(n)) return 'kg';
-  if (n.includes('lượng') || n.includes('luong') || n.includes('cây')) return 'lượng';
-  if (n.includes('chỉ') || /\bchi\b/.test(n)) return 'chỉ';
   return h.type === 'silver' ? 'lượng' : 'chỉ';
 }
 
