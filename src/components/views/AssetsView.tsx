@@ -41,6 +41,7 @@ import { EditAssetModal, EditableAssetType } from '../modals/EditAssetModal';
 import { DepositActionModal } from '../modals/DepositActionModal';
 import { computeRollover } from '../../utils/depositRollover';
 import { GoldImportModal } from '../modals/GoldImportModal';
+import { HoldingsGrouped } from '../assets/HoldingsGrouped';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
 import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailView';
@@ -646,71 +647,13 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {data.holds.map(h => {
-                const { value, pnl, pnlPercent } = calculateHoldingValue(h);
-                const isProfitable = pnl >= 0;
-                const typeInfo = getHoldingTypeBadge(h.type);
-                return (
-                  <div
-                    key={h.id}
-                    className="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-extrabold text-base text-slate-900 dark:text-white uppercase">
-                            {h.code}
-                          </span>
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${typeInfo.color}`}>
-                            {typeInfo.label}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-400 truncate max-w-[150px]">{h.name}</p>
-                      </div>
-
-                      <div className="text-right">
-                        <p className="money-mask font-bold text-base text-slate-900 dark:text-white">
-                          {formatVND(value)}
-                        </p>
-                        <p
-                          className={`text-xs font-bold ${
-                            isProfitable ? 'text-green-600 dark:text-green-400' : 'text-rose-500'
-                          }`}
-                        >
-                          {isProfitable ? '+' : ''}
-                          {formatVND(pnl)} ({pnlPercent.toFixed(1)}%)
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-400">
-                      <span>SL: {h.quantity} | Giá TT: <strong className="text-slate-800 dark:text-slate-200">{formatVND(h.currentPrice)}</strong></span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleEditAsset('holding', h)}
-                          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 cursor-pointer flex items-center gap-1.5 font-bold active:scale-95 transition-all"
-                        >
-                          <Edit3 size={14} />
-                          <span>Sửa</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (confirm(`Bạn có chắc chắn muốn xóa mã ${h.code}?`)) deleteHolding(h.id);
-                          }}
-                          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/50 cursor-pointer flex items-center gap-1.5 font-bold active:scale-95 transition-all"
-                        >
-                          <Trash2 size={14} />
-                          <span>Xóa</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <HoldingsGrouped
+              holds={data.holds}
+              onEdit={h => handleEditAsset('holding', h)}
+              onDelete={h => {
+                if (confirm(`Bạn có chắc chắn muốn xóa ${h.code} (${h.name})?`)) deleteHolding(h.id);
+              }}
+            />
           )}
         </div>
       )}
