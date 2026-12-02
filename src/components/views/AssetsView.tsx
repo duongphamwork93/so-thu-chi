@@ -653,6 +653,10 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               onDelete={h => {
                 if (confirm(`Bạn có chắc chắn muốn xóa ${h.code} (${h.name})?`)) deleteHolding(h.id);
               }}
+              onSetPrice={(ids, price) => {
+                updateHoldingsPrices(ids.map(id => ({ id, currentPrice: price })));
+                showToast('success', `Đã cập nhật giá ${formatVND(price)}`, `Áp dụng cho ${ids.length} lần mua`);
+              }}
             />
           )}
         </div>

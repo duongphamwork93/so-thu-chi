@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
-import { Edit3, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, Edit3, Pencil, Trash2, X } from 'lucide-react';
+import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
 import { InvestmentHolding } from '../../types/finance';
 import { calculateHoldingValue, formatVND } from '../../utils/formatters';
 
@@ -68,7 +69,10 @@ export const HoldingsGrouped: React.FC<{
   holds: InvestmentHolding[];
   onEdit: (h: InvestmentHolding) => void;
   onDelete: (h: InvestmentHolding) => void;
-}> = ({ holds, onEdit, onDelete }) => {
+  /** Đặt giá thị trường hôm nay cho mọi lần mua của 1 mã */
+  onSetPrice: (ids: string[], price: number) => void;
+}> = ({ holds, onEdit, onDelete, onSetPrice }) => {
+  const [priceEdit, setPriceEdit] = useState<{ code: string; value: string } | null>(null);
   const sections = useMemo(() => {
     const byType = new Map<string, InvestmentHolding[]>();
     holds.forEach(h => byType.set(h.type, [...(byType.get(h.type) || []), h]));
@@ -127,7 +131,15 @@ export const HoldingsGrouped: React.FC<{
                         </p>
                         <p className="text-[11px] text-slate-500 tabular-nums">
                           SL {g.qty.toLocaleString('vi-VN')} · vốn TB <span className="money-mask">{formatVND(avgCost)}</span> · giá TT{' '}
-                          <strong className="money-mask text-slate-700 dark:text-slate-200">{formatVND(first.currentPrice)}</strong>
+                          <button
+                            type="button"
+                            onClick={() => setPriceEdit({ code: g.code, value: formatCurrencyInput(first.currentPrice) })}
+                            className="inline-flex items-center gap-0.5 font-bold text-slate-800 dark:text-slate-100 underline decoration-dotted underline-offset-2 cursor-pointer"
+                            title="Sửa giá hôm nay"
+                          >
+                            <span className="money-mask">{formatVND(first.currentPrice)}</span>
+                            <Pencil size={11} className="text-emerald-600" />
+                          </button>
                         </p>
                       </div>
                       <div className="text-right shrink-0">
@@ -145,6 +157,42 @@ export const HoldingsGrouped: React.FC<{
                         </div>
                       )}
                     </div>
+
+                    {priceEdit?.code === g.code && (
+                      <div className="flex items-center gap-1.5 p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
+                        <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 shrink-0">Giá hôm nay</span>
+                        <input
+                          autoFocus
+                          inputMode="numeric"
+                          value={priceEdit.value}
+                          onChange={e => setPriceEdit({ code: g.code, value: formatCurrencyInput(e.target.value) })}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              const v = parseCurrencyInput(priceEdit.value);
+                              if (v > 0) onSetPrice(g.lots.map(h => h.id), v);
+                              setPriceEdit(null);
+                            }
+                          }}
+                          className="min-w-0 flex-1 min-h-[36px] px-2.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-sm font-bold tabular-nums"
+                          aria-label={`Giá hôm nay của ${g.code}`}
+                        />
+                        <IconBtn onClick={() => setPriceEdit(null)} label="Huỷ">
+                          <X size={14} />
+                        </IconBtn>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const v = parseCurrencyInput(priceEdit.value);
+                            if (v > 0) onSetPrice(g.lots.map(h => h.id), v);
+                            setPriceEdit(null);
+                          }}
+                          className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                          aria-label="Lưu giá"
+                        >
+                          <Check size={15} />
+                        </button>
+                      </div>
+                    )}
 
                     {!single && (
                       <ul className="ml-2 pl-2.5 border-l-2 border-slate-100 dark:border-slate-800 space-y-1">
