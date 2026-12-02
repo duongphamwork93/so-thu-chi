@@ -180,7 +180,7 @@ export const RecurringEngine: React.FC = () => {
         updatePlus({ cardSelfLimits: next, cardSelfLimitsSeeded: true });
         showToast(
           'success',
-          'Đã đặt trần quẹt thẻ mỗi tháng',
+          'Đã đặt trần quẹt thẻ mỗi kỳ sao kê',
           Object.entries(next)
             .map(([id, v]) => `${data.cards.find(c => c.id === id)?.name} ${formatVND(v)}`)
             .join(' · ')
