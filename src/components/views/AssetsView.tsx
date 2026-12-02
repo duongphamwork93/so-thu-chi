@@ -44,6 +44,8 @@ import { computeRollover } from '../../utils/depositRollover';
 import { GoldImportModal } from '../modals/GoldImportModal';
 import { HoldingImageImportModal } from '../modals/HoldingImageImportModal';
 import { HoldingsGrouped } from '../assets/HoldingsGrouped';
+import { CardSelfLimitBar } from '../assets/CardSelfLimitBar';
+import { getCardMonthSpending } from '../../utils/cardSelfLimit';
 import { normalizeMetalPrice } from '../../utils/metalUnits';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
@@ -717,8 +719,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               const txCount = data.records.filter(r => r.accountId === card.id).length;
               const stmt = getCardStatementSummary(card, data.records, undefined, plus.stmtOverrides);
               const selfLimit = plus.cardSelfLimits[card.id] || 0;
-              const cycleSpend = getCardCycleSpending(card, data.records, plus.stmtOverrides);
-              const selfPct = selfLimit > 0 ? Math.round((cycleSpend / selfLimit) * 100) : 0;
+              const monthSpend = getCardMonthSpending(card.id, data.records, todayIso());
               const isUrgentDue = !stmt.isPaidInFull && stmt.remainingDue > 0 && stmt.daysUntilDue <= 5;
 
               return (
@@ -849,60 +850,21 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                     ) : null}
                   </div>
 
-                  {/* Hạn mức tự đặt (Self-Limit) cho kỳ sao kê đang chạy */}
-                  {selfLimit > 0 ? (
-                    <div>
-                      <div className="flex justify-between text-xs mb-1">
-                        <span className="text-slate-500">
-                          Hạn mức tự đặt kỳ này:{' '}
-                          <span className="money-mask font-semibold text-slate-700 dark:text-slate-200">
-                            {formatVND(cycleSpend)}
-                          </span>{' '}
-                          / <span className="money-mask">{formatVND(selfLimit)}</span>
-                        </span>
-                        <span
-                          className={`font-bold ${
-                            selfPct >= 100 ? 'text-rose-500' : selfPct >= 80 ? 'text-amber-500' : 'text-emerald-600'
-                          }`}
-                        >
-                          {selfPct}%
-                        </span>
-                      </div>
-                      <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            selfPct >= 100 ? 'bg-rose-500' : selfPct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
-                          }`}
-                          style={{ width: `${Math.min(100, selfPct)}%` }}
-                        />
-                      </div>
-                      <p className="text-[11px] mt-1 text-slate-500">
-                        {cycleSpend <= selfLimit ? (
-                          <>
-                            Còn được quẹt:{' '}
-                            <strong className="money-mask text-emerald-600 dark:text-emerald-400">
-                              {formatVND(selfLimit - cycleSpend)}
-                            </strong>
-                          </>
-                        ) : (
-                          <strong className="money-mask text-rose-500">
-                            Vượt hạn mức tự đặt {formatVND(cycleSpend - selfLimit)}
-                          </strong>
-                        )}
-                      </p>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={e => {
-                        e.stopPropagation();
-                        handleEditAsset('card', card);
-                      }}
-                      className="w-full text-left text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
-                    >
-                      + Đặt ngân sách chi tiêu mục tiêu/tháng cho thẻ này
-                    </button>
-                  )}
+                  {/* Trần quẹt thẻ tự giới hạn theo tháng */}
+                  <CardSelfLimitBar
+                    cardName={card.name}
+                    spent={monthSpend}
+                    limit={selfLimit}
+                    monthLabel={`T${todayIso().slice(5, 7)}`}
+                    onSave={v =>
+                      updatePlus(prev => {
+                        const next = { ...prev.cardSelfLimits };
+                        if (v > 0) next[card.id] = v;
+                        else delete next[card.id];
+                        return { cardSelfLimits: next };
+                      })
+                    }
+                  />
 
                   {/* Limit usage */}
                   <div>
