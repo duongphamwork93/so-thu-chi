@@ -22,6 +22,7 @@ import {
   Star,
   Gift,
   Upload,
+  Camera,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { usePlus } from '../../context/PlusContext';
@@ -41,6 +42,7 @@ import { EditAssetModal, EditableAssetType } from '../modals/EditAssetModal';
 import { DepositActionModal } from '../modals/DepositActionModal';
 import { computeRollover } from '../../utils/depositRollover';
 import { GoldImportModal } from '../modals/GoldImportModal';
+import { HoldingImageImportModal } from '../modals/HoldingImageImportModal';
 import { HoldingsGrouped } from '../assets/HoldingsGrouped';
 import { normalizeMetalPrice } from '../../utils/metalUnits';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
@@ -99,6 +101,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   const { plus, updatePlus } = usePlus();
   const [cashbackCardId, setCashbackCardId] = useState<string | null>(null);
   const [isGoldImportOpen, setIsGoldImportOpen] = useState(false);
+  const [isImageImportOpen, setIsImageImportOpen] = useState(false);
 
   useEffect(() => {
     if (initialSubTab) {
@@ -590,6 +593,16 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               >
                 <RefreshCw size={14} className={isUpdatingMarket ? 'animate-spin' : ''} />
                 <span>{isUpdatingMarket ? 'Đang cập nhật giá...' : 'Cập Nhật Giá Thị Trường'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsImageImportOpen(true)}
+                className="min-h-[38px] px-3.5 py-2 text-xs font-bold rounded-xl bg-violet-100 dark:bg-violet-950/50 text-violet-800 dark:text-violet-200 border border-violet-300 dark:border-violet-700 flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                title="Chụp màn hình app chứng khoán / quỹ / vàng bạc để thêm nhanh"
+              >
+                <Camera size={14} />
+                <span>Thêm từ ảnh</span>
               </button>
 
               <button
@@ -1114,6 +1127,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
 
       {/* Deposit Action Modal (Rút một phần & Tất toán) */}
       <GoldImportModal isOpen={isGoldImportOpen} onClose={() => setIsGoldImportOpen(false)} />
+      <HoldingImageImportModal isOpen={isImageImportOpen} onClose={() => setIsImageImportOpen(false)} />
 
       <DepositActionModal
         isOpen={actionDeposit !== null}
