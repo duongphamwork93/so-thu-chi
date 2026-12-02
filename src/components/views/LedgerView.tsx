@@ -7,6 +7,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Trash2,
+  Eraser,
   Wallet,
   ChevronDown,
   Edit3,
@@ -22,6 +23,7 @@ import { Transaction, TransactionType } from '../../types/finance';
 import { getBeneficiaries } from '../../constants/beneficiaries';
 import { EditTransactionModal } from '../modals/EditTransactionModal';
 import { ClearTransactionsModal } from '../modals/ClearTransactionsModal';
+import { CleanupDraftModal } from '../modals/CleanupDraftModal';
 
 interface LedgerViewProps {
   onOpenAddModal: (type?: TransactionType) => void;
@@ -45,6 +47,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [isClearModalOpen, setIsClearModalOpen] = useState<boolean>(false);
+  const [isCleanupOpen, setIsCleanupOpen] = useState<boolean>(false);
   const [clearNotice, setClearNotice] = useState<string | null>(null);
 
   const allAvailableCategories = useMemo(
@@ -292,14 +295,24 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                 {data.records.length.toLocaleString('vi-VN')} giao dịch
               </strong>
             </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsCleanupOpen(true)}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shrink-0"
+            >
+              <Eraser size={14} />
+              <span>Dọn nháp</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsClearModalOpen(true)}
               className="min-h-[40px] px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 border border-rose-200/80 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer shrink-0"
             >
               <Trash2 size={14} />
-              <span>Xóa hết giao dịch</span>
+              <span>Xóa hết</span>
             </button>
+            </div>
           </div>
         )}
 
@@ -473,6 +486,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
       />
 
       {/* Clear All Transactions Confirmation Modal */}
+      <CleanupDraftModal isOpen={isCleanupOpen} onClose={() => setIsCleanupOpen(false)} />
+
       <ClearTransactionsModal
         isOpen={isClearModalOpen}
         onClose={() => setIsClearModalOpen(false)}

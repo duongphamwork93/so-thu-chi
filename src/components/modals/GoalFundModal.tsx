@@ -37,7 +37,7 @@ export const GoalFundModal: React.FC<GoalFundModalProps> = ({ goalId, mode, onCl
     setSpendSource(`acc:${tech?.id || data.accts.find(a => a.type === 'bank')?.id || data.accts[0]?.id || ''}`);
     setSpendCat('khac');
     const g = data.goals.find(x => x.id === goalId);
-    setSpendNote(g ? `Chi từ quỹ: ${g.title} – ` : 'Chi từ quỹ: ');
+    setSpendNote(g ? `Chi từ quỹ: ${g.title}` : "Chi từ quỹ");
   }, [goalId, mode]);
 
   if (!goal) return null;

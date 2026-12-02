@@ -201,6 +201,8 @@ interface FinanceContextType {
   clearAllTransactions: (options?: { revertBalances?: boolean }) => void;
   /** Gỡ giao dịch đã xoá trước đó nhưng bị gộp/đồng bộ lại (không hoàn số dư lần nữa) */
   purgeTransactions: (ids: string[]) => void;
+  /** Xoá nhiều giao dịch một lần và hoàn số dư ví / dư nợ thẻ tương ứng */
+  deleteTransactions: (ids: string[]) => { deleted: number; accDeltas: Record<string, number>; cardDeltas: Record<string, number> };
 
   // Accounts
   addAccount: (acc: Omit<Account, 'id'>) => void;
@@ -950,6 +952,61 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         await batch.commit().catch(err => handleFirestoreError(err, OperationType.DELETE, `users/${uid}/transactions`));
       }
     });
+  };
+
+  const deleteTransactions: FinanceContextType['deleteTransactions'] = ids => {
+    const prevSnap = dataRef.current;
+    const drop = new Set(ids);
+    const txs = prevSnap.records.filter(r => drop.has(r.id));
+    const accDeltas: Record<string, number> = {};
+    const cardDeltas: Record<string, number> = {};
+    txs.forEach(tx => {
+      if (!tx.accountId) return;
+      if (prevSnap.accts.some(a => a.id === tx.accountId)) {
+        accDeltas[tx.accountId] = (accDeltas[tx.accountId] || 0) + (tx.type === 'in' ? -tx.amount : tx.amount);
+      } else if (prevSnap.cards.some(c => c.id === tx.accountId)) {
+        cardDeltas[tx.accountId] = (cardDeltas[tx.accountId] || 0) + (tx.type === 'out' ? -tx.amount : tx.amount);
+      }
+    });
+    if (txs.length === 0) return { deleted: 0, accDeltas, cardDeltas };
+    notifyTxDeleted(txs.map(t => t.id));
+
+    const newAcc = prevSnap.accts.filter(a => accDeltas[a.id]).map(a => ({ id: a.id, balance: a.balance + accDeltas[a.id] }));
+    const newCard = prevSnap.cards
+      .filter(c => cardDeltas[c.id])
+      .map(c => ({ id: c.id, currentBalance: Math.max(0, c.currentBalance + cardDeltas[c.id]) }));
+
+    setData(prev => ({
+      ...prev,
+      records: prev.records.filter(r => !drop.has(r.id)),
+      accts: prev.accts.map(a => (accDeltas[a.id] ? { ...a, balance: a.balance + accDeltas[a.id] } : a)),
+      cards: prev.cards.map(c =>
+        cardDeltas[c.id] ? { ...c, currentBalance: Math.max(0, c.currentBalance + cardDeltas[c.id]) } : c
+      ),
+    }));
+
+    runCloudWrite(async uid => {
+      const refs = txs.map(t => doc(db, 'users', uid, 'transactions', sanitizeId(t.id)));
+      for (let i = 0; i < refs.length; i += 400) {
+        const batch = writeBatch(db);
+        refs.slice(i, i + 400).forEach(r => batch.delete(r));
+        await batch.commit().catch(err => handleFirestoreError(err, OperationType.DELETE, `users/${uid}/transactions`));
+      }
+      if (newAcc.length || newCard.length) {
+        const batch = writeBatch(db);
+        newAcc.forEach(a =>
+          batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(a.id)), { balance: a.balance, updatedAt: serverTimestamp() })
+        );
+        newCard.forEach(c =>
+          batch.update(doc(db, 'users', uid, 'cards', sanitizeId(c.id)), {
+            currentBalance: c.currentBalance,
+            updatedAt: serverTimestamp(),
+          })
+        );
+        await batch.commit().catch(err => handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/accounts`));
+      }
+    });
+    return { deleted: txs.length, accDeltas, cardDeltas };
   };
 
   const deleteTransaction = (id: string) => {
@@ -2551,6 +2608,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateTransaction,
         deleteTransaction,
         purgeTransactions,
+        deleteTransactions,
         clearAllTransactions,
         addAccount,
         updateAccount,
