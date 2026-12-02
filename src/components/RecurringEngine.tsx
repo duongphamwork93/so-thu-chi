@@ -19,7 +19,7 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices } = useFinance();
+  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, updateTransaction } = useFinance();
   const { plus, updatePlus } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -133,6 +133,37 @@ export const RecurringEngine: React.FC = () => {
     updateSettings({ jarTargets: { ...DEFAULT_JARS } });
     updatePlus({ monthlyIncome: 48_000_000, familyPlanV2Applied: true });
   }, [ready, plus.familyPlanApplied, plus.familyPlanV2Applied]);
+
+  // 1e) Kế hoạch ngân sách gia đình V3 — MỘT LẦN:
+  //   • 6 hũ 44/32/16/5/3/0 (EDUC đủ gánh học phí Bun 4,98tr + can thiệp 2,4tr) nếu đang dùng bộ cũ 37/11
+  //   • Bỏ thẻ HSBC khỏi vùng đệm ví Tech STK (HSBC trả bằng tài khoản khác)
+  //   • Gắn "Không tính báo cáo" cho các giao dịch trả nợ thẻ cũ (tx_pay_)
+  useEffect(() => {
+    if (!ready || plus.familyPlanV3Applied) return;
+    const msg: string[] = [];
+    const jt = data.settings.jarTargets;
+    if (!jt || (jt.lts === 37 && jt.educ === 11)) {
+      updateSettings({ jarTargets: { ...DEFAULT_JARS } });
+      msg.push('6 hũ: NEC 44 · LTS 32 · EDUC 16 · GIVE 5 · PLAY 3 · FFA 0');
+    }
+    const isHsbc = (c: { id: string; name: string }) =>
+      c.id === 'card_mwak23ykca4t' || removeVietnameseAccents(c.name).toLowerCase().includes('hsbc');
+    const hsbc = data.cards.filter(isHsbc);
+    let nextBuffer = plus.buffer;
+    if (hsbc.length > 0) {
+      const base = plus.buffer.cardIds ?? data.cards.map(c => c.id);
+      const cardIds = base.filter(id => !hsbc.some(h => h.id === id));
+      if (cardIds.length !== base.length || !plus.buffer.cardIds) {
+        nextBuffer = { ...plus.buffer, cardIds };
+        msg.push('Bỏ HSBC khỏi vùng đệm Tech STK');
+      }
+    }
+    const pays = data.records.filter(r => r.id.startsWith('tx_pay_') && !r.excludeFromReport);
+    pays.forEach(r => updateTransaction(r.id, { excludeFromReport: true }));
+    if (pays.length) msg.push(`${pays.length} giao dịch trả nợ thẻ không tính vào báo cáo`);
+    updatePlus({ buffer: nextBuffer, monthlyIncome: plus.monthlyIncome || 48_000_000, familyPlanV3Applied: true });
+    if (msg.length) showToast('success', 'Đã cập nhật kế hoạch ngân sách', msg.join(' · '));
+  }, [ready, plus.familyPlanV3Applied]);
 
   // 2) Tự động ghi sổ
   useEffect(() => {

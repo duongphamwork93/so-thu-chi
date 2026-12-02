@@ -6,8 +6,8 @@ export type JarKey = keyof JarTargets;
 
 export const DEFAULT_JARS: JarTargets = {
   nec: 44,
-  lts: 37,
-  educ: 11,
+  lts: 32,
+  educ: 16,
   give: 5,
   play: 3,
   ffa: 0,
