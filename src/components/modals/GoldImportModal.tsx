@@ -46,7 +46,7 @@ function codeFor(brand: string): string {
 
 /** Nhập "Sổ Vàng" xuất từ app khác (cột: Lưu trữ, Thương hiệu, Ngày, Đơn vị, Số lượng, Giá, Ghi chú). */
 export const GoldImportModal: React.FC<GoldImportModalProps> = ({ isOpen, onClose }) => {
-  const { data, addHolding } = useFinance();
+  const { data, addHolding, deleteHolding } = useFinance();
   const fileRef = useRef<HTMLInputElement>(null);
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [fileName, setFileName] = useState('');
@@ -122,6 +122,15 @@ export const GoldImportModal: React.FC<GoldImportModalProps> = ({ isOpen, onClos
         const cost = g.lots.reduce((s, l) => s + l.qty * l.price, 0);
         const soldQty = sold.filter(s => s.key === g.key).reduce((s, x) => s + x.qty, 0);
         g.qty = Math.max(0, q - soldQty);
+        // Trừ lượng đã bán theo thứ tự mua trước – bán trước
+        let left = soldQty;
+        g.lots = g.lots
+          .map(l => {
+            const take = Math.min(l.qty, left);
+            left -= take;
+            return { ...l, qty: l.qty - take };
+          })
+          .filter(l => l.qty > 0);
         g.avgCost = q > 0 ? Math.round(cost / q) : 0;
         // Giá hiện tại tạm lấy giá lần mua gần nhất (bỏ qua hàng được tặng giá tượng trưng)
         const paid = g.lots.filter(l => l.price > 10_000);
@@ -142,25 +151,41 @@ export const GoldImportModal: React.FC<GoldImportModalProps> = ({ isOpen, onClos
     }
   };
 
-  const toAdd = (groups || []).filter(g => !g.exists);
-  const totalCost = toAdd.reduce((s, g) => s + g.qty * g.avgCost, 0);
+  // Mỗi dòng trong file = 1 mục riêng
+  const items = (groups || []).flatMap(g =>
+    g.lots.map((l, i) => ({
+      key: `${g.key}|${i}`,
+      g,
+      lot: l,
+      gift: l.price <= 10_000,
+      name: `${g.name.replace(/\s*\((chỉ|lượng|chi|luong)\)$/i, '')} · mua ${dmy(l.date)}`,
+    }))
+  );
+  // Các mục đã nhập từ Sổ Vàng trước đây → thay bằng nội dung file mới (tránh trùng)
+  const previous = data.holds.filter(h => (h.note || '').startsWith('Nhập từ Sổ Vàng'));
+  const totalCost = items.reduce((s, it) => s + it.lot.qty * it.lot.price, 0);
 
   const handleImport = () => {
-    toAdd.forEach(g => {
-      const lotsNote = g.lots
-        .map(l => `${dmy(l.date)} ×${l.qty}${l.price > 10_000 ? ` @${formatVND(l.price)}` : ' (được tặng)'}`)
-        .join('; ');
+    previous.forEach(h => deleteHolding(h.id));
+    items.forEach(it => {
       addHolding({
-        code: g.code.slice(0, 40),
-        name: g.name.slice(0, 120),
-        type: g.type,
-        quantity: g.qty,
-        buyPrice: g.avgCost,
-        currentPrice: g.lastPrice,
-        note: `Nhập từ Sổ Vàng: ${lotsNote}`.slice(0, 300),
+        code: it.g.code.slice(0, 40),
+        name: it.name.slice(0, 120),
+        type: it.g.type,
+        quantity: it.lot.qty,
+        buyPrice: it.lot.price,
+        // Giá hiện tại tạm lấy giá lần mua gần nhất cùng loại — bấm "Cập Nhật Giá Thị Trường" để lấy giá mới
+        currentPrice: it.g.lastPrice,
+        note: `Nhập từ Sổ Vàng: mua ${dmy(it.lot.date)} ×${it.lot.qty}${it.gift ? ' (được tặng)' : ` @${formatVND(it.lot.price)}`}${
+          it.lot.note && !it.gift ? ` · ${it.lot.note}` : ''
+        }`.slice(0, 300),
       });
     });
-    showToast('success', `Đã thêm ${toAdd.length} loại vàng / bạc`, 'Bấm "Cập Nhật Giá Thị Trường" để lấy giá mới nhất.');
+    showToast(
+      'success',
+      `Đã thêm ${items.length} dòng vàng / bạc`,
+      `${previous.length ? `Thay ${previous.length} mục nhập trước. ` : ''}Bấm "Cập Nhật Giá Thị Trường" để lấy giá mới nhất.`
+    );
     reset();
     onClose();
   };
@@ -173,16 +198,16 @@ export const GoldImportModal: React.FC<GoldImportModalProps> = ({ isOpen, onClos
         onClose();
       }}
       title="Nhập Sổ Vàng từ Excel"
-      subtitle="Tự gộp theo loại, tính giá vốn trung bình"
+      subtitle="Mỗi dòng trong file thành 1 mục riêng"
       footer={
         groups ? (
           <button
             type="button"
             onClick={handleImport}
-            disabled={toAdd.length === 0}
+            disabled={items.length === 0}
             className="w-full min-h-[46px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Upload size={16} /> Thêm {toAdd.length} loại vào Đầu tư & Vàng
+            <Upload size={16} /> Thêm {items.length} dòng vào Đầu tư & Vàng
           </button>
         ) : undefined
       }
@@ -211,23 +236,29 @@ export const GoldImportModal: React.FC<GoldImportModalProps> = ({ isOpen, onClos
       {groups && (
         <>
           <ul className="rounded-2xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
-            {groups.map(g => (
-              <li key={g.key} className={`px-3 py-2.5 ${g.exists ? 'opacity-50' : ''}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-slate-900 dark:text-white min-w-0 truncate">
-                    {g.type === 'silver' ? '🥈' : '🥇'} {g.name}
+            {items.map(it => (
+              <li key={it.key} className="px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[13px] font-bold text-slate-900 dark:text-white truncate">
+                    {it.g.type === 'silver' ? '🥈' : '🥇'} {it.g.name}
                   </p>
-                  <span className="money-mask text-sm font-extrabold tabular-nums shrink-0">{formatVND(g.qty * g.avgCost)}</span>
+                  <p className="text-[11px] text-slate-500">
+                    {dmy(it.lot.date)} · {it.lot.qty} {it.g.unit.toLowerCase()}
+                    {it.gift ? ' · được tặng' : <> × <span className="money-mask">{formatVND(it.lot.price)}</span></>}
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  {g.qty} {g.unit.toLowerCase()} · giá vốn TB <span className="money-mask">{formatVND(g.avgCost)}</span> · {g.lots.length} lần mua
-                  {g.exists && ' · đã có trong danh mục, bỏ qua'}
-                </p>
+                <span className="money-mask text-[13px] font-extrabold tabular-nums shrink-0">{formatVND(it.lot.qty * it.lot.price)}</span>
               </li>
             ))}
           </ul>
           <p className="text-xs text-slate-600 dark:text-slate-300 px-0.5">
-            Tổng giá vốn: <strong className="money-mask">{formatVND(totalCost)}</strong>. Không trừ tiền ví nào (chỉ ghi nhận tài sản đang có).
+            Tổng giá vốn: <strong className="money-mask">{formatVND(totalCost)}</strong>. Không trừ tiền ví nào.
+            {previous.length > 0 && (
+              <>
+                {' '}
+                Sẽ <strong>thay {previous.length} mục</strong> đã nhập từ Sổ Vàng trước đó.
+              </>
+            )}
           </p>
         </>
       )}
