@@ -160,7 +160,7 @@ export const HoldingImageImportModal: React.FC<{ isOpen: boolean; onClose: () =>
 
       {rows && (
         <>
-          <p className="text-[11px] text-slate-500">Kiểm tra lại số liệu, sửa nếu cần rồi bấm Thêm.</p>
+          <p className="text-[11px] text-slate-500">Kiểm tra lại — sửa trực tiếp mã, loại, tên, số lượng, giá nếu AI đọc sai, rồi bấm Thêm.</p>
           <ul className="space-y-2">
             {rows.map(r => {
               const unit = metalUnit(r.type);
@@ -171,17 +171,44 @@ export const HoldingImageImportModal: React.FC<{ isOpen: boolean; onClose: () =>
                     r.on ? 'border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900' : 'border-slate-200 dark:border-slate-800 opacity-60'
                   } space-y-1.5`}
                 >
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" className="w-4 h-4 accent-emerald-600" checked={r.on} onChange={e => update(r.key, { on: e.target.checked })} />
-                    <span className="text-sm font-extrabold text-slate-900 dark:text-white">{r.code}</span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                      {TYPE_LABEL[r.type] || r.type}
-                    </span>
-                    {r.dup && <span className="text-[10px] font-bold text-amber-600">đã có trong danh mục</span>}
-                    <span className="ml-auto money-mask text-xs font-bold tabular-nums">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 accent-emerald-600 shrink-0"
+                      checked={r.on}
+                      onChange={e => update(r.key, { on: e.target.checked })}
+                      aria-label={`Chọn ${r.code}`}
+                    />
+                    <input
+                      className="w-24 min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-extrabold uppercase"
+                      value={r.code}
+                      onChange={e => update(r.key, { code: e.target.value.toUpperCase().replace(/\s+/g, '') })}
+                      aria-label="Mã"
+                    />
+                    <select
+                      className="min-h-[34px] px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold"
+                      value={r.type}
+                      onChange={e => update(r.key, { type: e.target.value as InvestmentType })}
+                      aria-label="Loại"
+                    >
+                      {Object.entries(TYPE_LABEL).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="ml-auto money-mask text-xs font-bold tabular-nums shrink-0">
                       {formatVND(num(r.quantity) * num(r.currentPrice))}
                     </span>
-                  </label>
+                  </div>
+                  <input
+                    className="w-full min-h-[32px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    value={r.name}
+                    placeholder="Tên đầy đủ (VD: Quỹ trái phiếu Techcom)"
+                    onChange={e => update(r.key, { name: e.target.value })}
+                    aria-label="Tên đầy đủ"
+                  />
+                  {r.dup && <p className="text-[10px] font-bold text-amber-600">Đã có trong danh mục — bỏ chọn sẵn</p>}
                   <div className="grid grid-cols-3 gap-1.5">
                     <label className="text-[10px] text-slate-500">
                       Số lượng{unit ? ` (${unit})` : ''}

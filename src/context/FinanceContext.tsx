@@ -27,6 +27,7 @@ import {
   Transaction,
 } from '../types/finance';
 import { formatVND, getCurrentMonthString, getTodayDateString, shiftMonthString } from '../utils/formatters';
+import { findManualPayment } from '../utils/recurringMatch';
 import {
   computeStatementSnapshot,
   getCardStatementSummary,
@@ -2296,6 +2297,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!(rec.amount > 0)) return false;
       if (existingIds.has(recurringTxId(rec.id, monthKey))) return false; // đã có giao dịch tháng này
       if (options.recIds) return options.recIds.includes(rec.id) && Boolean(options.force);
+      if (findManualPayment(rec, monthKey, snap.records)) return false; // bạn đã tự ghi khoản trả tháng này
       if (rec.autoRecord === false) return false; // đang tạm dừng
       if ((rec.lastRecorded || '').slice(0, 7) >= monthKey) return false; // đã đánh dấu ghi tháng này
       return recurringDueDate(rec.dayOfMonth, monthKey) <= todayStr;

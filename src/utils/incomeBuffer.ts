@@ -4,6 +4,7 @@ import { PlusData } from '../types/plus';
 import { classifyJar, DEFAULT_JARS } from './jars';
 import { addDays, clampedDate, diffDays } from './period';
 import { getCardStatementSummary } from './creditCardStatement';
+import { findManualPayment } from './recurringMatch';
 
 /** Mã giao dịch tự ghi của khoản định kỳ (trùng quy ước trong FinanceContext). */
 const recTxId = (recId: string, monthKey: string) =>
@@ -53,6 +54,8 @@ export interface IncomeBufferStatus {
   /** B4: tiền còn lại cho sinh hoạt đến bufferEnd = số dư − (B1+B2+B3) */
   livingLeft: number;
   livingPerDay: number;
+  /** Khoản cố định đã trả xong trong giai đoạn này (tự ghi hoặc bạn tự chuyển khoản) */
+  paidItems: { label: string; amount: number; paidDate: string }[];
 }
 
 /** Ước tính chi sinh hoạt thiết yếu mỗi ngày từ 60 ngày gần nhất (hũ NEC, bỏ khoản cố định/lớn). */
@@ -113,6 +116,7 @@ export function computeIncomeBuffer(params: {
 
   // 1) Khoản cố định (định kỳ đang bật) đến hạn trong (hôm nay, bufferEnd]
   const fixedItems: BufferItem[] = [];
+  const paidItems: IncomeBufferStatus['paidItems'] = [];
   const existing = new Set(data.records.map(r => r.id));
   data.recs
     .filter(r => r.type === 'out' && r.autoRecord !== false && r.amount > 0)
@@ -122,7 +126,13 @@ export function computeIncomeBuffer(params: {
         const monthKey = `${yy}-${String(mm).padStart(2, '0')}`;
         const due = clampedDate(yy, mm, r.dayOfMonth);
         if (due < todayStr || due > bufferEnd) continue;
-        if (existing.has(recTxId(r.id, monthKey))) continue; // đã trừ tiền rồi
+        const autoTx = data.records.find(t => t.id === recTxId(r.id, monthKey));
+        const paid = autoTx || findManualPayment(r, monthKey, data.records); // tự ghi, hoặc bạn đã tự chuyển khoản
+        if (paid) {
+          paidItems.push({ label: r.name, amount: paid.amount, paidDate: paid.date });
+          continue;
+        }
+        if (existing.has(recTxId(r.id, monthKey))) continue;
         fixedItems.push({ label: r.name, amount: r.amount, date: due, kind: 'fixed' });
       }
     });
@@ -195,5 +205,6 @@ export function computeIncomeBuffer(params: {
     waterfall,
     livingLeft,
     livingPerDay,
+    paidItems,
   };
 }

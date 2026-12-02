@@ -18,7 +18,8 @@ QUY TẮC ĐƠN VỊ (RẤT QUAN TRỌNG — mọi giá trả về là ĐỒNG V
 3. VÀNG: giá theo CHỈ (nếu ảnh ghi theo lượng/cây thì chia 10). BẠC: giá theo LƯỢNG.
 4. Không lặp lại cùng một lô hai lần (ảnh tổng quan và ảnh chi tiết của cùng mã → chỉ lấy chi tiết).
 5. Không đoán số không có trên ảnh: thiếu giá hiện tại thì để bằng giá vốn.
-6. "type": stock | fund | gold | silver | crypto. "name": tên đầy đủ nếu ảnh có (VD "Quỹ trái phiếu Techcom TCBF"), không có thì để trống.
+6. "code" là MÃ CỤ THỂ in trên ảnh (VD: MBB, SSI, TCBF, VCBF-TBF, E1VFVN30, VANG_NHAN_SJC). TUYỆT ĐỐI không dùng chữ chung chung như "CCQ", "QUY", "CP", "CO PHIEU". Màn hình chi tiết lô của quỹ thường không ghi mã → lấy mã ở ảnh tổng quan cùng quỹ (VD "TCBF").
+7. "type": stock | fund | gold | silver | crypto. "name": tên đầy đủ nếu ảnh có (VD "Quỹ trái phiếu Techcom TCBF"), không có thì để trống.
 Trả về JSON đúng schema.`;
 
 export default async function handler(req: any, res: any) {
