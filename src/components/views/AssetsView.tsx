@@ -42,6 +42,7 @@ import { DepositActionModal } from '../modals/DepositActionModal';
 import { computeRollover } from '../../utils/depositRollover';
 import { GoldImportModal } from '../modals/GoldImportModal';
 import { HoldingsGrouped } from '../assets/HoldingsGrouped';
+import { normalizeMetalPrice } from '../../utils/metalUnits';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
 import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailView';
@@ -157,10 +158,10 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
       const updated = json.updatedHoldings || [];
       if (updated.length > 0) {
         updateHoldingsPrices(
-          updated.map((item: any) => ({
-            id: item.id,
-            currentPrice: item.newPrice,
-          }))
+          updated.map((item: any) => {
+            const h = data.holds.find(x => x.id === item.id);
+            return { id: item.id, currentPrice: normalizeMetalPrice(h?.type, Number(item.newPrice) || 0) };
+          })
         );
         const timeStr = json.updatedAt || new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
         setLastMarketTime(timeStr);

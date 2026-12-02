@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Edit3, Pencil, Trash2, X } from 'lucide-react';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
+import { metalUnit } from '../../utils/metalUnits';
 import { InvestmentHolding } from '../../types/finance';
 import { calculateHoldingValue, formatVND } from '../../utils/formatters';
 
@@ -130,7 +131,7 @@ export const HoldingsGrouped: React.FC<{
                           {g.code} <span className="font-medium text-slate-400">· {baseName(first.name)}</span>
                         </p>
                         <p className="text-[11px] text-slate-500 tabular-nums">
-                          SL {g.qty.toLocaleString('vi-VN')} · vốn TB <span className="money-mask">{formatVND(avgCost)}</span> · giá TT{' '}
+                          SL {g.qty.toLocaleString('vi-VN')}{metalUnit(sec.type) ? ` ${metalUnit(sec.type)}` : ''} · vốn TB <span className="money-mask">{formatVND(avgCost)}</span> · giá TT{' '}
                           <button
                             type="button"
                             onClick={() => setPriceEdit({ code: g.code, value: formatCurrencyInput(first.currentPrice) })}
@@ -160,7 +161,9 @@ export const HoldingsGrouped: React.FC<{
 
                     {priceEdit?.code === g.code && (
                       <div className="flex items-center gap-1.5 p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
-                        <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 shrink-0">Giá hôm nay</span>
+                        <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 shrink-0">
+                          Giá hôm nay{metalUnit(sec.type) ? ` /${metalUnit(sec.type)}` : ''}
+                        </span>
                         <input
                           autoFocus
                           inputMode="numeric"
@@ -204,7 +207,8 @@ export const HoldingsGrouped: React.FC<{
                               <div className="min-w-0 flex-1">
                                 <p className="text-slate-600 dark:text-slate-300 tabular-nums truncate">
                                   {d ? `${d} · ` : ''}
-                                  {h.quantity.toLocaleString('vi-VN')} ×{' '}
+                                  {h.quantity.toLocaleString('vi-VN')}
+                                {metalUnit(h.type) ? ` ${metalUnit(h.type)}` : ''} ×{' '}
                                   {h.buyPrice > 0 ? <span className="money-mask">{formatVND(h.buyPrice)}</span> : 'được tặng'}
                                 </p>
                                 <p className="tabular-nums truncate">

@@ -7,6 +7,7 @@ import { formatVND, getTodayDateString } from '../utils/formatters';
 import { showToast } from '../utils/toast';
 import { DEFAULT_JARS } from '../utils/jars';
 import { computeRollover } from '../utils/depositRollover';
+import { normalizeMetalPrice } from '../utils/metalUnits';
 
 const findByName = <T extends { id: string; name: string }>(list: T[], kw: string) =>
   list.find(x => removeVietnameseAccents(x.name).includes(kw));
@@ -18,7 +19,7 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit } = useFinance();
+  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices } = useFinance();
   const { plus, updatePlus } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -80,6 +81,17 @@ export const RecurringEngine: React.FC = () => {
     updatePlus({ draftCleanupV1Applied: true });
     if (msg.length) showToast('success', 'Đã chuẩn hoá dữ liệu', msg.join(' · '));
   }, [ready, plus.draftCleanupV1Applied]);
+
+  // 1d) Giá vàng (tính theo CHỈ) từng bị ghi nhầm theo LƯỢNG → chia 10. Chạy mỗi khi danh mục thay đổi, chỉ đụng giá sai.
+  useEffect(() => {
+    if (!ready) return;
+    const fixes = data.holds
+      .map(h => ({ id: h.id, currentPrice: normalizeMetalPrice(h.type, h.currentPrice), old: h.currentPrice }))
+      .filter(x => x.currentPrice !== x.old);
+    if (fixes.length === 0) return;
+    updateHoldingsPrices(fixes.map(({ id, currentPrice }) => ({ id, currentPrice })));
+    showToast('info', `Đã sửa giá ${fixes.length} mục vàng`, 'Giá đang ghi theo lượng → đổi về giá 1 chỉ.');
+  }, [ready, data.holds]);
 
   // 1b) Kế hoạch tài chính gia đình — áp dụng MỘT LẦN lên dữ liệu hiện có
   useEffect(() => {

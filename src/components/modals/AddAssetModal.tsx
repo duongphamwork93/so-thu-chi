@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { metalUnit } from '../../utils/metalUnits';
 import { createPortal } from 'react-dom';
 import { X, Check, Building2, PiggyBank, TrendingUp, CreditCard as CardIcon, HandCoins, Target, Wallet } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
@@ -569,7 +570,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Số lượng
+                      Số lượng{metalUnit(invType) ? ` (${metalUnit(invType)})` : ''}
                     </label>
                     <input
                       type="number"
@@ -582,7 +583,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Giá mua (₫)
+                      Giá mua (₫{metalUnit(invType) ? `/${metalUnit(invType)}` : ''})
                     </label>
                     <input
                       type="text"
@@ -596,7 +597,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Giá hiện tại (₫)
+                      Giá hiện tại (₫{metalUnit(invType) ? `/${metalUnit(invType)}` : ''})
                     </label>
                     <input
                       type="text"
