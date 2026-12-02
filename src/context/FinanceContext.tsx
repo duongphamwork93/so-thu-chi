@@ -1829,8 +1829,6 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       note: note?.trim() || `Thanh toán sao kê thẻ ${card.name}`,
       accountId: fromAccountId,
       createdAt: Date.now(),
-      // Trả nợ thẻ: khoản chi đã tính lúc quẹt thẻ → không cộng trùng vào báo cáo 6 hũ
-      excludeFromReport: true,
     };
 
     setData(prev => ({

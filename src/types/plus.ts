@@ -65,8 +65,10 @@ export interface PlusData {
   familyPlanApplied: boolean;
   /** Đã áp dụng tỷ lệ tách GIVE/LTS (bộ cũ 44/37/11/5/3/0) */
   familyPlanV2Applied: boolean;
-  /** Đã áp dụng 44/32/16/5/3/0, bỏ HSBC khỏi vùng đệm, gắn cờ trả nợ thẻ */
+  /** Đã áp dụng tỷ lệ 6 hũ 44/32/16/5/3/0 */
   familyPlanV3Applied: boolean;
+  /** Đã hoàn tác phần "bỏ HSBC khỏi vùng đệm + gắn cờ trả nợ thẻ" của bản V3 đầu tiên */
+  familyPlanV3Reverted: boolean;
   /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
   deletedTxIds: Record<string, number>;
   /** Đã chạy dọn 5 giao dịch nháp 2024 (VIB Max) & tái tục sổ đáo hạn */
