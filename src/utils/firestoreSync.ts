@@ -154,10 +154,10 @@ export function toFirestoreSettings(settings: AppSettings, ownerId: string, isCr
       ? {
           nec: safeNum(settings.jarTargets.nec, 44),
           ffa: safeNum(settings.jarTargets.ffa, 0),
-          educ: safeNum(settings.jarTargets.educ, 11),
+          educ: safeNum(settings.jarTargets.educ, 16),
           play: safeNum(settings.jarTargets.play, 3),
           give: safeNum(settings.jarTargets.give, 5),
-          lts: safeNum(settings.jarTargets.lts, 37),
+          lts: safeNum(settings.jarTargets.lts, 32),
         }
       : undefined;
 
@@ -249,10 +249,10 @@ export function fromFirestoreSettings(data: Record<string, any>): AppSettings {
         ? {
             nec: Number(data.jarTargets.nec ?? 44),
             ffa: Number(data.jarTargets.ffa ?? 0),
-            educ: Number(data.jarTargets.educ ?? 11),
+            educ: Number(data.jarTargets.educ ?? 16),
             play: Number(data.jarTargets.play ?? 3),
             give: Number(data.jarTargets.give ?? 5),
-            lts: Number(data.jarTargets.lts ?? 37),
+            lts: Number(data.jarTargets.lts ?? 32),
           }
         : undefined,
   };
