@@ -67,7 +67,11 @@ export default async function handler(req: any, res: any) {
     const applyFallback = () => {
       return holdings.map((h: any) => {
         const cleanCode = (h.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-        const matched = BENCHMARK_MAP[cleanCode] || Object.entries(BENCHMARK_MAP).find(([k]) => cleanCode.includes(k))?.[1];
+        const isMetal = h.type === 'gold' || h.type === 'silver';
+        // Vàng / bạc: bảng tham chiếu tĩnh đã lỗi thời → không áp dụng, giữ nguyên giá
+        const matched = isMetal
+          ? undefined
+          : BENCHMARK_MAP[cleanCode] || Object.entries(BENCHMARK_MAP).find(([k]) => cleanCode.includes(k))?.[1];
 
         if (matched) {
           const oldPrice = Number(h.currentPrice) || Number(h.buyPrice) || matched.price;
@@ -96,7 +100,9 @@ export default async function handler(req: any, res: any) {
           newPrice: price,
           diff: 0,
           changePercent: 0,
-          note: 'Giữ nguyên giá hiện tại (Mã chưa có trong danh mục tham chiếu)',
+          note: isMetal
+            ? 'Chưa lấy được giá vàng/bạc trực tuyến — giữ nguyên giá'
+            : 'Giữ nguyên giá hiện tại (Mã chưa có trong danh mục tham chiếu)',
         };
       });
     };
@@ -122,6 +128,8 @@ export default async function handler(req: any, res: any) {
         },
       });
 
+      const metalPrices = await fetchMetalPrices(ai, holdings.filter((h: any) => h.type === 'gold' || h.type === 'silver'));
+
       const promptItems = holdings.map((h: any) => ({
         id: h.id,
         code: h.code,
@@ -136,12 +144,7 @@ ${JSON.stringify(promptItems, null, 2)}
 
 Quy tắc đơn vị và giá thực tế:
 1. Cổ phiếu Việt Nam: Đơn vị VNĐ/cổ phiếu (VD: FPT khoảng 130k-145k, VCB 85k-95k, HPG 26k-30k, MWG 60k-68k...).
-2. Vàng (SJC, Vàng 9999, DOJI, PNJ):
-   - Nếu số lượng theo "chỉ" (giá hiện tại đang ở mức 8-9 triệu), giá 1 chỉ khoảng 8.500.000 - 8.950.000 VNĐ.
-   - Nếu số lượng theo "lượng" (giá cũ đang ở mức 85-90 triệu), giá khoảng 86.000.000 - 89.500.000 VNĐ.
-3. Bạc (Bạc Phú Quý, Bạc 999, Bạc thỏi):
-   - Đơn vị 1 lượng (cây bạc) khoảng 980.000 - 1.250.000 VNĐ.
-   - Đơn vị 1 kg / 10 lượng khoảng 10.000.000 - 12.000.000 VNĐ.
+2. Vàng / bạc: giữ nguyên currentPrice (được định giá riêng bằng tra cứu trực tuyến).
 4. Tiền điện tử (BTC, ETH, USDT): Quy đổi sang VNĐ (BTC ~2.3 - 2.5 tỷ VNĐ, ETH ~80-90 triệu VNĐ, USDT ~25.600 VNĐ).
 5. Quỹ (DCDS, VESAF): NAV khoảng 30k-70k VNĐ.
 
@@ -178,7 +181,12 @@ Hãy trả về giá thị trường mới nhất thực tế và hợp lý cho 
       if (Array.isArray(parsedArray) && parsedArray.length > 0) {
         const resultMap = new Map(parsedArray.map((item: any) => [item.id || item.code, item]));
         const updatedHoldings = holdings.map((h: any) => {
-          const resItem = resultMap.get(h.id) || resultMap.get(h.code);
+          const metal = metalPrices.get(h.id);
+          const resItem = metal
+            ? { newPrice: metal.price, note: metal.source }
+            : h.type === 'gold' || h.type === 'silver'
+            ? { newPrice: 0, note: 'Chưa lấy được giá vàng/bạc trực tuyến — giữ nguyên giá' }
+            : resultMap.get(h.id) || resultMap.get(h.code);
           const oldPrice = Number(h.currentPrice) || Number(h.buyPrice) || 0;
           const newPrice = resItem && Number(resItem.newPrice) > 0 ? Number(resItem.newPrice) : oldPrice;
           const diff = newPrice - oldPrice;
@@ -218,4 +226,67 @@ Hãy trả về giá thị trường mới nhất thực tế và hợp lý cho 
     console.error('Error updating market prices:', err);
     return res.status(500).json({ error: err.message || 'Lỗi khi cập nhật giá thị trường' });
   }
+}
+
+
+/** Đơn vị tính suy ra từ tên (VD "Bạc Doji 1 Lượng", "Vàng nhẫn SJC (chỉ)"). */
+function unitOf(h: any): string {
+  const n = String(h.name || '').toLowerCase();
+  if (/\bkg\b|kilo/.test(n)) return 'kg';
+  if (n.includes('lượng') || n.includes('luong') || n.includes('cây')) return 'lượng';
+  if (n.includes('chỉ') || /\bchi\b/.test(n)) return 'chỉ';
+  return h.type === 'silver' ? 'lượng' : 'chỉ';
+}
+
+/**
+ * Giá vàng / bạc hôm nay: Gemini tra cứu Google (bảng giá niêm yết của đúng thương hiệu),
+ * lấy GIÁ MUA VÀO theo đúng đơn vị. Có kiểm tra hợp lý so với giá mua để loại kết quả sai đơn vị.
+ */
+async function fetchMetalPrices(ai: any, metals: any[]): Promise<Map<string, { price: number; source: string }>> {
+  const out = new Map<string, { price: number; source: string }>();
+  if (metals.length === 0) return out;
+  const today = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const items = metals.map(h => ({
+    id: h.id,
+    ten: h.name,
+    loai: h.type === 'silver' ? 'bạc' : 'vàng',
+    don_vi: unitOf(h),
+    gia_mua_cu: Number(h.buyPrice) > 10000 ? Number(h.buyPrice) : undefined,
+  }));
+  const prompt = `Hôm nay là ${today}. Hãy dùng Google Search để tra BẢNG GIÁ NIÊM YẾT HÔM NAY tại Việt Nam cho từng sản phẩm vàng/bạc dưới đây, đúng thương hiệu (SJC, Bảo Tín Mạnh Hải, Bảo Tín Minh Châu, DOJI, PNJ, Phú Quý...) và đúng loại (vàng miếng, vàng nhẫn tròn trơn 999.9, bạc miếng/thỏi 999).
+${JSON.stringify(items, null, 2)}
+
+Quy tắc:
+- Lấy GIÁ MUA VÀO (giá cửa hàng mua lại của khách) hôm nay; nếu không có thì lấy giá bán ra.
+- Quy đổi đúng đơn vị "don_vi": 1 lượng (cây) = 10 chỉ = 37,5 gram; 1 kg bạc ≈ 26,67 lượng. Bảng giá vàng thường niêm yết theo lượng → chia 10 nếu đơn vị là chỉ.
+- Nếu không tìm thấy đúng thương hiệu, dùng giá cùng loại của thương hiệu lớn gần nhất.
+- Chỉ trả về MẢNG JSON thuần, không giải thích: [{"id":"...","newPrice":123,"source":"Tên nguồn + ngày cập nhật"}]`;
+
+  const models = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+  for (const model of models) {
+    try {
+      const call = ai.models.generateContent({ model, contents: prompt, config: { tools: [{ googleSearch: {} }] } });
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 22000));
+      const response: any = await Promise.race([call, timeout]);
+      const text: string = response?.text || '';
+      const m = text.match(/\[[\s\S]*\]/);
+      if (!m) continue;
+      const arr = JSON.parse(m[0]);
+      if (!Array.isArray(arr)) continue;
+      arr.forEach((it: any) => {
+        const h = metals.find(x => x.id === it?.id);
+        const price = Math.round(Number(it?.newPrice));
+        if (!h || !(price > 0)) return;
+        const sibling = metals.find(x => x.code === h.code && Number(x.buyPrice) > 10000);
+        const ref = Number(h.buyPrice) > 10000 ? Number(h.buyPrice) : Number(sibling?.buyPrice) || 0;
+        // Loại kết quả lệch đơn vị (VD nhầm lượng ↔ chỉ, nhầm vàng ↔ bạc)
+        if (ref > 0 && (price < ref * 0.3 || price > ref * 5)) return;
+        out.set(h.id, { price, source: String(it?.source || 'Giá niêm yết hôm nay (Google)').slice(0, 120) });
+      });
+      if (out.size > 0) return out;
+    } catch (e) {
+      console.warn('Metal price lookup failed with', model, e);
+    }
+  }
+  return out;
 }
