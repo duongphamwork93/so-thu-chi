@@ -1,0 +1,187 @@
+import React, { useMemo } from 'react';
+import { Edit3, Trash2 } from 'lucide-react';
+import { InvestmentHolding } from '../../types/finance';
+import { calculateHoldingValue, formatVND } from '../../utils/formatters';
+
+const TYPE_META: Record<string, { label: string; icon: string; tone: string }> = {
+  stock: { label: 'Cổ phiếu', icon: '📈', tone: 'from-blue-50 dark:from-blue-950/40' },
+  fund: { label: 'Chứng chỉ quỹ', icon: '🏦', tone: 'from-emerald-50 dark:from-emerald-950/40' },
+  gold: { label: 'Vàng', icon: '🥇', tone: 'from-amber-50 dark:from-amber-950/40' },
+  silver: { label: 'Bạc', icon: '🥈', tone: 'from-slate-100 dark:from-slate-800/60' },
+  crypto: { label: 'Tiền số', icon: '🪙', tone: 'from-purple-50 dark:from-purple-950/40' },
+  real_estate: { label: 'Bất động sản', icon: '🏠', tone: 'from-rose-50 dark:from-rose-950/40' },
+};
+const ORDER = ['stock', 'fund', 'gold', 'silver', 'crypto', 'real_estate'];
+
+const BUY_DATE_RE = /\s*·\s*mua\s+(\d{1,2}\/\d{1,2}\/\d{4})\s*$/i;
+const baseName = (n: string) => n.replace(BUY_DATE_RE, '').replace(/\s*\((chỉ|lượng)\)$/i, '').trim();
+const buyDate = (h: InvestmentHolding) => h.name.match(BUY_DATE_RE)?.[1] || '';
+
+interface Totals {
+  value: number;
+  cost: number;
+  pnl: number;
+  pct: number;
+}
+const sum = (list: InvestmentHolding[]): Totals => {
+  let value = 0;
+  let cost = 0;
+  list.forEach(h => {
+    const v = calculateHoldingValue(h);
+    value += v.value;
+    cost += v.cost;
+  });
+  return { value, cost, pnl: value - cost, pct: cost > 0 ? ((value - cost) / cost) * 100 : 0 };
+};
+
+const Pnl: React.FC<{ t: Totals; className?: string }> = ({ t, className = '' }) => (
+  <span className={`money-mask tabular-nums font-bold ${t.pnl >= 0 ? 'text-green-600 dark:text-green-400' : 'text-rose-500'} ${className}`}>
+    {t.pnl >= 0 ? '+' : ''}
+    {formatVND(t.pnl)}
+    {t.cost > 0 && ` (${t.pct >= 0 ? '+' : ''}${t.pct.toFixed(1)}%)`}
+  </span>
+);
+
+const IconBtn: React.FC<{ onClick: () => void; label: string; danger?: boolean; children: React.ReactNode }> = ({
+  onClick,
+  label,
+  danger,
+  children,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    title={label}
+    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all ${
+      danger
+        ? 'bg-rose-50/80 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100'
+        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+    }`}
+  >
+    {children}
+  </button>
+);
+
+/** Danh mục đầu tư chia theo loại (Cổ phiếu / Vàng / Bạc…) → theo mã, có tổng tiền & lãi/lỗ từng cấp. */
+export const HoldingsGrouped: React.FC<{
+  holds: InvestmentHolding[];
+  onEdit: (h: InvestmentHolding) => void;
+  onDelete: (h: InvestmentHolding) => void;
+}> = ({ holds, onEdit, onDelete }) => {
+  const sections = useMemo(() => {
+    const byType = new Map<string, InvestmentHolding[]>();
+    holds.forEach(h => byType.set(h.type, [...(byType.get(h.type) || []), h]));
+    return Array.from(byType.entries())
+      .sort((a, b) => (ORDER.indexOf(a[0]) + 99) % 99 - (ORDER.indexOf(b[0]) + 99) % 99)
+      .map(([type, list]) => {
+        const byCode = new Map<string, InvestmentHolding[]>();
+        list.forEach(h => {
+          const k = (h.code || baseName(h.name)).toUpperCase();
+          byCode.set(k, [...(byCode.get(k) || []), h]);
+        });
+        const groups = Array.from(byCode.entries())
+          .map(([code, lots]) => ({ code, lots, t: sum(lots), qty: lots.reduce((s, h) => s + h.quantity, 0) }))
+          .sort((a, b) => b.t.value - a.t.value);
+        return { type, groups, t: sum(list) };
+      });
+  }, [holds]);
+
+  return (
+    <div className="space-y-3">
+      {sections.map(sec => {
+        const meta = TYPE_META[sec.type] || { label: 'Tài sản khác', icon: '📦', tone: 'from-slate-50 dark:from-slate-800/60' };
+        return (
+          <section
+            key={sec.type}
+            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden"
+          >
+            {/* Tổng theo loại */}
+            <header className={`px-4 py-3 bg-gradient-to-r ${meta.tone} to-transparent flex items-center justify-between gap-2`}>
+              <div className="min-w-0">
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {meta.icon} {meta.label}{' '}
+                  <span className="text-[11px] font-semibold text-slate-400">· {sec.groups.length} mã</span>
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Vốn <span className="money-mask">{formatVND(sec.t.cost)}</span>
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="money-mask text-base font-black tabular-nums text-slate-900 dark:text-white">{formatVND(sec.t.value)}</p>
+                <Pnl t={sec.t} className="text-[11px]" />
+              </div>
+            </header>
+
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {sec.groups.map(g => {
+                const first = g.lots[0];
+                const single = g.lots.length === 1;
+                const avgCost = g.qty > 0 ? Math.round(g.t.cost / g.qty) : 0;
+                return (
+                  <li key={g.code} className="px-4 py-2.5 space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-extrabold text-slate-900 dark:text-white truncate">
+                          {g.code} <span className="font-medium text-slate-400">· {baseName(first.name)}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 tabular-nums">
+                          SL {g.qty.toLocaleString('vi-VN')} · vốn TB <span className="money-mask">{formatVND(avgCost)}</span> · giá TT{' '}
+                          <strong className="money-mask text-slate-700 dark:text-slate-200">{formatVND(first.currentPrice)}</strong>
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="money-mask text-[13px] font-extrabold tabular-nums text-slate-900 dark:text-white">{formatVND(g.t.value)}</p>
+                        <Pnl t={g.t} className="text-[10.5px]" />
+                      </div>
+                      {single && (
+                        <div className="flex gap-1 shrink-0">
+                          <IconBtn onClick={() => onEdit(first)} label={`Sửa ${g.code}`}>
+                            <Edit3 size={14} />
+                          </IconBtn>
+                          <IconBtn onClick={() => onDelete(first)} label={`Xoá ${g.code}`} danger>
+                            <Trash2 size={14} />
+                          </IconBtn>
+                        </div>
+                      )}
+                    </div>
+
+                    {!single && (
+                      <ul className="ml-2 pl-2.5 border-l-2 border-slate-100 dark:border-slate-800 space-y-1">
+                        {g.lots.map(h => {
+                          const t = sum([h]);
+                          const d = buyDate(h);
+                          return (
+                            <li key={h.id} className="flex items-center gap-2 text-[11px]">
+                              <div className="min-w-0 flex-1">
+                                <p className="text-slate-600 dark:text-slate-300 tabular-nums truncate">
+                                  {d ? `${d} · ` : ''}
+                                  {h.quantity.toLocaleString('vi-VN')} ×{' '}
+                                  {h.buyPrice > 0 ? <span className="money-mask">{formatVND(h.buyPrice)}</span> : 'được tặng'}
+                                </p>
+                                <p className="tabular-nums truncate">
+                                  <span className="money-mask font-bold text-slate-800 dark:text-slate-100">{formatVND(t.value)}</span>{' '}
+                                  <Pnl t={t} className="text-[10.5px]" />
+                                </p>
+                              </div>
+                              <IconBtn onClick={() => onEdit(h)} label="Sửa lần mua này">
+                                <Edit3 size={13} />
+                              </IconBtn>
+                              <IconBtn onClick={() => onDelete(h)} label="Xoá lần mua này" danger>
+                                <Trash2 size={13} />
+                              </IconBtn>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+};

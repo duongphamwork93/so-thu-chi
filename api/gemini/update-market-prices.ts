@@ -275,12 +275,19 @@ Quy tắc:
       if (!Array.isArray(arr)) continue;
       arr.forEach((it: any) => {
         const h = metals.find(x => x.id === it?.id);
-        const price = Math.round(Number(it?.newPrice));
+        let price = Math.round(Number(it?.newPrice));
         if (!h || !(price > 0)) return;
         const sibling = metals.find(x => x.code === h.code && Number(x.buyPrice) > 10000);
         const ref = Number(h.buyPrice) > 10000 ? Number(h.buyPrice) : Number(sibling?.buyPrice) || 0;
-        // Loại kết quả lệch đơn vị (VD nhầm lượng ↔ chỉ, nhầm vàng ↔ bạc)
-        if (ref > 0 && (price < ref * 0.3 || price > ref * 5)) return;
+        if (ref > 0) {
+          // Nhầm đơn vị lượng ↔ chỉ (lệch đúng ~10 lần) → tự quy đổi; lệch vô lý khác → bỏ
+          const ok = (p: number) => p >= ref * 0.3 && p <= ref * 5;
+          if (!ok(price)) {
+            if (ok(price / 10)) price = Math.round(price / 10);
+            else if (ok(price * 10)) price = price * 10;
+            else return;
+          }
+        }
         out.set(h.id, { price, source: String(it?.source || 'Giá niêm yết hôm nay (Google)').slice(0, 120) });
       });
       if (out.size > 0) return out;
