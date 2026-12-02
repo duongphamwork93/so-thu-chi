@@ -21,6 +21,7 @@ import {
   Trash2,
   Star,
   Gift,
+  Upload,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { usePlus } from '../../context/PlusContext';
@@ -39,6 +40,7 @@ import { AssetCategoryType } from '../modals/AddAssetModal';
 import { EditAssetModal, EditableAssetType } from '../modals/EditAssetModal';
 import { DepositActionModal } from '../modals/DepositActionModal';
 import { computeRollover } from '../../utils/depositRollover';
+import { GoldImportModal } from '../modals/GoldImportModal';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
 import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailView';
@@ -94,6 +96,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<AssetCategoryType>(initialSubTab || 'card');
   const { plus } = usePlus();
   const [cashbackCardId, setCashbackCardId] = useState<string | null>(null);
+  const [isGoldImportOpen, setIsGoldImportOpen] = useState(false);
 
   useEffect(() => {
     if (initialSubTab) {
@@ -582,6 +585,16 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               >
                 <RefreshCw size={14} className={isUpdatingMarket ? 'animate-spin' : ''} />
                 <span>{isUpdatingMarket ? 'Đang cập nhật giá...' : 'Cập Nhật Giá Thị Trường'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsGoldImportOpen(true)}
+                className="min-h-[38px] px-3.5 py-2 text-xs font-bold rounded-xl bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                title="Nhập vàng / bạc từ file Excel Sổ Vàng"
+              >
+                <Upload size={14} />
+                <span>Nhập Sổ Vàng</span>
               </button>
 
               <button
@@ -1147,6 +1160,8 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
       />
 
       {/* Deposit Action Modal (Rút một phần & Tất toán) */}
+      <GoldImportModal isOpen={isGoldImportOpen} onClose={() => setIsGoldImportOpen(false)} />
+
       <DepositActionModal
         isOpen={actionDeposit !== null}
         onClose={() => setActionDeposit(null)}
