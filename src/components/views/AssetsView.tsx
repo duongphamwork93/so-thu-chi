@@ -38,6 +38,9 @@ import {
 import { AssetCategoryType } from '../modals/AddAssetModal';
 import { EditAssetModal, EditableAssetType } from '../modals/EditAssetModal';
 import { DepositActionModal } from '../modals/DepositActionModal';
+import { computeRollover } from '../../utils/depositRollover';
+import { getTodayDateString as todayIso } from '../../utils/formatters';
+import { showToast } from '../../utils/toast';
 import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailView';
 import { SavingsDeposit } from '../../types/finance';
 import { getCardCycleSpending, getCardStatementSummary } from '../../utils/creditCardStatement';
@@ -85,6 +88,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
     deleteGoal,
     deleteCreditCard,
     updateSettings,
+    updateDeposit,
   } = useFinance();
 
   const [activeSubTab, setActiveSubTab] = useState<AssetCategoryType>(initialSubTab || 'card');
@@ -410,6 +414,8 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
             <div className="space-y-3">
               {data.deps.map(dep => {
                 const { accrued, maturityInterest, daysLeft } = calculateDepositAccrued(dep);
+                const roll = computeRollover(dep, todayIso());
+                const matured = !dep.closed && dep.maturityDate <= todayIso();
                 return (
                   <div
                     key={dep.id}
@@ -456,15 +462,44 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-500">
                       <div className="flex items-center gap-1.5">
                         <Calendar size={13} className="text-slate-400" />
-                        <span>Đáo hạn: {dep.maturityDate}</span>
+                        <span>Đáo hạn: {dep.maturityDate.split('-').reverse().join('/')}</span>
                         {!dep.closed && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400 font-bold ml-1">
-                            Còn {daysLeft} ngày
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ml-1 ${
+                              matured
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                                : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400'
+                            }`}
+                          >
+                            {matured ? 'Đã đáo hạn' : `Còn ${daysLeft} ngày`}
                           </span>
                         )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {roll && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const fmt = (d: string) => d.split('-').reverse().join('/');
+                              if (
+                                !confirm(
+                                  `Cập nhật tái tục sổ ${dep.bank}:\n` +
+                                    `• Cộng lãi ${roll.cycles} kỳ: +${formatVND(roll.interestAdded)}\n` +
+                                    `• Gốc mới: ${formatVND(roll.amount)}\n` +
+                                    `• Kỳ mới: ${fmt(roll.startDate)} → đáo hạn ${fmt(roll.maturityDate)}\n\nĐồng ý?`
+                                )
+                              )
+                                return;
+                              updateDeposit(dep.id, { amount: roll.amount, startDate: roll.startDate, maturityDate: roll.maturityDate });
+                              showToast('success', `Đã tái tục sổ ${dep.bank}`, `Gốc mới ${formatVND(roll.amount)} · đáo hạn ${fmt(roll.maturityDate)}`);
+                            }}
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all cursor-pointer"
+                            title="Cộng lãi kỳ trước vào gốc và dời ngày đáo hạn"
+                          >
+                            🔄 Cập nhật tái tục
+                          </button>
+                        )}
                         {!dep.closed && (
                           <>
                             <button

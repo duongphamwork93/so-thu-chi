@@ -33,6 +33,7 @@ export function getDefaultPlus(): PlusData {
     familyPlanApplied: false,
     familyPlanV2Applied: false,
     deletedTxIds: {},
+    draftCleanupV1Applied: false,
   };
 }
 
@@ -98,6 +99,7 @@ export function normalizePlus(raw: unknown): PlusData {
     familyPlanApplied: Boolean(raw.familyPlanApplied),
     familyPlanV2Applied: Boolean(raw.familyPlanV2Applied),
     deletedTxIds: isObj(raw.deletedTxIds) ? { ...raw.deletedTxIds } : {},
+    draftCleanupV1Applied: Boolean(raw.draftCleanupV1Applied),
   };
 }
 

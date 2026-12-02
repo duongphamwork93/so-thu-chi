@@ -6,6 +6,7 @@ import { removeVietnameseAccents } from '../constants/categories';
 import { formatVND, getTodayDateString } from '../utils/formatters';
 import { showToast } from '../utils/toast';
 import { DEFAULT_JARS } from '../utils/jars';
+import { computeRollover } from '../utils/depositRollover';
 
 const findByName = <T extends { id: string; name: string }>(list: T[], kw: string) =>
   list.find(x => removeVietnameseAccents(x.name).includes(kw));
@@ -17,7 +18,7 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addRecurring, postRecurring, updateSettings } = useFinance();
+  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit } = useFinance();
   const { plus, updatePlus } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -54,6 +55,31 @@ export const RecurringEngine: React.FC = () => {
     });
     updatePlus({ recurringSeeded: true });
   }, [ready, plus.recurringSeeded]);
+
+  // 1c) Dọn dữ liệu nháp MỘT LẦN: 5 giao dịch test ngày 13/11/2024 trên VIB Max (hoàn dư nợ thẻ)
+  //     + tái tục sổ tiết kiệm quay vòng đã đáo hạn. Chỉ tác động bản ghi còn tồn tại → an toàn khi chạy lại.
+  useEffect(() => {
+    if (!ready || plus.draftCleanupV1Applied) return;
+    const DRAFT_IDS = ['tx_mwek9ie53fy0', 'tx_mwek9ie4sd7t', 'tx_mwek9ie1itxt', 'tx_mweezrd09oxb', 'tx_mweezrctad4f'];
+    const drafts = data.records.filter(r => DRAFT_IDS.includes(r.id) && (r.date || '').startsWith('2024-11-13'));
+    let msg: string[] = [];
+    if (drafts.length > 0) {
+      const res = deleteTransactions(drafts.map(r => r.id));
+      const cardFix = Object.entries(res.cardDeltas)
+        .map(([id, d]) => `${data.cards.find(c => c.id === id)?.name || 'thẻ'} ${formatVND(d)}`)
+        .join(', ');
+      msg.push(`Đã xoá ${res.deleted} giao dịch nháp 13/11/2024${cardFix ? ` (dư nợ ${cardFix})` : ''}`);
+    }
+    const todayStr = getTodayDateString();
+    const dep = data.deps.find(d => d.id === 'dep_mwajqh9i4rqz');
+    const roll = dep ? computeRollover(dep, todayStr) : null;
+    if (dep && roll) {
+      updateDeposit(dep.id, { amount: roll.amount, startDate: roll.startDate, maturityDate: roll.maturityDate });
+      msg.push(`Tái tục sổ ${dep.bank}: +${formatVND(roll.interestAdded)} lãi, đáo hạn ${roll.maturityDate.split('-').reverse().join('/')}`);
+    }
+    updatePlus({ draftCleanupV1Applied: true });
+    if (msg.length) showToast('success', 'Đã chuẩn hoá dữ liệu', msg.join(' · '));
+  }, [ready, plus.draftCleanupV1Applied]);
 
   // 1b) Kế hoạch tài chính gia đình — áp dụng MỘT LẦN lên dữ liệu hiện có
   useEffect(() => {

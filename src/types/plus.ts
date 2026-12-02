@@ -67,6 +67,8 @@ export interface PlusData {
   familyPlanV2Applied: boolean;
   /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
   deletedTxIds: Record<string, number>;
+  /** Đã chạy dọn 5 giao dịch nháp 2024 (VIB Max) & tái tục sổ đáo hạn */
+  draftCleanupV1Applied: boolean;
 }
 
 export interface IncomeBufferSettings {
