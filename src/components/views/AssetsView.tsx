@@ -96,7 +96,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   } = useFinance();
 
   const [activeSubTab, setActiveSubTab] = useState<AssetCategoryType>(initialSubTab || 'card');
-  const { plus } = usePlus();
+  const { plus, updatePlus } = usePlus();
   const [cashbackCardId, setCashbackCardId] = useState<string | null>(null);
   const [isGoldImportOpen, setIsGoldImportOpen] = useState(false);
 
@@ -160,6 +160,9 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
         updateHoldingsPrices(
           updated.map((item: any) => {
             const h = data.holds.find(x => x.id === item.id);
+            // Giá bạn tự nhập tay hôm nay được ưu tiên giữ nguyên
+            const manual = h ? plus.manualPrices?.[h.code.toUpperCase()] : undefined;
+            if (h && manual && manual.date === todayIso()) return { id: item.id, currentPrice: manual.price };
             return { id: item.id, currentPrice: normalizeMetalPrice(h?.type, Number(item.newPrice) || 0) };
           })
         );
@@ -656,6 +659,8 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               }}
               onSetPrice={(ids, price) => {
                 updateHoldingsPrices(ids.map(id => ({ id, currentPrice: price })));
+                const code = data.holds.find(h => h.id === ids[0])?.code.toUpperCase();
+                if (code) updatePlus(prev => ({ manualPrices: { ...prev.manualPrices, [code]: { price, date: todayIso() } } }));
                 showToast('success', `Đã cập nhật giá ${formatVND(price)}`, `Áp dụng cho ${ids.length} lần mua`);
               }}
             />
