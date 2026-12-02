@@ -45,7 +45,7 @@ import { GoldImportModal } from '../modals/GoldImportModal';
 import { HoldingImageImportModal } from '../modals/HoldingImageImportModal';
 import { HoldingsGrouped } from '../assets/HoldingsGrouped';
 import { CardSelfLimitBar } from '../assets/CardSelfLimitBar';
-import { getCardMonthSpending } from '../../utils/cardSelfLimit';
+import { cycleLabel, getCardCycleLimitSpending } from '../../utils/cardSelfLimit';
 import { normalizeMetalPrice } from '../../utils/metalUnits';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
@@ -719,7 +719,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               const txCount = data.records.filter(r => r.accountId === card.id).length;
               const stmt = getCardStatementSummary(card, data.records, undefined, plus.stmtOverrides);
               const selfLimit = plus.cardSelfLimits[card.id] || 0;
-              const monthSpend = getCardMonthSpending(card.id, data.records, todayIso());
+              const limitCycle = getCardCycleLimitSpending(card, data.records, plus.stmtOverrides, todayIso());
               const isUrgentDue = !stmt.isPaidInFull && stmt.remainingDue > 0 && stmt.daysUntilDue <= 5;
 
               return (
@@ -853,9 +853,9 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                   {/* Trần quẹt thẻ tự giới hạn theo tháng */}
                   <CardSelfLimitBar
                     cardName={card.name}
-                    spent={monthSpend}
+                    spent={limitCycle.spent}
                     limit={selfLimit}
-                    monthLabel={`T${todayIso().slice(5, 7)}`}
+                    monthLabel={cycleLabel(limitCycle)}
                     onSave={v =>
                       updatePlus(prev => {
                         const next = { ...prev.cardSelfLimits };
