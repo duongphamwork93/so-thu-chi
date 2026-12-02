@@ -161,6 +161,36 @@ export const RecurringEngine: React.FC = () => {
     updatePlus({ buffer: nextBuffer, familyPlanV3Reverted: true });
   }, [ready, plus.familyPlanV3Applied, plus.familyPlanV3Reverted]);
 
+  // 1g) Trần quẹt thẻ mặc định — MỘT LẦN, chỉ khi chưa đặt trần nào (không ghi đè chỉnh tay)
+  useEffect(() => {
+    if (!ready || plus.cardSelfLimitsSeeded) return;
+    if (Object.keys(plus.cardSelfLimits || {}).length === 0 && data.cards.length > 0) {
+      const norm = (n: string) => removeVietnameseAccents(n).toLowerCase();
+      const defaults: { id: string; kw: string; limit: number }[] = [
+        { id: 'card_mwak00rhu2a8', kw: 'tech', limit: 6_000_000 },
+        { id: 'card_mwak23ykca4t', kw: 'hsbc', limit: 4_000_000 },
+        { id: 'card_mwak418qxlm4', kw: 'vib', limit: 5_000_000 },
+      ];
+      const next: Record<string, number> = {};
+      defaults.forEach(d => {
+        const card = data.cards.find(c => c.id === d.id) || data.cards.find(c => norm(c.name).includes(d.kw));
+        if (card && !next[card.id]) next[card.id] = d.limit;
+      });
+      if (Object.keys(next).length > 0) {
+        updatePlus({ cardSelfLimits: next, cardSelfLimitsSeeded: true });
+        showToast(
+          'success',
+          'Đã đặt trần quẹt thẻ mỗi tháng',
+          Object.entries(next)
+            .map(([id, v]) => `${data.cards.find(c => c.id === id)?.name} ${formatVND(v)}`)
+            .join(' · ')
+        );
+        return;
+      }
+    }
+    updatePlus({ cardSelfLimitsSeeded: true });
+  }, [ready, plus.cardSelfLimitsSeeded]);
+
   // 2) Tự động ghi sổ
   useEffect(() => {
     if (!ready) return;

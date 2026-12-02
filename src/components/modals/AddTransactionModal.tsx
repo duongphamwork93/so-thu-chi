@@ -36,6 +36,7 @@ import { CategorySelectDropdown } from '../CategorySelectDropdown';
 import { BudgetGuardrailNote, useBudgetGuardrail } from '../BudgetGuardrail';
 import { AlertTriangle } from 'lucide-react';
 import { usePlus } from '../../context/PlusContext';
+import { getCardMonthSpending, selfLimitLevel } from '../../utils/cardSelfLimit';
 import { parseQuickText } from '../../utils/quickParse';
 import { evaluateSpendNotices } from '../../utils/spendGuard';
 import { showToast } from '../../utils/toast';
@@ -694,6 +695,27 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 </optgroup>
               )}
             </select>
+            {(() => {
+              const card = (data?.cards || []).find(c => c.id === selectedAccount);
+              const limit = card ? plus.cardSelfLimits?.[card.id] || 0 : 0;
+              if (!card || !limit || type !== 'out') return null;
+              const spent = getCardMonthSpending(card.id, data.records, date || getTodayDateString());
+              const after = spent + (currentAmountNum || 0);
+              const lv = selfLimitLevel(after, limit);
+              return (
+                <p
+                  className={`mt-1.5 text-[11px] font-semibold ${
+                    lv === 'over' ? 'text-rose-600' : lv === 'near' ? 'text-amber-600' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {lv === 'over'
+                    ? `🚨 Vượt trần tự giới hạn ${card.name} (+${formatVND(after - limit)}) — vẫn lưu được`
+                    : lv === 'near'
+                    ? `⚠️ Sắp chạm trần tháng: ${formatVND(after)} / ${formatVND(limit)}`
+                    : `Trần tháng ${card.name}: đã quẹt ${formatVND(spent)} / ${formatVND(limit)}`}
+                </p>
+              );
+            })()}
           </div>
 
           {/* Date & Note Row */}

@@ -1,5 +1,6 @@
 import { CategoryInfo } from '../constants/categories';
 import { StorageData, Transaction } from '../types/finance';
+import { getCardMonthSpending } from './cardSelfLimit';
 import { PlusData } from '../types/plus';
 import { classifyJar, computeJarStatuses, DEFAULT_JARS, JAR_META, VARIABLE_JARS } from './jars';
 import { getPeriodMonthForDate, getPeriodRange } from './period';
@@ -79,19 +80,19 @@ export function evaluateSpendNotices(params: {
 
     const selfLimit = plus.cardSelfLimits[card.id] || 0;
     if (selfLimit > 0) {
-      const before = getCardCycleSpending(card, data.records, plus.stmtOverrides, todayStr);
+      const before = getCardMonthSpending(card.id, data.records, (tx.date || todayStr), (tx as any).id);
       const after = before + tx.amount;
       if (after > selfLimit) {
         notices.push({
           tone: 'danger',
-          title: `Vượt hạn mức tự đặt thẻ ${card.name} ${formatVND(after - selfLimit)}!`,
+          title: `🚨 Vượt trần tự giới hạn thẻ ${card.name} (+${formatVND(after - selfLimit)})`,
           message: 'Khoản này sẽ lẹm vào tiền tiết kiệm.',
         });
       } else if (after >= selfLimit * 0.8) {
         notices.push({
           tone: 'warning',
-          title: `Thẻ ${card.name} đã dùng ${Math.floor((after / selfLimit) * 100)}% hạn mức tự đặt`,
-          message: `Bạn còn ${formatVND(selfLimit - after)} đến kỳ sao kê sau.`,
+          title: `⚠️ Thẻ ${card.name} sắp chạm trần tháng (${Math.floor((after / selfLimit) * 100)}%)`,
+          message: `Còn được quẹt ${formatVND(selfLimit - after)} đến hết tháng.`,
         });
       }
     }

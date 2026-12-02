@@ -69,6 +69,8 @@ export interface PlusData {
   familyPlanV3Applied: boolean;
   /** Đã hoàn tác phần "bỏ HSBC khỏi vùng đệm + gắn cờ trả nợ thẻ" của bản V3 đầu tiên */
   familyPlanV3Reverted: boolean;
+  /** Đã khởi tạo trần quẹt thẻ mặc định (Tech Visa 6tr · HSBC 4tr · VIB Max 5tr) */
+  cardSelfLimitsSeeded: boolean;
   /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
   deletedTxIds: Record<string, number>;
   /** Đã chạy dọn 5 giao dịch nháp 2024 (VIB Max) & tái tục sổ đáo hạn */
