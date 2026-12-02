@@ -391,12 +391,19 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
   if (metals.length === 0) return out;
   const today = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 
-  const [pqGoldHtml, pqSilverHtml, btmhHtml, dojiHtml] = await Promise.all([
+  const [pqGoldHtml, pqSilverHtml, btmhHtml, dojiHtml, cafefHtml] = await Promise.all([
     getText('https://phuquygroup.vn/'),
     getText('https://giabac.phuquygroup.vn/'),
     getText('https://baotinmanhhai.vn/'),
     getText('https://giavang.doji.vn/', 6000),
+    getText('https://cafef.vn/du-lieu/gia-vang-hom-nay/trong-nuoc.chn'),
   ]);
+  const cf = tokensOf(cafefHtml);
+  // CafeF: "Giá vàng miếng SJC | Mua vào | 130,000" — đơn vị nghìn đồng/lượng → ×1000 ÷10 = đồng/chỉ
+  const cafefSjc = (() => {
+    const v = priceAfter(cf, 'Giá vàng miếng SJC');
+    return v > 50_000 && v < 1_000_000 ? v * 100 : 0;
+  })();
   const pqG = tokensOf(pqGoldHtml);
   const pqS = tokensOf(pqSilverHtml);
   const bt = tokensOf(btmhHtml);
@@ -412,6 +419,7 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
   };
   const P = {
     sjcBar:
+      q(cafefSjc, 'SJC (CafeF) – Vàng miếng SJC') ||
       q(dojiK('VÀNG MIẾNG SJC'), 'DOJI – Vàng miếng SJC') ||
       q(priceAfter(pqG, 'Vàng miếng SJC'), 'Phú Quý – Vàng miếng SJC'),
     ringPQ: q(priceAfter(pqG, 'Nhẫn tròn Phú Quý 999.9'), 'Phú Quý – Nhẫn tròn 999.9'),
