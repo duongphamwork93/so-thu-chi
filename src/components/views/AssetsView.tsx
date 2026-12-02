@@ -237,7 +237,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
       <PendingLoansCard />
 
       {/* 2. Sub Category Navigation Tabs */}
-      <div className="flex gap-1.5 overflow-x-auto p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl no-scrollbar">
+      <div className="flex gap-1.5 overflow-x-auto p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl no-scrollbar sm:grid sm:grid-cols-3 sm:overflow-visible">
         {[
           { key: 'card' as AssetCategoryType, label: 'Thẻ tín dụng', count: data.cards.length, icon: CardIcon },
           { key: 'account' as AssetCategoryType, label: 'Ví & Ngân hàng', count: data.accts.length, icon: Wallet },
@@ -252,7 +252,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
             <button
               key={tab.key}
               onClick={() => setActiveSubTab(tab.key)}
-              className={`min-h-[42px] flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+              className={`min-h-[42px] flex items-center sm:justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                 isActive
                   ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
