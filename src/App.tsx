@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { AuthProvider } from './context/AuthContext';
-import { FinanceProvider, useFinance } from './context/FinanceContext';
+import { FinanceProvider } from './context/FinanceContext';
 import { PlusProvider } from './context/PlusContext';
 import { ToastHost } from './components/ToastHost';
+import { PendingMigrationBanner } from './components/PendingMigrationBanner';
 import { RecurringEngine } from './components/RecurringEngine';
 import { RecurringManagerModal } from './components/modals/RecurringManagerModal';
 import { Header } from './components/Header';
@@ -21,7 +22,7 @@ import { GitHubPushModal } from './components/modals/GitHubPushModal';
 import { AccountSyncModal } from './components/modals/AccountSyncModal';
 import { VoiceTransactionModal, ParsedVoiceTransaction } from './components/modals/VoiceTransactionModal';
 import { TripsContactsModal } from './components/modals/TripsContactsModal';
-import { ArrowLeft, CloudUpload } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 const MainApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
@@ -46,7 +47,6 @@ const MainApp: React.FC = () => {
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [assetModalCategory, setAssetModalCategory] = useState<AssetCategoryType | null>(null);
 
-  const { pendingLocalMigrationCount, mergeLocalToCloud, dismissLocalMigration } = useFinance();
 
   const handleOpenAddAsset = (cat: AssetCategoryType) => {
     setAssetModalCategory(cat);
@@ -84,37 +84,7 @@ const MainApp: React.FC = () => {
       {/* Main Content Area */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-4 pt-4 pb-36 sm:pb-32 overflow-x-hidden">
         {/* Pending local data merge banner when signing in on a second device */}
-        {pendingLocalMigrationCount > 0 && (
-          <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <CloudUpload size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="text-xs">
-                <p className="font-bold text-amber-900 dark:text-amber-200">
-                  Có {pendingLocalMigrationCount} mục cũ trên máy này chưa có trên Đám mây
-                </p>
-                <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                  Bấm Gộp để đưa dữ liệu cũ lên tài khoản Google của bạn.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={mergeLocalToCloud}
-                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
-              >
-                Gộp lên Đám mây
-              </button>
-              <button
-                type="button"
-                onClick={dismissLocalMigration}
-                className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-xs font-semibold cursor-pointer"
-              >
-                Bỏ qua
-              </button>
-            </div>
-          </div>
-        )}
+        <PendingMigrationBanner />
 
         {/* Back button for sub-views of 'more' */}
         {(activeTab === 'ai' || activeTab === 'settings' || activeTab === 'categories') && (

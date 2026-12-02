@@ -115,6 +115,15 @@ export function getInitialDemoData(): StorageData {
   };
 }
 
+export interface PendingLocalItem {
+  key: string; // `${kind}:${id}`
+  kind: 'tx' | 'card' | 'dep' | 'hold';
+  id: string;
+  title: string;
+  sub: string;
+  amount: number;
+}
+
 /** Báo cho Sổ Plus ghi nhớ giao dịch đã xoá (để không bị gộp/xuất lại). */
 export const TX_DELETED_EVENT = 'sothuchi:tx-deleted';
 function notifyTxDeleted(ids: string[]) {
@@ -190,7 +199,9 @@ interface FinanceContextType {
   syncError: string | null;
   lastSyncedAt: number | null;
   pendingLocalMigrationCount: number;
-  mergeLocalToCloud: () => Promise<boolean>;
+  mergeLocalToCloud: (onlyKeys?: string[]) => Promise<boolean>;
+  /** Các mục cũ trên máy chưa có trên đám mây (để xem trước khi gộp) */
+  pendingLocalItems: PendingLocalItem[];
   dismissLocalMigration: () => void;
   forceUploadAllToCloud: () => Promise<boolean>;
 
@@ -684,9 +695,26 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [user, authReady]);
 
-  const mergeLocalToCloud = async (): Promise<boolean> => {
+  const mergeLocalToCloud = async (onlyKeys?: string[]): Promise<boolean> => {
     const uid = activeUidRef.current;
     if (!uid || !pendingLocalData) return false;
+    // Chỉ gộp các mục được chọn (nếu có danh sách)
+    const pick = onlyKeys ? new Set(onlyKeys) : null;
+    const source: StorageData = pick
+      ? {
+          ...pendingLocalData,
+          records: pendingLocalData.records.filter(r => pick.has(`tx:${r.id}`)),
+          cards: pendingLocalData.cards.filter(c => pick.has(`card:${c.id}`)),
+          deps: pendingLocalData.deps.filter(d => pick.has(`dep:${d.id}`)),
+          holds: pendingLocalData.holds.filter(h => pick.has(`hold:${h.id}`)),
+          accts: [],
+          debts: [],
+          goals: [],
+          recs: [],
+          xfers: [],
+          customCategories: [],
+        }
+      : pendingLocalData;
 
     setSyncStatus('syncing');
     setSyncError(null);
@@ -706,7 +734,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
 
     try {
-      await uploadLocalLedgerToCloud(uid, pendingLocalData, {
+      await uploadLocalLedgerToCloud(uid, source, {
         mergeOnly: true,
         existingIds,
       });
@@ -2590,6 +2618,57 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return map;
   }, [customCategories, categoryOverrides]);
 
+  const pendingLocalItems = useMemo<PendingLocalItem[]>(() => {
+    if (!pendingLocalData) return [];
+    const nameOf = (id?: string) =>
+      (id && (data.accts.find(a => a.id === id)?.name || data.cards.find(c => c.id === id)?.name)) || '';
+    const has = <T extends { id: string }>(list: T[], id: string) => list.some(x => x.id === id);
+    const out: PendingLocalItem[] = [];
+    pendingLocalData.records
+      .filter(r => !has(data.records, r.id))
+      .forEach(r =>
+        out.push({
+          key: `tx:${r.id}`,
+          kind: 'tx',
+          id: r.id,
+          title: r.note || categoryMap[r.cat]?.name || r.cat,
+          sub: `Giao dịch ${r.type === 'in' ? 'thu' : 'chi'} · ${(r.date || '').split('-').reverse().join('/')}${
+            nameOf(r.accountId) ? ` · ${nameOf(r.accountId)}` : ''
+          }`,
+          amount: r.type === 'in' ? r.amount : -r.amount,
+        })
+      );
+    pendingLocalData.cards
+      .filter(c => !has(data.cards, c.id))
+      .forEach(c => out.push({ key: `card:${c.id}`, kind: 'card', id: c.id, title: c.name, sub: 'Thẻ tín dụng', amount: -c.currentBalance }));
+    pendingLocalData.deps
+      .filter(d => !has(data.deps, d.id))
+      .forEach(d =>
+        out.push({
+          key: `dep:${d.id}`,
+          kind: 'dep',
+          id: d.id,
+          title: `Sổ tiết kiệm ${d.bank}`,
+          sub: `${d.closed ? 'Đã tất toán · ' : ''}đáo hạn ${(d.maturityDate || '').split('-').reverse().join('/')}`,
+          amount: d.amount,
+        })
+      );
+    pendingLocalData.holds
+      .filter(h => !has(data.holds, h.id))
+      .forEach(h =>
+        out.push({
+          key: `hold:${h.id}`,
+          kind: 'hold',
+          id: h.id,
+          title: `${h.code} · ${h.name}`,
+          sub: `Đầu tư · SL ${h.quantity}`,
+          amount: Math.round(h.quantity * (h.currentPrice || h.buyPrice)),
+        })
+      );
+    return out;
+  }, [pendingLocalData, data.records, data.cards, data.deps, data.holds, data.accts, categoryMap]);
+
+
   return (
     <FinanceContext.Provider
       value={{
@@ -2607,6 +2686,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addTransaction,
         updateTransaction,
         deleteTransaction,
+        pendingLocalItems,
         purgeTransactions,
         deleteTransactions,
         clearAllTransactions,
