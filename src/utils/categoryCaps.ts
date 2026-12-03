@@ -1,0 +1,83 @@
+import { CategoryInfo, canonicalCategoryKey } from '../constants/categories';
+import { Transaction } from '../types/finance';
+import { CategoryCap } from '../types/plus';
+import { classifyJar } from './jars';
+
+/** Bộ trần mặc định (tổng 31.200.000đ = 65% thu nhập 48tr, giữ 35% tiết kiệm). */
+export const DEFAULT_CATEGORY_CAPS: CategoryCap[] = [
+  { id: 'educ', name: 'Học phí & Giáo dục (Bun)', amount: 7_680_000, fixed: true, cats: ['giao_duc', 'con_hoc_can_thiep', 'con_sach_vo', 'hoc_hanh'] },
+  { id: 'be', name: 'Sữa, bỉm & đồ cho bé', amount: 3_500_000, cats: ['con_sua_bim', 'con_do_dung', 'con_quan_ao', 'con_tieu_vat'] },
+  { id: 'sieu_thi', name: 'Siêu thị cuối tuần', amount: 3_500_000, cats: ['cho_sieu_thi'] },
+  { id: 'an_ngoai', name: 'Ăn ngoài & đi chơi cuối tuần', amount: 3_500_000, cuttable: true, cats: ['an_tiem', 'an_toi', 'cafe', 'giai_tri', 'du_lich', 'phim_nhac', 'the_thao', 'giao_luu'] },
+  { id: 'an_di_lam', name: 'Ăn sáng & ăn trưa đi làm', amount: 1_500_000, cats: ['an_sang', 'an_trua', 'an_uong'] },
+  { id: 'dien_nuoc', name: 'Điện, nước, mạng', amount: 2_000_000, cats: ['dien', 'nuoc', 'internet', 'gas', 'truyen_hinh', 'dien_thoai_cd'] },
+  { id: 'sinh_hoat', name: 'Đồ dùng sinh hoạt', amount: 1_500_000, cats: ['do_sinh_hoat', 'mua_sam_do_dac', 'sua_chua_nha'] },
+  { id: 'di_lai', name: 'Đi lại, xăng xe', amount: 1_500_000, cats: ['di_lai', 'xang_xe', 'gui_xe', 'rua_xe', 'sua_xe', 'bao_hiem_xe'] },
+  { id: 'y_te', name: 'Y tế & thuốc men', amount: 1_000_000, cats: ['suc_khoe', 'kham_chua_benh', 'thuoc_men', 'con_y_te'] },
+  { id: 'ca_nhan', name: 'Cá nhân (quần áo, mỹ phẩm, Claude, YouTube)', amount: 2_600_000, cuttable: true, cats: ['mua_sam', 'quan_ao', 'giay_dep', 'phu_kien', 'lam_dep', 'my_pham', 'thue_bao', 'dien_thoai_dd'] },
+  { id: 'hieu_hi', name: 'Hiếu hỉ, biếu tặng', amount: 1_920_000, cats: ['hieu_hi', 'cuoi_xin', 'tham_hoi', 'ma_chay'] },
+  { id: 'du_phong', name: 'Dự phòng phát sinh', amount: 1_000_000, cuttable: true, catchAll: true, cats: [] },
+];
+
+// Không phải "chi tiêu thực": trả nợ thẻ, mua hộ/cho vay, tích luỹ tài sản
+const NOT_SPENDING = new Set(['tra_no', 'cho_vay', 'tiet_kiem', 'dau_tu', 'mua_vang']);
+
+/** Nhóm trần của một giao dịch chi (null = không tính). */
+export function capGroupOf(tx: Transaction, caps: CategoryCap[], categoryMap: Record<string, CategoryInfo>): string | null {
+  if (tx.type !== 'out' || tx.excludeFromReport || tx.id.startsWith('tx_pay_')) return null;
+  const key = canonicalCategoryKey(tx.cat);
+  if (NOT_SPENDING.has(key) || NOT_SPENDING.has(tx.cat)) return null;
+  const hit = caps.find(c => c.cats.includes(key) || c.cats.includes(tx.cat));
+  if (hit) return hit.id;
+  if (classifyJar(tx, categoryMap) === null) return null; // danh mục trung tính
+  return caps.find(c => c.catchAll)?.id || null;
+}
+
+/** Đã chi theo từng nhóm trong khoảng [start, end]. */
+export function spendingByCap(
+  caps: CategoryCap[],
+  records: Transaction[],
+  categoryMap: Record<string, CategoryInfo>,
+  start: string,
+  end: string
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  caps.forEach(c => (out[c.id] = 0));
+  records.forEach(r => {
+    if (!r.date || r.date < start || r.date > end) return;
+    const g = capGroupOf(r, caps, categoryMap);
+    if (g) out[g] = (out[g] || 0) + r.amount;
+  });
+  return out;
+}
+
+const round100k = (v: number) => Math.round(v / 100_000) * 100_000;
+
+/**
+ * Đề xuất trần tháng mới từ thực chi tháng trước:
+ * nhóm cố định giữ nguyên; nhóm linh hoạt = làm tròn 100k (70% trần cũ + 30% thực chi);
+ * nếu tổng > 65% thu nhập → cắt tỷ lệ thuận ở các nhóm cắt được (Ăn ngoài, Cá nhân, Dự phòng).
+ */
+export function suggestCaps(caps: CategoryCap[], prevSpent: Record<string, number>, monthlyIncome: number) {
+  const limit = Math.round(monthlyIncome * 0.65);
+  const next = caps.map(c => ({
+    ...c,
+    old: c.amount,
+    actual: prevSpent[c.id] || 0,
+    amount: c.fixed ? c.amount : Math.max(0, round100k(0.7 * c.amount + 0.3 * (prevSpent[c.id] || 0))),
+  }));
+  let total = next.reduce((s, c) => s + c.amount, 0);
+  let trimmed = false;
+  if (total > limit) {
+    const cut = next.filter(c => c.cuttable && !c.fixed);
+    const cutSum = cut.reduce((s, c) => s + c.amount, 0);
+    const excess = total - limit;
+    if (cutSum > 0) {
+      const factor = Math.max(0, (cutSum - excess) / cutSum);
+      cut.forEach(c => (c.amount = Math.floor((c.amount * factor) / 100_000) * 100_000));
+      trimmed = true;
+    }
+    total = next.reduce((s, c) => s + c.amount, 0);
+  }
+  return { rows: next, total, limit, trimmed };
+}

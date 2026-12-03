@@ -163,7 +163,8 @@ export const RecurringEngine: React.FC = () => {
 
   // 1g) Trần quẹt thẻ mặc định — MỘT LẦN, chỉ khi chưa đặt trần nào (không ghi đè chỉnh tay)
   useEffect(() => {
-    if (!ready || plus.cardSelfLimitsSeeded) return;
+    // (Bộ trần mới 8/7/2,5tr ở bước 1i thay cho bộ mặc định cũ này)
+    if (!ready || plus.cardSelfLimitsSeeded || !plus.cardLimitsV2Applied) return;
     if (Object.keys(plus.cardSelfLimits || {}).length === 0 && data.cards.length > 0) {
       const norm = (n: string) => removeVietnameseAccents(n).toLowerCase();
       const defaults: { id: string; kw: string; limit: number }[] = [
@@ -190,6 +191,50 @@ export const RecurringEngine: React.FC = () => {
     }
     updatePlus({ cardSelfLimitsSeeded: true });
   }, [ready, plus.cardSelfLimitsSeeded]);
+
+  // 1h) Kế hoạch V4 — MỘT LẦN: 6 hũ 37/35/16/8/4/0 (giữ 35% tiết kiệm) nếu đang dùng bộ LTS 32 hoặc 37
+  useEffect(() => {
+    if (!ready || plus.familyPlanV4Applied) return;
+    const jt = data.settings.jarTargets;
+    if (!jt || jt.lts === 32 || jt.lts === 37) {
+      updateSettings({ jarTargets: { ...DEFAULT_JARS } });
+      showToast('success', 'Đã cập nhật tỷ lệ 6 hũ', 'NEC 37 · LTS 35 · EDUC 16 · PLAY 8 · GIVE 4 · FFA 0');
+    }
+    updatePlus({ monthlyIncome: plus.monthlyIncome || 48_000_000, familyPlanV4Applied: true });
+  }, [ready, plus.familyPlanV4Applied]);
+
+  // 1i) Trần quẹt thẻ 8 / 7 / 2,5 triệu + từ khoá tự chọn thẻ — MỘT LẦN
+  useEffect(() => {
+    if (!ready || plus.cardLimitsV2Applied) return;
+    const norm = (n: string) => removeVietnameseAccents(n).toLowerCase();
+    const find = (id: string, kw: string) => data.cards.find(c => c.id === id) || data.cards.find(c => norm(c.name).includes(kw));
+    const vib = find('card_mwak418qxlm4', 'vib');
+    const hsbc = find('card_mwak23ykca4t', 'hsbc');
+    const tech = find('card_mwak00rhu2a8', 'tech');
+    const limits = { ...plus.cardSelfLimits };
+    const msg: string[] = [];
+    if (vib) limits[vib.id] = 8_000_000;
+    if (hsbc) limits[hsbc.id] = 7_000_000;
+    if (tech) limits[tech.id] = 2_500_000;
+    if (vib || hsbc || tech) msg.push('Trần thẻ: VIB 8tr · HSBC 7tr · Tech Visa 2,5tr');
+    const rules = [...(data.settings.autoPaymentRules || [])];
+    const setRule = (kw: string, accountId?: string) => {
+      if (!accountId) return;
+      const i = rules.findIndex(r => r.keyword.toLowerCase() === kw);
+      if (i >= 0) rules[i] = { keyword: kw, accountId };
+      else rules.push({ keyword: kw, accountId });
+    };
+    setRule('tiền điện', tech?.id);
+    setRule('evn', tech?.id);
+    setRule('winmart', hsbc?.id);
+    setRule('fujimart', hsbc?.id);
+    if (tech || hsbc) {
+      updateSettings({ autoPaymentRules: rules.slice(0, 30) });
+      msg.push('Từ khoá: tiền điện, evn → Tech Visa · winmart, fujimart → HSBC');
+    }
+    updatePlus({ cardSelfLimits: limits, cardSelfLimitsSeeded: true, cardLimitsV2Applied: true });
+    if (msg.length) showToast('success', 'Đã cập nhật thẻ tín dụng', msg.join(' · '));
+  }, [ready, plus.cardLimitsV2Applied]);
 
   // 2) Tự động ghi sổ
   useEffect(() => {
