@@ -15,6 +15,21 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Xoá mọi dữ liệu Sổ Thu Chi lưu trên trình duyệt này (sổ, Sổ Plus, khoá GitHub…). */
+export function clearLocalAppData() {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('sothuchi')) keys.push(k);
+    }
+    keys.forEach(k => localStorage.removeItem(k));
+    sessionStorage.clear();
+  } catch {
+    // trình duyệt chặn truy cập bộ nhớ — bỏ qua
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -61,11 +76,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOutUser = async () => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        'Đăng xuất sẽ XOÁ toàn bộ dữ liệu sổ đang lưu trên máy/trình duyệt này.\n' +
+          'Dữ liệu đã đồng bộ lên tài khoản Google vẫn còn nguyên — đăng nhập lại là thấy.\n\nTiếp tục đăng xuất?'
+      )
+    ) {
+      return;
+    }
     setAuthLoading(true);
     setAuthError(null);
     setAuthErrorCode(null);
     try {
       await signOut(auth);
+      clearLocalAppData();
+      // Tải lại để mọi màn hình về sổ trống, không còn dữ liệu cũ trong bộ nhớ
+      window.location.reload();
     } catch (err: any) {
       setAuthError(err?.message || 'Không thể đăng xuất.');
     } finally {
