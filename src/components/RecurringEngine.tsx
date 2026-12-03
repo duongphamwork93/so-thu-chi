@@ -7,6 +7,7 @@ import { formatVND, getTodayDateString } from '../utils/formatters';
 import { showToast } from '../utils/toast';
 import { DEFAULT_JARS } from '../utils/jars';
 import { computeRollover } from '../utils/depositRollover';
+import { DEFAULT_CATEGORY_CAPS } from '../utils/categoryCaps';
 import { normalizeMetalPrice } from '../utils/metalUnits';
 
 const findByName = <T extends { id: string; name: string }>(list: T[], kw: string) =>
@@ -243,6 +244,17 @@ export const RecurringEngine: React.FC = () => {
     }
     updatePlus({ debtRepaymentExcludedV1: true });
   }, [ready, plus.debtRepaymentExcludedV1]);
+
+  // 1k) MỘT LẦN: đặt lại bộ trần chi tiêu chuẩn (tổng 31,2tr = 65% thu nhập, giữ 35% tiết kiệm)
+  useEffect(() => {
+    if (!ready || plus.categoryCapsResetV2) return;
+    updatePlus({
+      categoryCaps: DEFAULT_CATEGORY_CAPS.map(c => ({ ...c, cats: [...c.cats] })),
+      categoryCapsReviewedMonth: getTodayDateString().slice(0, 7),
+      categoryCapsResetV2: true,
+    });
+    showToast('success', 'Đã đặt lại trần chi tiêu theo nhóm', 'Tổng 31.200.000đ · Điện nước mạng 3tr · Ăn ngoài 3tr · Cá nhân 2,1tr');
+  }, [ready, plus.categoryCapsResetV2]);
 
   // 2) Tự động ghi sổ
   useEffect(() => {

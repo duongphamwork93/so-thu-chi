@@ -81,6 +81,8 @@ export interface PlusData {
   cardLimitsV2Applied: boolean;
   /** Đã gắn "Không tính báo cáo" cho mọi giao dịch trả nợ thẻ / trả góp cũ */
   debtRepaymentExcludedV1: boolean;
+  /** Đã đặt lại bộ trần chi tiêu chuẩn (31,2tr: ăn ngoài 3tr, điện nước 3tr, cá nhân 2,1tr) */
+  categoryCapsResetV2: boolean;
   /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
   deletedTxIds: Record<string, number>;
   /** Đã chạy dọn 5 giao dịch nháp 2024 (VIB Max) & tái tục sổ đáo hạn */
