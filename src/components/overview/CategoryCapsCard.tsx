@@ -42,8 +42,8 @@ export const CategoryCapsCard: React.FC = () => {
   const prevHasData = Object.values(prevSpent).some(v => v > 0);
   const suggestion = useMemo(() => suggestCaps(caps, prevSpent, plus.monthlyIncome || 48_000_000), [caps, prevSpent, plus.monthlyIncome]);
   const changed = suggestion.rows.some(r => r.amount !== r.old);
-  const autoOffer = prevHasData && changed && plus.categoryCapsReviewedMonth !== thisMonth;
-  const suggestOpen = showSuggest || autoOffer;
+  // Chỉ hiện gợi ý khi bạn bấm nút — không bao giờ tự mở hay tự ghi đè trần
+  const suggestOpen = showSuggest;
 
   const totalCap = caps.reduce((s, c) => s + c.amount, 0);
   const totalSpent = caps.reduce((s, c) => s + (spent[c.id] || 0), 0);
@@ -186,7 +186,9 @@ export const CategoryCapsCard: React.FC = () => {
                   <li key={r.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
                     <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">
                       {r.name}
-                      <span className="text-slate-400"> · thực chi {formatVNDShort(r.actual)}</span>
+                      <span className="text-slate-400">
+                        {r.skipped ? ' · chưa có dữ liệu, giữ nguyên' : ` · thực chi ${formatVNDShort(r.actual)}`}
+                      </span>
                     </span>
                     <span className="money-mask tabular-nums shrink-0">
                       <span className="text-slate-400">{formatVNDShort(r.old)}</span> →{' '}
@@ -204,7 +206,8 @@ export const CategoryCapsCard: React.FC = () => {
                 </li>
               </ul>
               <p className="text-[10.5px] text-slate-500 leading-snug">
-                Nhóm linh hoạt = 70% trần cũ + 30% thực chi (làm tròn 100k). Khoản cố định giữ nguyên.
+                Nhóm linh hoạt = 70% trần cũ + 30% thực chi (làm tròn 100k). Khoản cố định và nhóm tháng trước chưa ghi chi tiêu giữ nguyên.
+                Trần chỉ đổi khi bạn bấm "Áp dụng".
                 {suggestion.trimmed && ' Tổng vượt 65% thu nhập nên đã cắt bớt tỷ lệ thuận ở Ăn ngoài, Cá nhân, Dự phòng.'}
               </p>
               <div className="grid grid-cols-2 gap-2">

@@ -8,16 +8,19 @@ export const DEFAULT_CATEGORY_CAPS: CategoryCap[] = [
   { id: 'educ', name: 'Học phí & Giáo dục (Bun)', amount: 7_680_000, fixed: true, cats: ['giao_duc', 'con_hoc_can_thiep', 'con_sach_vo', 'hoc_hanh'] },
   { id: 'be', name: 'Sữa, bỉm & đồ cho bé', amount: 3_500_000, cats: ['con_sua_bim', 'con_do_dung', 'con_quan_ao', 'con_tieu_vat'] },
   { id: 'sieu_thi', name: 'Siêu thị cuối tuần', amount: 3_500_000, cats: ['cho_sieu_thi'] },
-  { id: 'an_ngoai', name: 'Ăn ngoài & đi chơi cuối tuần', amount: 3_500_000, cuttable: true, cats: ['an_tiem', 'an_toi', 'cafe', 'giai_tri', 'du_lich', 'phim_nhac', 'the_thao', 'giao_luu'] },
+  { id: 'an_ngoai', name: 'Ăn ngoài & đi chơi cuối tuần', amount: 3_000_000, cuttable: true, cats: ['an_tiem', 'an_toi', 'cafe', 'giai_tri', 'du_lich', 'phim_nhac', 'the_thao', 'giao_luu'] },
   { id: 'an_di_lam', name: 'Ăn sáng & ăn trưa đi làm', amount: 1_500_000, cats: ['an_sang', 'an_trua', 'an_uong'] },
-  { id: 'dien_nuoc', name: 'Điện, nước, mạng', amount: 2_000_000, cats: ['dien', 'nuoc', 'internet', 'gas', 'truyen_hinh', 'dien_thoai_cd'] },
+  { id: 'dien_nuoc', name: 'Điện, nước, mạng', amount: 3_000_000, cats: ['dien', 'nuoc', 'internet', 'gas', 'truyen_hinh', 'dien_thoai_cd'] },
   { id: 'sinh_hoat', name: 'Đồ dùng sinh hoạt', amount: 1_500_000, cats: ['do_sinh_hoat', 'mua_sam_do_dac', 'sua_chua_nha'] },
   { id: 'di_lai', name: 'Đi lại, xăng xe', amount: 1_500_000, cats: ['di_lai', 'xang_xe', 'gui_xe', 'rua_xe', 'sua_xe', 'bao_hiem_xe'] },
   { id: 'y_te', name: 'Y tế & thuốc men', amount: 1_000_000, cats: ['suc_khoe', 'kham_chua_benh', 'thuoc_men', 'con_y_te'] },
-  { id: 'ca_nhan', name: 'Cá nhân (quần áo, mỹ phẩm, Claude, YouTube)', amount: 2_600_000, cuttable: true, cats: ['mua_sam', 'quan_ao', 'giay_dep', 'phu_kien', 'lam_dep', 'my_pham', 'thue_bao', 'dien_thoai_dd'] },
+  { id: 'ca_nhan', name: 'Cá nhân (quần áo, mỹ phẩm, Claude, YouTube)', amount: 2_100_000, cuttable: true, cats: ['mua_sam', 'quan_ao', 'giay_dep', 'phu_kien', 'lam_dep', 'my_pham', 'thue_bao', 'dien_thoai_dd'] },
   { id: 'hieu_hi', name: 'Hiếu hỉ, biếu tặng', amount: 1_920_000, cats: ['hieu_hi', 'cuoi_xin', 'tham_hoi', 'ma_chay'] },
   { id: 'du_phong', name: 'Dự phòng phát sinh', amount: 1_000_000, cuttable: true, catchAll: true, cats: [] },
 ];
+
+// Từ khoá sửa chữa đột xuất (phân biệt "sửa" với "sữa" của bé nhờ dấu)
+const REPAIR_RE = /(^|[^\p{L}])(sửa|bảo hành)(?=$|[^\p{L}])/iu;
 
 // Không phải "chi tiêu thực": trả nợ thẻ, mua hộ/cho vay, tích luỹ tài sản
 const NOT_SPENDING = new Set(['tra_no', 'cho_vay', 'tiet_kiem', 'dau_tu', 'mua_vang']);
@@ -27,6 +30,11 @@ export function capGroupOf(tx: Transaction, caps: CategoryCap[], categoryMap: Re
   if (tx.type !== 'out' || tx.excludeFromReport || tx.id.startsWith('tx_pay_')) return null;
   const key = canonicalCategoryKey(tx.cat);
   if (NOT_SPENDING.has(key) || NOT_SPENDING.has(tx.cat)) return null;
+  // Sửa chữa / bảo hành đột xuất (VD "Tiền sửa điện thoại") → luôn vào Dự phòng phát sinh
+  if (REPAIR_RE.test((tx.note || '').normalize('NFC'))) {
+    const fallback = caps.find(c => c.catchAll);
+    if (fallback) return fallback.id;
+  }
   const hit = caps.find(c => c.cats.includes(key) || c.cats.includes(tx.cat));
   if (hit) return hit.id;
   if (classifyJar(tx, categoryMap) === null) return null; // danh mục trung tính
@@ -60,16 +68,22 @@ const round100k = (v: number) => Math.round(v / 100_000) * 100_000;
  */
 export function suggestCaps(caps: CategoryCap[], prevSpent: Record<string, number>, monthlyIncome: number) {
   const limit = Math.round(monthlyIncome * 0.65);
-  const next = caps.map(c => ({
-    ...c,
-    old: c.amount,
-    actual: prevSpent[c.id] || 0,
-    amount: c.fixed ? c.amount : Math.max(0, round100k(0.7 * c.amount + 0.3 * (prevSpent[c.id] || 0))),
-  }));
+  // Nhóm cố định hoặc tháng trước chưa ghi khoản chi nào (0đ) → giữ nguyên trần
+  const next = caps.map(c => {
+    const actual = prevSpent[c.id] || 0;
+    const keep = c.fixed || actual <= 0;
+    return {
+      ...c,
+      old: c.amount,
+      actual,
+      skipped: !c.fixed && actual <= 0,
+      amount: keep ? c.amount : Math.max(0, round100k(0.7 * c.amount + 0.3 * actual)),
+    };
+  });
   let total = next.reduce((s, c) => s + c.amount, 0);
   let trimmed = false;
   if (total > limit) {
-    const cut = next.filter(c => c.cuttable && !c.fixed);
+    const cut = next.filter(c => c.cuttable && !c.fixed && !c.skipped);
     const cutSum = cut.reduce((s, c) => s + c.amount, 0);
     const excess = total - limit;
     if (cutSum > 0) {
