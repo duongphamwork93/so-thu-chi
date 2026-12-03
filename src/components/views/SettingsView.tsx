@@ -31,7 +31,7 @@ import {
 import confetti from 'canvas-confetti';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
-import { useAuth } from '../../context/AuthContext';
+import { clearLocalAppData, useAuth } from '../../context/AuthContext';
 import { formatVND, parseVietnameseMoneyText } from '../../utils/formatters';
 import { getPaymentTargetLabel } from '../../utils/paymentMatcher';
 import { COLOR_THEMES, ColorThemeId, getColorThemeOption } from '../../constants/themes';
@@ -392,6 +392,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <Smartphone size={16} />
               <span>{authLoading ? 'Đang kết nối...' : 'Đăng Nhập Google Ngay'}</span>
             </button>
+            {(data.records.length > 0 || data.accts.length > 0 || data.cards.length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    !confirm(
+                      'XOÁ toàn bộ dữ liệu sổ đang lưu trên máy/trình duyệt này?\n' +
+                        'Dữ liệu đã đồng bộ lên tài khoản Google vẫn còn — đăng nhập lại là thấy.\n' +
+                        'Dữ liệu CHƯA đồng bộ sẽ mất vĩnh viễn.'
+                    )
+                  )
+                    return;
+                  clearLocalAppData();
+                  window.location.reload();
+                }}
+                className="min-h-[44px] py-3 px-4 rounded-2xl bg-white/85 hover:bg-rose-50 dark:bg-white/10 border border-rose-200/80 dark:border-white/20 text-rose-600 dark:text-rose-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+              >
+                <Trash2 size={14} />
+                <span>Xoá dữ liệu trên máy này</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-wrap gap-2 pt-1">

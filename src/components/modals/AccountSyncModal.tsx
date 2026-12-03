@@ -14,7 +14,7 @@ import {
   Copy,
   ExternalLink,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { clearLocalAppData, useAuth } from '../../context/AuthContext';
 import { useFinance } from '../../context/FinanceContext';
 import firebaseConfig from '../../../firebase-applet-config.json';
 
@@ -260,6 +260,25 @@ export const AccountSyncModal: React.FC<AccountSyncModalProps> = ({ isOpen, onCl
               <p className="text-[11px] text-slate-400 text-center leading-relaxed">
                 Dữ liệu tài chính được mã hóa riêng tư theo tài khoản Google của bạn. Chỉ mình bạn xem được.
               </p>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    !confirm(
+                      'XOÁ toàn bộ dữ liệu sổ đang lưu trên máy/trình duyệt này?\n' +
+                        'Dữ liệu đã đồng bộ lên tài khoản Google vẫn còn — đăng nhập lại là thấy.\n' +
+                        'Dữ liệu CHƯA đồng bộ sẽ mất vĩnh viễn.'
+                    )
+                  )
+                    return;
+                  clearLocalAppData();
+                  window.location.reload();
+                }}
+                className="w-full min-h-[40px] rounded-xl border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-300 text-xs font-bold hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+              >
+                Xoá dữ liệu sổ đang lưu trên máy này
+              </button>
             </div>
           ) : (
             <div className="space-y-4">
