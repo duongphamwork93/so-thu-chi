@@ -169,12 +169,12 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
         </span>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="grid grid-cols-2 gap-2">
         {jars.map(j => {
           const over = j.remaining < 0;
           const barColor = over ? '#F43F5E' : j.usedPct >= 80 ? '#F59E0B' : j.color;
           return (
-            <div key={j.key} className="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+            <div key={j.key} className="p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
@@ -186,14 +186,8 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
                   <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{j.label}</span>
                   <span className="text-[10px] text-slate-400 shrink-0">{j.targetPct}%</span>
                   {j.isFast && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 text-[10px] font-bold flex items-center gap-0.5 shrink-0">
-                      <Gauge size={10} />
-                      Đang tiêu hơi nhanh
-                    </span>
-                  )}
-                  {over && j.isVariable && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold shrink-0">
-                      Vượt trần
+                    <span title="Đang tiêu hơi nhanh" className="text-orange-600 shrink-0">
+                      <Gauge size={12} />
                     </span>
                   )}
                 </div>
@@ -214,14 +208,14 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] tabular-nums">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Đã chi: <span className="money-mask font-semibold text-slate-700 dark:text-slate-200">{formatVND(j.spent)}</span>
-                </span>
-                <span className={over ? 'text-rose-500 font-bold' : 'text-emerald-700 dark:text-emerald-300'}>
-                  {over ? 'Vượt: ' : 'Còn được tiêu: '}
-                  <strong className="money-mask">{formatVND(Math.abs(j.remaining))}</strong>
-                </span>
+              <div className="mt-1.5 text-[10.5px] tabular-nums leading-snug">
+                <p className="text-slate-500 dark:text-slate-400 truncate">
+                  Đã chi <span className="money-mask font-semibold text-slate-700 dark:text-slate-200">{formatVNDShort(j.spent)}</span>
+                </p>
+                <p className={`truncate ${over ? 'text-rose-500 font-bold' : 'text-emerald-700 dark:text-emerald-300'}`}>
+                  {over ? (j.isVariable ? 'Vượt trần ' : 'Vượt ') : 'Còn '}
+                  <strong className="money-mask">{formatVNDShort(Math.abs(j.remaining))}</strong>
+                </p>
               </div>
             </div>
           );

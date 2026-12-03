@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Gauge, Pencil, Sparkles, X } from 'lucide-react';
+import { Check, ChevronDown, Gauge, Pencil, Sparkles, X } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
 import { CategoryCap } from '../../types/plus';
@@ -25,6 +25,8 @@ export const CategoryCapsCard: React.FC = () => {
   const [editId, setEditId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState('');
   const [showSuggest, setShowSuggest] = useState(false);
+  // Linh hoạt mở sẵn để theo dõi hằng ngày, Thiết yếu thu gọn
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ flex: true, ess: false });
 
   const spent = useMemo(
     () => spendingByCap(caps, data.records, categoryMap, periodRange.start, periodRange.end),
@@ -78,7 +80,7 @@ export const CategoryCapsCard: React.FC = () => {
     const t = tone(pct);
     const left = c.amount - s;
     return (
-      <li key={c.id} className="px-3 py-2 space-y-1">
+      <li key={c.id} className="px-3 py-2 space-y-1 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 leading-snug">
@@ -232,22 +234,37 @@ export const CategoryCapsCard: React.FC = () => {
       )}
 
       {[
-        { key: 'ess', title: 'Thiết yếu', list: caps.filter(c => c.essential), badge: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300' },
-        { key: 'flex', title: 'Linh hoạt', list: caps.filter(c => !c.essential), badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' },
+        { key: 'flex', title: 'Linh hoạt', list: caps.filter(c => c.cuttable), badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' },
+        { key: 'ess', title: 'Thiết yếu', list: caps.filter(c => !c.cuttable), badge: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300' },
       ]
         .filter(g => g.list.length > 0)
         .map(g => {
           const cap = g.list.reduce((s2, c) => s2 + c.amount, 0);
           const used = g.list.reduce((s2, c) => s2 + (spent[c.id] || 0), 0);
+          const pct = cap > 0 ? Math.round((used / cap) * 100) : 0;
+          const open = Boolean(openGroups[g.key]);
           return (
-            <div key={g.key} className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 px-0.5">
-                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${g.badge}`}>{g.title}</span>
-                <span className="money-mask text-[11px] text-slate-500 tabular-nums">
-                  Đã chi {formatVNDShort(used)} / {formatVNDShort(cap)}
+            <div key={g.key} className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30">
+              <button
+                type="button"
+                onClick={() => setOpenGroups(o => ({ ...o, [g.key]: !o[g.key] }))}
+                className="w-full px-3 py-2.5 flex items-center gap-2 text-left cursor-pointer"
+                aria-expanded={open}
+              >
+                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ${g.badge}`}>
+                  {g.title} · {g.list.length}
                 </span>
-              </div>
-              <ul className="rounded-2xl border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">{g.list.map(row)}</ul>
+                <div className="min-w-0 flex-1">
+                  <div className="h-1.5 w-full bg-slate-200/80 dark:bg-slate-700 rounded-full overflow-hidden">
+                    <div className={`h-full rounded-full ${BAR[tone(pct)]}`} style={{ width: `${Math.min(100, pct)}%` }} />
+                  </div>
+                </div>
+                <span className="money-mask text-[11px] text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                  {formatVNDShort(used)} / {formatVNDShort(cap)}
+                </span>
+                <ChevronDown size={16} className={`text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+              </button>
+              {open && <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 px-2 pb-2">{g.list.map(row)}</ul>}
             </div>
           );
         })}
