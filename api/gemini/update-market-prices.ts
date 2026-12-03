@@ -65,7 +65,13 @@ export default async function handler(req: any, res: any) {
 
     // Vàng / bạc: đọc thẳng bảng giá niêm yết (Phú Quý, Bảo Tín Mạnh Hải, DOJI) — chính xác hơn AI
     const metalsAll = holdings.filter((h: any) => h.type === 'gold' || h.type === 'silver');
-    const scraped = await scrapeMetalPrices(metalsAll).catch(() => new Map<string, { price: number; source: string }>());
+    const [metalQuotes, marketQuotes] = await Promise.all([
+      scrapeMetalPrices(metalsAll).catch(() => new Map<string, { price: number; source: string }>()),
+      scrapeMarketPrices(holdings.filter((h: any) => h.type === 'stock' || h.type === 'fund')).catch(
+        () => new Map<string, { price: number; source: string }>()
+      ),
+    ]);
+    const scraped = new Map([...metalQuotes, ...marketQuotes]);
     const applyScraped = (list: any[]) =>
       list.map((u: any) => {
         const hit = scraped.get(u.id);
@@ -84,7 +90,8 @@ export default async function handler(req: any, res: any) {
     const applyFallback = () => {
       return holdings.map((h: any) => {
         const cleanCode = (h.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-        const isMetal = h.type === 'gold' || h.type === 'silver';
+        // Vàng/bạc/cổ phiếu/quỹ chỉ dùng giá thật từ nguồn niêm yết — không dùng bảng tĩnh hay AI đoán
+        const isMetal = ['gold', 'silver', 'stock', 'fund'].includes(h.type);
         // Vàng / bạc: bảng tham chiếu tĩnh đã lỗi thời → không áp dụng, giữ nguyên giá
         const matched = isMetal
           ? undefined
@@ -118,7 +125,7 @@ export default async function handler(req: any, res: any) {
           diff: 0,
           changePercent: 0,
           note: isMetal
-            ? 'Chưa lấy được giá vàng/bạc trực tuyến — giữ nguyên giá'
+            ? 'Chưa có nguồn giá trực tuyến — giữ nguyên giá (bấm giá để sửa tay)'
             : 'Giữ nguyên giá hiện tại (Mã chưa có trong danh mục tham chiếu)',
         };
       });
@@ -202,11 +209,11 @@ Hãy trả về giá thị trường mới nhất thực tế và hợp lý cho 
       if (Array.isArray(parsedArray) && parsedArray.length > 0) {
         const resultMap = new Map(parsedArray.map((item: any) => [item.id || item.code, item]));
         const updatedHoldings = holdings.map((h: any) => {
-          const metal = metalPrices.get(h.id);
-          const resItem = metal
-            ? { newPrice: metal.price, note: metal.source }
-            : h.type === 'gold' || h.type === 'silver'
-            ? { newPrice: 0, note: 'Chưa lấy được giá vàng/bạc trực tuyến — giữ nguyên giá' }
+          const real = metalPrices.get(h.id) || marketQuotes.get(h.id);
+          const resItem = real
+            ? { newPrice: real.price, note: real.source }
+            : ['gold', 'silver', 'stock', 'fund'].includes(h.type)
+            ? { newPrice: 0, note: 'Chưa có nguồn giá trực tuyến — giữ nguyên giá (bấm giá để sửa tay)' }
             : resultMap.get(h.id) || resultMap.get(h.code);
           const oldPrice = Number(h.currentPrice) || Number(h.buyPrice) || 0;
           const newPrice = resItem && Number(resItem.newPrice) > 0 ? Number(resItem.newPrice) : oldPrice;
@@ -447,6 +454,84 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
       else quote = P.ringPQ || P.ringBTMH || P.ringDOJI;
     }
     if (quote) out.set(h.id, quote);
+  });
+  return out;
+}
+
+
+// ===================== Giá cổ phiếu (CafeF) & chứng chỉ quỹ (Fmarket) =====================
+async function getJson(url: string, init: RequestInit = {}, ms = 8000): Promise<any> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { ...init, headers: { 'User-Agent': UA, Accept: 'application/json', ...(init.headers || {}) }, signal: ctrl.signal });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Giá đóng cửa gần nhất của 1 mã niêm yết (HOSE/HNX/UPCoM, gồm ETF) — CafeF, đơn vị nghìn đồng. */
+async function cafefClose(code: string): Promise<{ price: number; date: string } | null> {
+  const url = `https://cafef.vn/du-lieu/Ajax/PageNew/DataHistory/PriceHistory.ashx?Symbol=${encodeURIComponent(code)}&StartDate=&EndDate=&PageIndex=1&PageSize=1`;
+  const d = await getJson(url);
+  const row = d?.Data?.Data?.[0];
+  const close = Number(row?.GiaDongCua);
+  if (!row || !(close > 0)) return null;
+  return { price: Math.round(close * 1000), date: String(row.Ngay || '') };
+}
+
+/** NAV mới nhất các chứng chỉ quỹ mở bán trên Fmarket: mã viết tắt → NAV (đồng). */
+async function fmarketNavs(): Promise<Map<string, number>> {
+  const body = {
+    types: ['NEW_FUND', 'TRADING_FUND'],
+    issuerIds: [],
+    sortOrder: 'DESC',
+    sortField: 'navTo6Months',
+    page: 1,
+    pageSize: 200,
+    isIpo: false,
+    fundAssetTypes: [],
+    bondRemainPeriods: [],
+    searchField: '',
+    isBuyByReward: false,
+    thirdAppIds: [],
+  };
+  const d = await getJson('https://api.fmarket.vn/res/products/filter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const out = new Map<string, number>();
+  (d?.data?.rows || []).forEach((r: any) => {
+    const nav = Number(r?.nav);
+    const code = String(r?.shortName || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code && nav > 0) out.set(code, Math.round(nav));
+  });
+  return out;
+}
+
+async function scrapeMarketPrices(list: any[]): Promise<Map<string, { price: number; source: string }>> {
+  const out = new Map<string, { price: number; source: string }>();
+  if (list.length === 0) return out;
+  const codes = Array.from(new Set(list.map(h => String(h.code || '').toUpperCase().trim()).filter(Boolean))).slice(0, 30);
+  const needFunds = list.some(h => h.type === 'fund');
+  const [closes, navs] = await Promise.all([
+    Promise.all(codes.map(async c => [c, await cafefClose(c)] as const)),
+    needFunds ? fmarketNavs() : Promise.resolve(new Map<string, number>()),
+  ]);
+  const closeMap = new Map(closes);
+  list.forEach(h => {
+    const code = String(h.code || '').toUpperCase().trim();
+    const key = code.replace(/[^A-Z0-9]/g, '');
+    const nav = navs.get(key);
+    const cl = closeMap.get(code);
+    if (h.type === 'fund' && nav) out.set(h.id, { price: nav, source: `Fmarket – NAV ${code}` });
+    else if (cl) out.set(h.id, { price: cl.price, source: `CafeF – giá đóng cửa ${code} ngày ${cl.date}` });
+    else if (nav) out.set(h.id, { price: nav, source: `Fmarket – NAV ${code}` });
   });
   return out;
 }
