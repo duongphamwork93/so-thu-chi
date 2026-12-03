@@ -14,8 +14,8 @@ const prevMonthKey = (key: string) => {
 };
 
 const tone = (pct: number) => (pct >= 100 ? 'over' : pct >= 80 ? 'near' : 'ok');
-const BAR: Record<string, string> = { ok: 'bg-emerald-500', near: 'bg-amber-500', over: 'bg-rose-500' };
-const TXT: Record<string, string> = { ok: 'text-emerald-600 dark:text-emerald-400', near: 'text-amber-600', over: 'text-rose-600' };
+const BAR: Record<string, string> = { ok: 'bg-green-500', near: 'bg-amber-500', over: 'bg-rose-500' };
+const TXT: Record<string, string> = { ok: 'text-green-600 dark:text-green-400', near: 'text-amber-600', over: 'text-rose-600' };
 
 /** "TRẦN CHI TIÊU THEO NHÓM": đã chi / còn được tiêu từng nhóm + gợi ý tối ưu từ tháng trước. */
 export const CategoryCapsCard: React.FC = () => {
@@ -197,7 +197,7 @@ export const CategoryCapsCard: React.FC = () => {
                     </span>
                     <span className="money-mask tabular-nums shrink-0">
                       <span className="text-slate-400">{formatVNDShort(r.old)}</span> →{' '}
-                      <strong className={r.amount > r.old ? 'text-rose-600' : r.amount < r.old ? 'text-emerald-600' : 'text-slate-700 dark:text-slate-200'}>
+                      <strong className={r.amount > r.old ? 'text-rose-600' : r.amount < r.old ? 'text-green-600' : 'text-slate-700 dark:text-slate-200'}>
                         {formatVNDShort(r.amount)}
                       </strong>
                     </span>

@@ -87,13 +87,13 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
         </div>
         <ol className="divide-y divide-slate-100 dark:divide-slate-800">
           {st.paidItems.map(p => (
-            <li key={`paid_${p.label}`} className="flex items-center gap-2 px-3 py-2 bg-emerald-50/60 dark:bg-emerald-950/20">
-              <span className="w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+            <li key={`paid_${p.label}`} className="flex items-center gap-2 px-3 py-2 bg-green-50/60 dark:bg-green-950/20">
+              <span className="w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-300">
                 ✓
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-bold text-slate-500 dark:text-slate-400 line-through decoration-slate-300 truncate">📌 {p.label}</p>
-                <p className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">Đã trả {dm(p.paidDate)}</p>
+                <p className="text-[10.5px] font-semibold text-green-700 dark:text-green-300">Đã trả {dm(p.paidDate)}</p>
               </div>
               <span className="money-mask text-[13px] font-bold tabular-nums text-slate-400 shrink-0">{formatVND(p.amount).replace(/\s?₫$/, '')}</span>
               <span className="w-[42px] shrink-0" />
@@ -142,7 +142,7 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
           {/* Bước 4 */}
           <li
             className={`flex items-center gap-2 px-3 py-2.5 ${
-              livingShort ? 'bg-rose-50 dark:bg-rose-950/40' : belowNorm ? 'bg-amber-50 dark:bg-amber-950/30' : 'bg-emerald-50 dark:bg-emerald-950/30'
+              livingShort ? 'bg-rose-50 dark:bg-rose-950/40' : belowNorm ? 'bg-amber-50 dark:bg-amber-950/30' : 'bg-green-50 dark:bg-green-950/30'
             }`}
           >
             <span className="w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
@@ -150,7 +150,7 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-bold text-slate-900 dark:text-white">🛒 Sinh hoạt {st.days} ngày</p>
-              <p className={`text-[10.5px] font-semibold ${livingShort ? 'text-rose-600' : belowNorm ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
+              <p className={`text-[10.5px] font-semibold ${livingShort ? 'text-rose-600' : belowNorm ? 'text-amber-700 dark:text-amber-300' : 'text-green-700 dark:text-green-300'}`}>
                 {livingShort ? (
                   'Thiếu tiền — thu hồi mua hộ / chuyển thêm, không rút tiết kiệm'
                 ) : (

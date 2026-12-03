@@ -77,11 +77,11 @@ export const CardSelfLimitBar: React.FC<{
             <Pencil size={11} className="text-emerald-600" />
           </button>
         </span>
-        <span className={`font-bold shrink-0 ${lv === 'over' ? 'text-rose-600' : lv === 'near' ? 'text-amber-600' : 'text-emerald-600'}`}>{pct}%</span>
+        <span className={`font-bold shrink-0 ${lv === 'over' ? 'text-rose-600' : lv === 'near' ? 'text-amber-600' : 'text-green-600'}`}>{pct}%</span>
       </div>
       <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all ${lv === 'over' ? 'bg-rose-500' : lv === 'near' ? 'bg-amber-500' : 'bg-emerald-500'}`}
+          className={`h-full rounded-full transition-all ${lv === 'over' ? 'bg-rose-500' : lv === 'near' ? 'bg-amber-500' : 'bg-green-500'}`}
           style={{ width: `${Math.min(100, pct)}%` }}
         />
       </div>
@@ -91,7 +91,7 @@ export const CardSelfLimitBar: React.FC<{
         ) : lv === 'near' ? (
           <span className="money-mask text-amber-600">⚠️ Sắp chạm trần kỳ sao kê · còn {formatVND(limit - spent)}</span>
         ) : (
-          <span className="money-mask text-slate-500">Còn được quẹt {formatVND(limit - spent)}</span>
+          <span className="money-mask text-green-600 dark:text-green-400">Còn được quẹt {formatVND(limit - spent)}</span>
         )}
       </p>
     </div>
