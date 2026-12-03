@@ -396,7 +396,9 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
   if (metals.length === 0) return out;
   const today = new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 
-  const [pqGoldHtml, pqSilverHtml, btmhHtml, dojiHtml, cafefHtml] = await Promise.all([
+  const [mvbGoldHtml, mvbSilverHtml, pqGoldHtml, pqSilverHtml, btmhHtml, dojiHtml, cafefHtml] = await Promise.all([
+    getText('https://muavangbac.vn/gia-vang/trong-nuoc'),
+    getText('https://muavangbac.vn/gia-bac/trong-nuoc'),
     getText('https://phuquygroup.vn/'),
     getText('https://giabac.phuquygroup.vn/'),
     getText('https://baotinmanhhai.vn/'),
@@ -435,6 +437,17 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
     silverDOJI: q(dojiK('BẠC DOJI 99.9 - 1 LƯỢNG'), 'DOJI – Bạc 99.9 1 lượng'),
   };
 
+  // muavangbac.vn: bảng giá MUA VÀO theo từng hãng (nguồn chính)
+  const mvb = parseMuavangbac(tokensOf(mvbGoldHtml), tokensOf(mvbSilverHtml));
+  const mq = (metal: 'gold' | 'silver', brand: string, kind: 'bar' | 'ring' | 'silver'): Quote | null => {
+    const v = mvb.get(`${metal}|${brand}|${kind}`);
+    if (!v) return null;
+    const NAME: Record<string, string> = { SJC: 'SJC', DOJI: 'DOJI', PNJ: 'PNJ', BTMH: 'Bảo Tín Mạnh Hải', BTMC: 'Bảo Tín Minh Châu', 'PHU QUY': 'Phú Quý', ANCARAT: 'Ancarat' };
+    const b = NAME[brand] || brand;
+    const label = kind === 'bar' ? (brand === 'SJC' ? 'Vàng miếng SJC' : `Vàng miếng SJC tại ${b}`) : kind === 'ring' ? `Vàng nhẫn ${b}` : `Bạc miếng ${b}`;
+    return { price: v, source: `muavangbac.vn – ${label} · mua vào ${today}` };
+  };
+
   // Chỉ nhận giá ĐÚNG hãng & đúng loại — không lấy giá hãng khác "tham chiếu"
   const pqSjcBar = q(priceAfter(pqG, 'Vàng miếng SJC'), 'Phú Quý – Vàng miếng SJC');
   const dojiSjcBar = q(dojiK('VÀNG MIẾNG SJC'), 'DOJI – Vàng miếng SJC');
@@ -442,16 +455,31 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
   metals.forEach(h => {
     const n = fold(`${h.code || ''} ${h.name || ''}`.replace(/_/g, ' '));
     const has = (...k: string[]) => k.some(x => n.includes(x));
-    const isDoji = has('doji');
-    const isPQ = has('phu quy', ' pq');
-    const isBTMH = has('bao tin manh hai', 'btmh', 'kim gia bao', 'ngan gia bao');
+    const brand = has('doji')
+      ? 'DOJI'
+      : has('manh hai', 'btmh', 'kim gia bao', 'ngan gia bao')
+      ? 'BTMH'
+      : has('minh chau', 'btmc')
+      ? 'BTMC'
+      : has('phu quy', ' pq')
+      ? 'PHU QUY'
+      : has('pnj')
+      ? 'PNJ'
+      : has('ancarat')
+      ? 'ANCARAT'
+      : has('sjc')
+      ? 'SJC'
+      : '';
     let quote: Quote | null = null;
     if (h.type === 'silver') {
-      quote = isDoji ? P.silverDOJI : isBTMH ? P.silverBTMH : isPQ ? P.silverPQ : null;
+      quote = brand ? mq('silver', brand, 'silver') : null;
+      if (!quote) quote = brand === 'DOJI' ? P.silverDOJI : brand === 'BTMH' ? P.silverBTMH : brand === 'PHU QUY' ? P.silverPQ : null;
     } else if (has('mieng')) {
-      quote = isDoji ? dojiSjcBar : isPQ ? pqSjcBar : isBTMH ? null : sjcOfficial;
+      const dealer = brand || 'SJC';
+      quote = mq('gold', dealer, 'bar') || (dealer === 'DOJI' ? dojiSjcBar : dealer === 'PHU QUY' ? pqSjcBar : dealer === 'SJC' ? sjcOfficial : null);
     } else {
-      quote = isBTMH ? P.ringBTMH : isDoji ? P.ringDOJI : isPQ ? P.ringPQ : null; // nhẫn SJC: web SJC chặn đọc tự động
+      quote = brand ? mq('gold', brand, 'ring') : null;
+      if (!quote) quote = brand === 'BTMH' ? P.ringBTMH : brand === 'DOJI' ? P.ringDOJI : brand === 'PHU QUY' ? P.ringPQ : null;
     }
     if (quote) out.set(h.id, quote);
   });
@@ -533,5 +561,60 @@ async function scrapeMarketPrices(list: any[]): Promise<Map<string, { price: num
     else if (cl) out.set(h.id, { price: cl.price, source: `CafeF – giá đóng cửa ${code} ngày ${cl.date}` });
     else if (nav) out.set(h.id, { price: nav, source: `Fmarket – NAV ${code}` });
   });
+  return out;
+}
+
+
+/**
+ * Đọc bảng giá muavangbac.vn: "Giá vàng SJC | … | Vàng Miếng | Mua vào | 132,000,000 | đ/lượng …".
+ * Trả về map `gold|HÃNG|bar|ring` (đồng/CHỈ) và `silver|HÃNG|silver` (đồng/LƯỢNG).
+ */
+function parseMuavangbac(goldTokens: string[], silverTokens: string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const brandOf = (t: string) => {
+    const f = fold(t).replace(/^gia (vang|bac)\s+/, '').trim();
+    if (f.startsWith('sjc')) return 'SJC';
+    if (f.startsWith('doji')) return 'DOJI';
+    if (f.startsWith('pnj')) return 'PNJ';
+    if (f.startsWith('btmh') || f.includes('manh hai')) return 'BTMH';
+    if (f.startsWith('btmc') || f.includes('minh chau')) return 'BTMC';
+    if (f.startsWith('phu quy')) return 'PHU QUY';
+    if (f.startsWith('ancarat')) return 'ANCARAT';
+    return '';
+  };
+  const scan = (tokens: string[], metal: 'gold' | 'silver') => {
+    let brand = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const f = fold(tokens[i]);
+      if (/^gia (vang|bac) /.test(f)) {
+        const b = brandOf(tokens[i]);
+        if (b) brand = b;
+        continue;
+      }
+      if (!brand) continue;
+      let kind: 'bar' | 'ring' | 'silver' | null = null;
+      if (metal === 'gold' && f.startsWith('vang mieng')) kind = 'bar';
+      else if (metal === 'gold' && f.startsWith('vang nhan')) kind = 'ring';
+      else if (metal === 'silver' && f === 'bac mieng') kind = 'silver';
+      if (!kind) continue;
+      const win = tokens.slice(i + 1, i + 6);
+      const mv = win.findIndex(t => fold(t) === 'mua vao');
+      const num = mv >= 0 ? win.slice(mv + 1).find(isNum) : undefined;
+      const unit = mv >= 0 ? fold(win.slice(mv + 2, mv + 3)[0] || '') : '';
+      if (!num) continue;
+      const v = toNum(num);
+      if (!(v > 0)) continue;
+      const key = `${metal}|${brand}|${kind}`;
+      if (out.has(key)) continue;
+      if (metal === 'gold') {
+        // Niêm yết đ/lượng → đ/chỉ
+        out.set(key, unit.includes('luong') || v > 40_000_000 ? Math.round(v / 10) : v);
+      } else {
+        out.set(key, v);
+      }
+    }
+  };
+  scan(goldTokens, 'gold');
+  scan(silverTokens, 'silver');
   return out;
 }
