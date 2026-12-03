@@ -3,19 +3,21 @@ import { Transaction } from '../types/finance';
 import { CategoryCap } from '../types/plus';
 import { classifyJar } from './jars';
 
-/** Bộ trần mặc định (tổng 31.200.000đ = 65% thu nhập 48tr, giữ 35% tiết kiệm). */
+/** Bộ trần mặc định — phương án cân bằng: tổng chi 26.000.000đ/tháng, tiết kiệm 46% (22tr) trên 48tr. */
 export const DEFAULT_CATEGORY_CAPS: CategoryCap[] = [
-  { id: 'educ', name: 'Học phí & Giáo dục (Bun)', amount: 7_680_000, fixed: true, cats: ['giao_duc', 'con_hoc_can_thiep', 'con_sach_vo', 'hoc_hanh'] },
-  { id: 'be', name: 'Sữa, bỉm & đồ cho bé', amount: 3_500_000, cats: ['con_sua_bim', 'con_do_dung', 'con_quan_ao', 'con_tieu_vat'] },
-  { id: 'sieu_thi', name: 'Siêu thị cuối tuần', amount: 3_500_000, cats: ['cho_sieu_thi'] },
-  { id: 'an_ngoai', name: 'Ăn ngoài & đi chơi cuối tuần', amount: 3_000_000, cuttable: true, cats: ['an_tiem', 'an_toi', 'cafe', 'giai_tri', 'du_lich', 'phim_nhac', 'the_thao', 'giao_luu'] },
-  { id: 'an_di_lam', name: 'Ăn sáng & ăn trưa đi làm', amount: 1_500_000, cats: ['an_sang', 'an_trua', 'an_uong'] },
-  { id: 'dien_nuoc', name: 'Điện, nước, mạng', amount: 3_000_000, cats: ['dien', 'nuoc', 'internet', 'gas', 'truyen_hinh', 'dien_thoai_cd'] },
-  { id: 'sinh_hoat', name: 'Đồ dùng sinh hoạt', amount: 1_500_000, cats: ['do_sinh_hoat', 'mua_sam_do_dac', 'sua_chua_nha'] },
-  { id: 'di_lai', name: 'Đi lại, xăng xe', amount: 1_500_000, cats: ['di_lai', 'xang_xe', 'gui_xe', 'rua_xe', 'sua_xe', 'bao_hiem_xe'] },
-  { id: 'y_te', name: 'Y tế & thuốc men', amount: 1_000_000, cats: ['suc_khoe', 'kham_chua_benh', 'thuoc_men', 'con_y_te'] },
-  { id: 'ca_nhan', name: 'Cá nhân (quần áo, mỹ phẩm, Claude, YouTube)', amount: 2_100_000, cuttable: true, cats: ['mua_sam', 'quan_ao', 'giay_dep', 'phu_kien', 'lam_dep', 'my_pham', 'thue_bao', 'dien_thoai_dd'] },
-  { id: 'hieu_hi', name: 'Hiếu hỉ, biếu tặng', amount: 1_920_000, cats: ['hieu_hi', 'cuoi_xin', 'tham_hoi', 'ma_chay'] },
+  // ----- Thiết yếu (18.000.000đ) -----
+  { id: 'educ', name: 'Học phí & Giáo dục (Bun)', amount: 7_500_000, essential: true, fixed: true, cats: ['giao_duc', 'con_hoc_can_thiep', 'con_sach_vo'] },
+  { id: 'be', name: 'Sữa, bỉm & đồ cho 2 bé', amount: 3_500_000, essential: true, fixed: true, cats: ['con_sua_bim', 'con_do_dung', 'con_quan_ao', 'con_tieu_vat'] },
+  { id: 'dien_nuoc', name: 'Điện, nước, mạng', amount: 3_000_000, essential: true, fixed: true, cats: ['dien', 'nuoc', 'internet', 'gas', 'truyen_hinh', 'dien_thoai_cd'] },
+  { id: 'an_di_lam', name: 'Ăn sáng & ăn trưa đi làm', amount: 1_200_000, essential: true, cats: ['an_sang', 'an_trua', 'an_uong'] },
+  { id: 'sinh_hoat', name: 'Đồ dùng sinh hoạt', amount: 1_000_000, essential: true, cats: ['do_sinh_hoat', 'mua_sam_do_dac', 'sua_chua_nha'] },
+  { id: 'di_lai', name: 'Đi lại, xăng xe', amount: 1_000_000, essential: true, cats: ['di_lai', 'xang_xe', 'gui_xe', 'rua_xe', 'sua_xe', 'bao_hiem_xe'] },
+  { id: 'y_te', name: 'Y tế & thuốc men', amount: 800_000, essential: true, cats: ['suc_khoe', 'kham_chua_benh', 'thuoc_men', 'con_y_te'] },
+  // ----- Linh hoạt (8.000.000đ) — cắt được khi cần -----
+  { id: 'sieu_thi', name: 'Siêu thị cuối tuần', amount: 2_000_000, cuttable: true, cats: ['cho_sieu_thi'] },
+  { id: 'an_ngoai', name: 'Ăn ngoài & đi chơi cuối tuần', amount: 2_000_000, cuttable: true, cats: ['an_tiem', 'an_toi', 'cafe', 'giai_tri', 'du_lich', 'phim_nhac', 'the_thao', 'giao_luu'] },
+  { id: 'ca_nhan', name: 'Cá nhân (quần áo, mỹ phẩm, Claude, YouTube)', amount: 1_500_000, cuttable: true, cats: ['mua_sam', 'quan_ao', 'giay_dep', 'phu_kien', 'lam_dep', 'my_pham', 'thue_bao', 'hoc_hanh', 'dien_thoai_dd'] },
+  { id: 'hieu_hi', name: 'Hiếu hỉ, biếu tặng', amount: 1_500_000, cuttable: true, cats: ['hieu_hi', 'cuoi_xin', 'tham_hoi', 'ma_chay'] },
   { id: 'du_phong', name: 'Dự phòng phát sinh', amount: 1_000_000, cuttable: true, catchAll: true, cats: [] },
 ];
 
@@ -64,10 +66,11 @@ const round100k = (v: number) => Math.round(v / 100_000) * 100_000;
 /**
  * Đề xuất trần tháng mới từ thực chi tháng trước:
  * nhóm cố định giữ nguyên; nhóm linh hoạt = làm tròn 100k (70% trần cũ + 30% thực chi);
- * nếu tổng > 65% thu nhập → cắt tỷ lệ thuận ở các nhóm cắt được (Ăn ngoài, Cá nhân, Dự phòng).
+ * nếu tổng > ngân sách chi tháng → cắt tỷ lệ thuận ở các nhóm cắt được (Ăn ngoài, Cá nhân, Dự phòng).
  */
-export function suggestCaps(caps: CategoryCap[], prevSpent: Record<string, number>, monthlyIncome: number) {
-  const limit = Math.round(monthlyIncome * 0.65);
+export function suggestCaps(caps: CategoryCap[], prevSpent: Record<string, number>, spendLimit: number) {
+  // Tổng trần tối đa = ngân sách chi tháng (VD 26tr để giữ 46% tiết kiệm)
+  const limit = Math.round(spendLimit);
   // Nhóm cố định hoặc tháng trước chưa ghi khoản chi nào (0đ) → giữ nguyên trần
   const next = caps.map(c => {
     const actual = prevSpent[c.id] || 0;

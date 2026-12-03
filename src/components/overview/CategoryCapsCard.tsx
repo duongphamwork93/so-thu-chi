@@ -40,7 +40,10 @@ export const CategoryCapsCard: React.FC = () => {
     [caps, data.records, categoryMap, prevRange.start, prevRange.end]
   );
   const prevHasData = Object.values(prevSpent).some(v => v > 0);
-  const suggestion = useMemo(() => suggestCaps(caps, prevSpent, plus.monthlyIncome || 48_000_000), [caps, prevSpent, plus.monthlyIncome]);
+  const income = plus.monthlyIncome || 48_000_000;
+  const spendLimit = data.settings.budget > 0 ? data.settings.budget : Math.round(income * 0.65);
+  const savePct = Math.max(0, Math.round((1 - spendLimit / income) * 100));
+  const suggestion = useMemo(() => suggestCaps(caps, prevSpent, spendLimit), [caps, prevSpent, spendLimit]);
   const changed = suggestion.rows.some(r => r.amount !== r.old);
   // Chỉ hiện gợi ý khi bạn bấm nút — không bao giờ tự mở hay tự ghi đè trần
   const suggestOpen = showSuggest;
@@ -167,7 +170,7 @@ export const CategoryCapsCard: React.FC = () => {
           <div className={`h-full rounded-full ${BAR[tone(totalPct)]}`} style={{ width: `${Math.min(100, totalPct)}%` }} />
         </div>
         <p className="text-[10.5px] text-slate-400 mt-1">
-          Tổng trần ≤ 65% thu nhập (<span className="money-mask">{formatVND(Math.round((plus.monthlyIncome || 48_000_000) * 0.65))}</span>) để giữ 35% tiết kiệm. Không tính trả nợ thẻ, mua hộ, khoản "không tính báo cáo".
+          Tổng trần ≤ ngân sách chi <span className="money-mask">{formatVND(spendLimit)}</span> để giữ {savePct}% tiết kiệm. Không tính trả nợ thẻ, mua hộ, khoản "không tính báo cáo".
         </p>
       </div>
 
@@ -208,7 +211,7 @@ export const CategoryCapsCard: React.FC = () => {
               <p className="text-[10.5px] text-slate-500 leading-snug">
                 Nhóm linh hoạt = 70% trần cũ + 30% thực chi (làm tròn 100k). Khoản cố định và nhóm tháng trước chưa ghi chi tiêu giữ nguyên.
                 Trần chỉ đổi khi bạn bấm "Áp dụng".
-                {suggestion.trimmed && ' Tổng vượt 65% thu nhập nên đã cắt bớt tỷ lệ thuận ở Ăn ngoài, Cá nhân, Dự phòng.'}
+                {suggestion.trimmed && ' Tổng vượt ngân sách chi nên đã cắt bớt tỷ lệ thuận ở các nhóm Linh hoạt.'}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={keep} className="min-h-[38px] rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold cursor-pointer">
@@ -228,7 +231,26 @@ export const CategoryCapsCard: React.FC = () => {
         </div>
       )}
 
-      <ul className="rounded-2xl border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">{caps.map(row)}</ul>
+      {[
+        { key: 'ess', title: 'Thiết yếu', list: caps.filter(c => c.essential), badge: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300' },
+        { key: 'flex', title: 'Linh hoạt', list: caps.filter(c => !c.essential), badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' },
+      ]
+        .filter(g => g.list.length > 0)
+        .map(g => {
+          const cap = g.list.reduce((s2, c) => s2 + c.amount, 0);
+          const used = g.list.reduce((s2, c) => s2 + (spent[c.id] || 0), 0);
+          return (
+            <div key={g.key} className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${g.badge}`}>{g.title}</span>
+                <span className="money-mask text-[11px] text-slate-500 tabular-nums">
+                  Đã chi {formatVNDShort(used)} / {formatVNDShort(cap)}
+                </span>
+              </div>
+              <ul className="rounded-2xl border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">{g.list.map(row)}</ul>
+            </div>
+          );
+        })}
     </section>
   );
 };

@@ -46,7 +46,7 @@ export const FundTransferReminder: React.FC<FundTransferReminderProps> = ({ onOp
   const [y, m] = todayStr.split('-').map(Number);
   const monthEnd = `${todayStr.slice(0, 7)}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
   const daysToEnd = Math.max(1, diffDays(todayStr, monthEnd) + 1);
-  const daily = plus.buffer.dailyEssential || 300_000;
+  const daily = plus.buffer.dailyEssential || 100_000;
   const livingNeed = daysToEnd * daily;
   const afterTransfer = balance - total;
   const enough = afterTransfer >= livingNeed;

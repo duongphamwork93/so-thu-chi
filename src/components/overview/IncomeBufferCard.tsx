@@ -218,7 +218,7 @@ const BufferSettingsSheet: React.FC<{
     setFromDay(String(plus.buffer.midIncomeFromDay));
     setToDay(String(plus.buffer.midIncomeToDay));
     setStartDay(String(plus.buffer.startDay));
-    setDailyStr(formatCurrencyInput(plus.buffer.dailyEssential || 300_000));
+    setDailyStr(formatCurrencyInput(plus.buffer.dailyEssential || 100_000));
   }, [isOpen]);
 
   const save = () => {
@@ -230,7 +230,7 @@ const BufferSettingsSheet: React.FC<{
       midIncomeFromDay: f,
       midIncomeToDay: t,
       startDay: Math.min(31, Math.max(t + 1, Number(startDay) || 25)),
-      dailyEssential: parseCurrencyInput(dailyStr) || 300_000,
+      dailyEssential: parseCurrencyInput(dailyStr) || 100_000,
     });
     onClose();
   };
@@ -299,7 +299,7 @@ const BufferSettingsSheet: React.FC<{
           inputMode="numeric"
           value={dailyStr}
           onChange={e => setDailyStr(formatCurrencyInput(e.target.value))}
-          placeholder="300.000"
+          placeholder="100.000"
         />
         <p className="text-[11px] text-slate-400 mt-1">
           Tham khảo: chi NEC lắt nhắt 60 ngày qua ≈ {formatVND(estimate)}/ngày (đã bỏ khoản cố định & trên 3 triệu).

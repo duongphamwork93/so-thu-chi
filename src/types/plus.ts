@@ -83,6 +83,10 @@ export interface PlusData {
   debtRepaymentExcludedV1: boolean;
   /** Đã đặt lại bộ trần chi tiêu chuẩn (31,2tr: ăn ngoài 3tr, điện nước 3tr, cá nhân 2,1tr) */
   categoryCapsResetV2: boolean;
+  /** Phương án cân bằng: chi 26tr, tiết kiệm 46% */
+  familyPlanV5Applied: boolean;
+  /** Trần thẻ VIB 6tr · HSBC 4tr · Tech Visa 3tr */
+  cardLimitsV3Applied: boolean;
   /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
   deletedTxIds: Record<string, number>;
   /** Đã chạy dọn 5 giao dịch nháp 2024 (VIB Max) & tái tục sổ đáo hạn */
@@ -101,6 +105,8 @@ export interface CategoryCap {
   cuttable?: boolean;
   /** Nhóm hứng các khoản chi khác */
   catchAll?: boolean;
+  /** Thiết yếu (true) hay Linh hoạt */
+  essential?: boolean;
   /** Danh mục thuộc nhóm */
   cats: string[];
 }
@@ -113,7 +119,7 @@ export interface IncomeBufferSettings {
   midIncomeToDay: number;
   /** Ngày bắt đầu theo dõi vùng đệm (quanh kỳ lương cuối tháng) */
   startDay: number;
-  /** Định mức chi sinh hoạt thiết yếu mỗi ngày (mặc định 300.000đ) */
+  /** Định mức chi sinh hoạt thiết yếu mỗi ngày (mặc định 100.000đ) */
   dailyEssential: number;
   /** Thẻ tín dụng được thanh toán từ ví vùng đệm (undefined = tất cả thẻ) */
   cardIds?: string[];

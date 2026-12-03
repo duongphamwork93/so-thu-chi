@@ -20,7 +20,7 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport } = useFinance();
+  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring } = useFinance();
   const { plus, updatePlus } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -231,7 +231,7 @@ export const RecurringEngine: React.FC = () => {
       msg.push('Từ khoá: tiền điện, evn → Tech Visa · winmart, fujimart → HSBC');
     }
     updatePlus({ cardSelfLimits: limits, cardSelfLimitsSeeded: true, cardLimitsV2Applied: true });
-    if (msg.length) showToast('success', 'Đã cập nhật thẻ tín dụng', msg.join(' · '));
+    if (msg.length && plus.cardLimitsV3Applied) showToast('success', 'Đã cập nhật thẻ tín dụng', msg.join(' · '));
   }, [ready, plus.cardLimitsV2Applied]);
 
   // 1j) MỘT LẦN: mọi giao dịch trả nợ thẻ / trả góp cũ → "Không tính báo cáo" (tránh tính trùng chi tiêu)
@@ -255,6 +255,53 @@ export const RecurringEngine: React.FC = () => {
     });
     showToast('success', 'Đã đặt lại trần chi tiêu theo nhóm', 'Tổng 31.200.000đ · Điện nước mạng 3tr · Ăn ngoài 3tr · Cá nhân 2,1tr');
   }, [ready, plus.categoryCapsResetV2]);
+
+  // 1l) Phương án cân bằng V5 — MỘT LẦN (không ghi đè lại nếu sau này bạn tự sửa):
+  //     chi tối đa 26tr/tháng, tiết kiệm 46% (22tr) trên 48tr
+  useEffect(() => {
+    if (!ready || plus.familyPlanV5Applied) return;
+    updateSettings({
+      jarTargets: { ...DEFAULT_JARS },
+      budget: 26_000_000,
+      goal: 'Tiết kiệm 46% thu nhập (22 triệu/tháng)',
+    });
+    // Claude Pro & YouTube Premium → Thuê bao (nhóm Cá nhân), không lẫn vào Học phí của Bun
+    data.recs.forEach(r => {
+      const n = removeVietnameseAccents(r.name).toLowerCase();
+      const isSub = r.id === 'rec_mwxeznygr6z5' || r.id === 'rec_mwxeznyhbmtr' || n.includes('claude') || n.includes('youtube');
+      if (isSub && r.cat !== 'thue_bao') updateRecurring(r.id, { cat: 'thue_bao' });
+    });
+    updatePlus(prev => ({
+      monthlyIncome: prev.monthlyIncome || 48_000_000,
+      savingsTargetPct: 46,
+      buffer: { ...prev.buffer, dailyEssential: 100_000 },
+      categoryCaps: DEFAULT_CATEGORY_CAPS.map(c => ({ ...c, cats: [...c.cats] })),
+      categoryCapsReviewedMonth: getTodayDateString().slice(0, 7),
+      categoryCapsResetV2: true,
+      familyPlanV5Applied: true,
+    }));
+    showToast(
+      'success',
+      'Đã áp dụng phương án ngân sách cân bằng',
+      '6 hũ LTS 46 · NEC 31 · EDUC 16 · PLAY 4 · GIVE 3 · Trần chi 26tr · Sinh hoạt 100k/ngày'
+    );
+  }, [ready, plus.familyPlanV5Applied]);
+
+  // 1m) Trần quẹt thẻ V3 — MỘT LẦN (kể cả khi đang trống): VIB 6tr · HSBC 4tr · Tech Visa 3tr
+  useEffect(() => {
+    if (!ready || plus.cardLimitsV3Applied) return;
+    const norm = (n: string) => removeVietnameseAccents(n).toLowerCase();
+    const find = (id: string, kw: string) => data.cards.find(c => c.id === id) || data.cards.find(c => norm(c.name).includes(kw));
+    const set: Record<string, number> = {};
+    const vib = find('card_mwak418qxlm4', 'vib');
+    const hsbc = find('card_mwak23ykca4t', 'hsbc');
+    const tech = find('card_mwak00rhu2a8', 'tech');
+    if (vib) set[vib.id] = 6_000_000;
+    if (hsbc) set[hsbc.id] = 4_000_000;
+    if (tech) set[tech.id] = 3_000_000;
+    updatePlus(prev => ({ cardSelfLimits: { ...prev.cardSelfLimits, ...set }, cardSelfLimitsSeeded: true, cardLimitsV3Applied: true }));
+    if (Object.keys(set).length) showToast('success', 'Đã cập nhật trần quẹt thẻ', 'VIB Max 6tr · HSBC 4tr · Tech Visa 3tr (tổng 13tr)');
+  }, [ready, plus.cardLimitsV3Applied]);
 
   // 2) Tự động ghi sổ
   useEffect(() => {

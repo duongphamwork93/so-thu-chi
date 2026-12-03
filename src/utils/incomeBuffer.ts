@@ -149,7 +149,7 @@ export function computeIncomeBuffer(params: {
 
   // 3) Chi sinh hoạt thiết yếu đến hết bufferEnd
   const dailyEssentialIsAuto = false;
-  const dailyEssential = cfg.dailyEssential > 0 ? cfg.dailyEssential : 300_000;
+  const dailyEssential = cfg.dailyEssential > 0 ? cfg.dailyEssential : 100_000;
   const essentialTotal = dailyEssential * days;
 
   const required =
