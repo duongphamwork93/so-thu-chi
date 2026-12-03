@@ -125,13 +125,14 @@ export default async function handler(req: any, res: any) {
           diff: 0,
           changePercent: 0,
           note: isMetal
-            ? 'Chưa có nguồn giá trực tuyến — giữ nguyên giá (bấm giá để sửa tay)'
+            ? 'Không tìm thấy giá đúng hãng/mã trên nguồn đọc được — giữ giá cũ'
             : 'Giữ nguyên giá hiện tại (Mã chưa có trong danh mục tham chiếu)',
         };
       });
     };
 
-    if (!apiKey) {
+    const REAL_SOURCED = ['gold', 'silver', 'stock', 'fund'];
+    if (!apiKey || holdings.every((h: any) => REAL_SOURCED.includes(h.type))) {
       const fallbackResult = applyScraped(applyFallback());
       return res.status(200).json({
         success: true,
@@ -152,11 +153,8 @@ export default async function handler(req: any, res: any) {
         },
       });
 
-      const metalPrices = await fetchMetalPrices(
-        ai,
-        metalsAll.filter((h: any) => !scraped.has(h.id))
-      );
-      scraped.forEach((v, k) => metalPrices.set(k, v));
+      // Vàng bạc chỉ dùng bảng giá niêm yết đọc được — không để AI đoán
+      const metalPrices = new Map(metalQuotes);
 
       const promptItems = holdings.map((h: any) => ({
         id: h.id,
@@ -213,7 +211,7 @@ Hãy trả về giá thị trường mới nhất thực tế và hợp lý cho 
           const resItem = real
             ? { newPrice: real.price, note: real.source }
             : ['gold', 'silver', 'stock', 'fund'].includes(h.type)
-            ? { newPrice: 0, note: 'Chưa có nguồn giá trực tuyến — giữ nguyên giá (bấm giá để sửa tay)' }
+            ? { newPrice: 0, note: 'Không tìm thấy giá đúng hãng/mã trên nguồn đọc được — giữ giá cũ' }
             : resultMap.get(h.id) || resultMap.get(h.code);
           const oldPrice = Number(h.currentPrice) || Number(h.buyPrice) || 0;
           const newPrice = resItem && Number(resItem.newPrice) > 0 ? Number(resItem.newPrice) : oldPrice;
@@ -437,21 +435,23 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
     silverDOJI: q(dojiK('BẠC DOJI 99.9 - 1 LƯỢNG'), 'DOJI – Bạc 99.9 1 lượng'),
   };
 
+  // Chỉ nhận giá ĐÚNG hãng & đúng loại — không lấy giá hãng khác "tham chiếu"
+  const pqSjcBar = q(priceAfter(pqG, 'Vàng miếng SJC'), 'Phú Quý – Vàng miếng SJC');
+  const dojiSjcBar = q(dojiK('VÀNG MIẾNG SJC'), 'DOJI – Vàng miếng SJC');
+  const sjcOfficial = q(cafefSjc, 'SJC (CafeF) – Vàng miếng SJC');
   metals.forEach(h => {
     const n = fold(`${h.code || ''} ${h.name || ''}`.replace(/_/g, ' '));
     const has = (...k: string[]) => k.some(x => n.includes(x));
+    const isDoji = has('doji');
+    const isPQ = has('phu quy', ' pq');
+    const isBTMH = has('bao tin manh hai', 'btmh', 'kim gia bao', 'ngan gia bao');
     let quote: Quote | null = null;
     if (h.type === 'silver') {
-      if (has('doji')) quote = P.silverDOJI || (P.silverPQ && { ...P.silverPQ, source: `${P.silverPQ.source} (tham chiếu, DOJI không đọc được)` });
-      else if (has('bao tin', 'btmh', 'ngan gia bao')) quote = P.silverBTMH || P.silverPQ;
-      else quote = P.silverPQ || P.silverBTMH || P.silverDOJI;
+      quote = isDoji ? P.silverDOJI : isBTMH ? P.silverBTMH : isPQ ? P.silverPQ : null;
+    } else if (has('mieng')) {
+      quote = isDoji ? dojiSjcBar : isPQ ? pqSjcBar : isBTMH ? null : sjcOfficial;
     } else {
-      if (has('mieng')) quote = P.sjcBar;
-      else if (has('bao tin manh hai', 'btmh', 'kim gia bao')) quote = P.ringBTMH || P.ringPQ;
-      else if (has('doji')) quote = P.ringDOJI || P.ringPQ;
-      else if (has('phu quy')) quote = P.ringPQ || P.ringBTMH;
-      else if (has('sjc')) quote = P.ringDOJI || P.ringPQ || P.ringBTMH; // nhẫn SJC: web SJC chặn đọc tự động → tham chiếu nhẫn 9999
-      else quote = P.ringPQ || P.ringBTMH || P.ringDOJI;
+      quote = isBTMH ? P.ringBTMH : isDoji ? P.ringDOJI : isPQ ? P.ringPQ : null; // nhẫn SJC: web SJC chặn đọc tự động
     }
     if (quote) out.set(h.id, quote);
   });
