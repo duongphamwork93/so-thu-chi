@@ -28,9 +28,9 @@ export function getDefaultPlus(): PlusData {
     dismissedAutoTx: {},
     recurringSeeded: false,
     categoryOverrides: {},
-    buffer: { midIncomeFromDay: 10, midIncomeToDay: 12, startDay: 25, dailyEssential: 300_000 },
+    buffer: { midIncomeFromDay: 10, midIncomeToDay: 12, startDay: 25, dailyEssential: 100_000 },
     loanSettled: {},
-    savingsTargetPct: 51,
+    savingsTargetPct: 46,
     familyPlanApplied: false,
     familyPlanV2Applied: false,
     familyPlanV3Applied: false,
@@ -42,6 +42,8 @@ export function getDefaultPlus(): PlusData {
     cardLimitsV2Applied: false,
     debtRepaymentExcludedV1: false,
     categoryCapsResetV2: false,
+    familyPlanV5Applied: false,
+    cardLimitsV3Applied: false,
     deletedTxIds: {},
     draftCleanupV1Applied: false,
     manualPrices: {},
@@ -98,15 +100,15 @@ export function normalizePlus(raw: unknown): PlusData {
       midIncomeFromDay: Math.min(28, Math.max(1, Math.round(num(isObj(raw.buffer) ? raw.buffer.midIncomeFromDay : 10, 10)))),
       midIncomeToDay: Math.min(28, Math.max(1, Math.round(num(isObj(raw.buffer) ? raw.buffer.midIncomeToDay : 12, 12)))),
       startDay: Math.min(31, Math.max(1, Math.round(num(isObj(raw.buffer) ? raw.buffer.startDay : 25, 25)))),
-      // 0 (bản cũ = tự ước tính) → dùng định mức mặc định 300.000đ/ngày
-      dailyEssential: num(isObj(raw.buffer) ? raw.buffer.dailyEssential : 0, 0) > 0 ? raw.buffer.dailyEssential : 300_000,
+      // 0 (bản cũ = tự ước tính) → dùng định mức mặc định 100.000đ/ngày
+      dailyEssential: num(isObj(raw.buffer) ? raw.buffer.dailyEssential : 0, 0) > 0 ? raw.buffer.dailyEssential : 100_000,
       cardIds:
         isObj(raw.buffer) && Array.isArray(raw.buffer.cardIds)
           ? raw.buffer.cardIds.filter((x: unknown) => typeof x === 'string')
           : undefined,
     },
     loanSettled: isObj(raw.loanSettled) ? { ...raw.loanSettled } : {},
-    savingsTargetPct: Math.min(100, Math.max(0, num(raw.savingsTargetPct, 51))),
+    savingsTargetPct: Math.min(100, Math.max(0, num(raw.savingsTargetPct, 46))),
     familyPlanApplied: Boolean(raw.familyPlanApplied),
     familyPlanV2Applied: Boolean(raw.familyPlanV2Applied),
     familyPlanV3Applied: Boolean(raw.familyPlanV3Applied),
@@ -123,6 +125,8 @@ export function normalizePlus(raw: unknown): PlusData {
     cardLimitsV2Applied: Boolean(raw.cardLimitsV2Applied),
     debtRepaymentExcludedV1: Boolean(raw.debtRepaymentExcludedV1),
     categoryCapsResetV2: Boolean(raw.categoryCapsResetV2),
+    familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),
+    cardLimitsV3Applied: Boolean(raw.cardLimitsV3Applied),
     deletedTxIds: isObj(raw.deletedTxIds) ? { ...raw.deletedTxIds } : {},
     draftCleanupV1Applied: Boolean(raw.draftCleanupV1Applied),
     manualPrices: isObj(raw.manualPrices) ? { ...raw.manualPrices } : {},

@@ -33,7 +33,7 @@ export function getCardCycleLimitSpending(
   let spent = 0;
   for (const r of records) {
     if (r.accountId !== card.id || r.type !== 'out' || r.excludeFromReport || !r.date) continue;
-    if (r.id === excludeTxId || r.id.startsWith('tx_pay_') || r.cat === 'tra_no') continue;
+    if (r.id === excludeTxId || r.id.startsWith('tx_pay_') || r.cat === 'tra_no' || r.cat === 'cho_vay') continue;
     if (r.date > next) continue;
     if (r.date < addDays(latest, -STATEMENT_SHIFT_WINDOW_DAYS) && r.date <= latest) continue;
     if (getTxStatementCycle(r, latest, overrides) === 'next') spent += r.amount;

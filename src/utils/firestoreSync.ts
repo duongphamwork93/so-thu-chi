@@ -152,12 +152,12 @@ export function toFirestoreSettings(settings: AppSettings, ownerId: string, isCr
   const cleanJarTargets =
     settings.jarTargets !== undefined && settings.jarTargets
       ? {
-          nec: safeNum(settings.jarTargets.nec, 37),
+          nec: safeNum(settings.jarTargets.nec, 31),
           ffa: safeNum(settings.jarTargets.ffa, 0),
           educ: safeNum(settings.jarTargets.educ, 16),
-          play: safeNum(settings.jarTargets.play, 8),
-          give: safeNum(settings.jarTargets.give, 4),
-          lts: safeNum(settings.jarTargets.lts, 35),
+          play: safeNum(settings.jarTargets.play, 4),
+          give: safeNum(settings.jarTargets.give, 3),
+          lts: safeNum(settings.jarTargets.lts, 46),
         }
       : undefined;
 
@@ -247,12 +247,12 @@ export function fromFirestoreSettings(data: Record<string, any>): AppSettings {
     jarTargets:
       data.jarTargets && typeof data.jarTargets === 'object'
         ? {
-            nec: Number(data.jarTargets.nec ?? 37),
+            nec: Number(data.jarTargets.nec ?? 31),
             ffa: Number(data.jarTargets.ffa ?? 0),
             educ: Number(data.jarTargets.educ ?? 16),
-            play: Number(data.jarTargets.play ?? 8),
-            give: Number(data.jarTargets.give ?? 4),
-            lts: Number(data.jarTargets.lts ?? 35),
+            play: Number(data.jarTargets.play ?? 4),
+            give: Number(data.jarTargets.give ?? 3),
+            lts: Number(data.jarTargets.lts ?? 46),
           }
         : undefined,
   };
