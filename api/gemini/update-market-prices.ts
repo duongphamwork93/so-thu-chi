@@ -481,7 +481,20 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
       quote = brand ? mq('gold', brand, 'ring') : null;
       if (!quote) quote = brand === 'BTMH' ? P.ringBTMH : brand === 'DOJI' ? P.ringDOJI : brand === 'PHU QUY' ? P.ringPQ : null;
     }
-    if (quote) out.set(h.id, quote);
+    if (quote) {
+      // Đơn vị theo mã chuẩn hoá: vàng mặc định /chỉ (…_LUONG → ×10), bạc mặc định /lượng (…_KG → ×26,667)
+      const unit = String(h.code || '').toUpperCase().match(/_(CHI|LUONG|KG)$/)?.[1];
+      let price = quote.price;
+      let suffix = h.type === 'silver' ? '/lượng' : '/chỉ';
+      if (h.type === 'gold' && unit === 'LUONG') {
+        price = price * 10;
+        suffix = '/lượng';
+      } else if (h.type === 'silver' && unit === 'KG') {
+        price = Math.round((price * 1000) / 37.5);
+        suffix = '/kg';
+      }
+      out.set(h.id, { price, source: `${quote.source} (${suffix})` });
+    }
   });
   return out;
 }

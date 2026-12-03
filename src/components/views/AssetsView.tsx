@@ -46,7 +46,7 @@ import { HoldingImageImportModal } from '../modals/HoldingImageImportModal';
 import { HoldingsGrouped } from '../assets/HoldingsGrouped';
 import { CardSelfLimitBar } from '../assets/CardSelfLimitBar';
 import { cycleLabel, getCardCycleLimitSpending } from '../../utils/cardSelfLimit';
-import { normalizeMetalPrice } from '../../utils/metalUnits';
+import { holdingUnit, normalizeMetalPrice } from '../../utils/metalUnits';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
 import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailView';
@@ -183,7 +183,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
             report.push({ code: h.code, name: h.name, found: false, oldPrice: h.currentPrice, newPrice: h.currentPrice, note });
             return; // không tìm thấy → giữ giá cũ
           }
-          const price = normalizeMetalPrice(h.type, Number(item.newPrice) || 0);
+          const price = normalizeMetalPrice(h.type, Number(item.newPrice) || 0, holdingUnit(h));
           changes.push({ id: h.id, currentPrice: price });
           report.push({ code: h.code, name: h.name, found: true, oldPrice: h.currentPrice, newPrice: price, note });
         });
