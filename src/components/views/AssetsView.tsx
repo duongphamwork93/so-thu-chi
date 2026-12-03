@@ -124,6 +124,10 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
 
   const [isUpdatingMarket, setIsUpdatingMarket] = useState<boolean>(false);
   const [marketStatusMsg, setMarketStatusMsg] = useState<string | null>(null);
+  // Bảng kết quả lần cập nhật giá gần nhất: tìm được / không tìm thấy
+  const [marketReport, setMarketReport] = useState<
+    { code: string; name: string; found: boolean; manual?: boolean; oldPrice: number; newPrice: number; note: string }[] | null
+  >(null);
   const [lastMarketTime, setLastMarketTime] = useState<string | null>(null);
 
   // Breakdown calculations
@@ -162,20 +166,32 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
 
       const updated = json.updatedHoldings || [];
       if (updated.length > 0) {
-        updateHoldingsPrices(
-          updated.map((item: any) => {
-            const h = data.holds.find(x => x.id === item.id);
-            // Giá bạn tự nhập tay hôm nay được ưu tiên giữ nguyên
-            const manual = h ? plus.manualPrices?.[h.code.toUpperCase()] : undefined;
-            if (h && manual && manual.date === todayIso()) return { id: item.id, currentPrice: manual.price };
-            return { id: item.id, currentPrice: normalizeMetalPrice(h?.type, Number(item.newPrice) || 0) };
-          })
-        );
+        const report: NonNullable<typeof marketReport> = [];
+        const changes: { id: string; currentPrice: number }[] = [];
+        updated.forEach((item: any) => {
+          const h = data.holds.find(x => x.id === item.id);
+          if (!h) return;
+          const note = String(item.note || '');
+          const found = Number(item.newPrice) > 0 && !/^(Không tìm thấy|Giữ nguyên|Chưa)/.test(note);
+          // Giá bạn tự nhập tay hôm nay được ưu tiên giữ nguyên
+          const manual = plus.manualPrices?.[h.code.toUpperCase()];
+          if (manual && manual.date === todayIso()) {
+            report.push({ code: h.code, name: h.name, found: true, manual: true, oldPrice: h.currentPrice, newPrice: manual.price, note: 'Giữ giá bạn nhập tay hôm nay' });
+            return;
+          }
+          if (!found) {
+            report.push({ code: h.code, name: h.name, found: false, oldPrice: h.currentPrice, newPrice: h.currentPrice, note });
+            return; // không tìm thấy → giữ giá cũ
+          }
+          const price = normalizeMetalPrice(h.type, Number(item.newPrice) || 0);
+          changes.push({ id: h.id, currentPrice: price });
+          report.push({ code: h.code, name: h.name, found: true, oldPrice: h.currentPrice, newPrice: price, note });
+        });
+        if (changes.length) updateHoldingsPrices(changes);
+        setMarketReport(report);
         const timeStr = json.updatedAt || new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
         setLastMarketTime(timeStr);
-        setMarketStatusMsg(`Đã cập nhật giá mới nhất cho ${updated.length} tài sản (Cổ phiếu, Vàng, Bạc)!`);
-        triggerCelebration();
-        setTimeout(() => setMarketStatusMsg(null), 4000);
+        if (changes.length) triggerCelebration();
       }
     } catch (err: any) {
       alert(err.message || 'Lỗi khi cập nhật giá thị trường');
@@ -247,6 +263,54 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
         <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center gap-2 animate-in fade-in">
           <Sparkles size={16} className="text-emerald-600 shrink-0" />
           <span>{marketStatusMsg}</span>
+        </div>
+      )}
+
+      {marketReport && (
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              Kết quả cập nhật giá: <span className="text-green-600">{marketReport.filter(r => r.found).length} tìm được</span>
+              {marketReport.some(r => !r.found) && (
+                <>
+                  {' · '}
+                  <span className="text-amber-600">{marketReport.filter(r => !r.found).length} không tìm thấy</span>
+                </>
+              )}
+            </p>
+            <button type="button" onClick={() => setMarketReport(null)} className="text-xs font-semibold text-slate-400 hover:text-slate-600 cursor-pointer">
+              Đóng
+            </button>
+          </div>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
+            {[...marketReport].sort((a, b) => Number(a.found) - Number(b.found)).map((r, i) => (
+              <li key={`${r.code}_${i}`} className="py-1.5 flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                    {r.found ? '✓' : '⚠️'} {r.code} <span className="font-normal text-slate-400">· {r.name}</span>
+                  </p>
+                  <p className={`truncate ${r.found ? 'text-slate-500' : 'text-amber-700 dark:text-amber-300'}`}>{r.note}</p>
+                </div>
+                <span className="money-mask tabular-nums shrink-0 text-right">
+                  {r.found && !r.manual && r.newPrice !== r.oldPrice ? (
+                    <>
+                      <span className="text-slate-400 line-through">{formatVND(r.oldPrice)}</span>
+                      <br />
+                      <strong className="text-slate-900 dark:text-white">{formatVND(r.newPrice)}</strong>
+                    </>
+                  ) : (
+                    <span className={r.found ? 'text-slate-700 dark:text-slate-200 font-semibold' : 'text-slate-500'}>
+                      {formatVND(r.newPrice)}
+                      {!r.found && <span className="block text-[10px]">giữ giá cũ</span>}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {marketReport.some(r => !r.found) && (
+            <p className="text-[10.5px] text-slate-400">Mục không tìm thấy: bấm vào giá TT ✎ của mục đó để tự nhập giá đúng.</p>
+          )}
         </div>
       )}
 
