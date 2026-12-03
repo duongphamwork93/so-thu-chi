@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { usePlus } from '../../context/PlusContext';
 import { JarBudgetCard } from '../overview/JarBudgetCard';
+import { CategoryCapsCard } from '../overview/CategoryCapsCard';
 import { AutoPostedBanner } from '../overview/AutoPostedBanner';
 import { IncomeBufferCard } from '../overview/IncomeBufferCard';
 import { useFinance } from '../../context/FinanceContext';
@@ -456,6 +457,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           {/* 1b. NGÂN SÁCH 6 HŨ (Trần cố định) + CHIA TIỀN LƯƠNG */}
           <JarBudgetCard onOpenJarReport={() => openSpecificReport('sixjars', 'out')} />
+          <CategoryCapsCard />
 
           {/* 2. CARD 2: TÌNH HÌNH THU CHI THÁNG NÀY + SO SÁNH 5 THÁNG */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">

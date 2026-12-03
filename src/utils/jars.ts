@@ -5,11 +5,11 @@ import { PeriodRange, elapsedDaysInPeriod } from './period';
 export type JarKey = keyof JarTargets;
 
 export const DEFAULT_JARS: JarTargets = {
-  nec: 44,
-  lts: 32,
+  nec: 37,
+  lts: 35,
   educ: 16,
-  give: 5,
-  play: 3,
+  give: 4,
+  play: 8,
   ffa: 0,
 };
 

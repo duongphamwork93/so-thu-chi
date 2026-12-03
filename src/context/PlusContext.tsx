@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { DEFAULT_CATEGORY_CAPS } from '../utils/categoryCaps';
 import { db } from '../firebase';
 import { useAuth } from './AuthContext';
 import { TX_DELETED_EVENT, useFinance } from './FinanceContext';
@@ -35,6 +36,10 @@ export function getDefaultPlus(): PlusData {
     familyPlanV3Applied: false,
     familyPlanV3Reverted: false,
     cardSelfLimitsSeeded: false,
+    categoryCaps: DEFAULT_CATEGORY_CAPS.map(c => ({ ...c })),
+    categoryCapsReviewedMonth: '',
+    familyPlanV4Applied: false,
+    cardLimitsV2Applied: false,
     deletedTxIds: {},
     draftCleanupV1Applied: false,
     manualPrices: {},
@@ -105,6 +110,15 @@ export function normalizePlus(raw: unknown): PlusData {
     familyPlanV3Applied: Boolean(raw.familyPlanV3Applied),
     familyPlanV3Reverted: Boolean(raw.familyPlanV3Reverted),
     cardSelfLimitsSeeded: Boolean(raw.cardSelfLimitsSeeded),
+    categoryCaps:
+      Array.isArray(raw.categoryCaps) && raw.categoryCaps.length > 0
+        ? raw.categoryCaps
+            .filter((c: any) => c && typeof c.id === 'string')
+            .map((c: any) => ({ ...c, amount: Math.max(0, Number(c.amount) || 0), cats: Array.isArray(c.cats) ? c.cats : [] }))
+        : DEFAULT_CATEGORY_CAPS.map(c => ({ ...c })),
+    categoryCapsReviewedMonth: typeof raw.categoryCapsReviewedMonth === 'string' ? raw.categoryCapsReviewedMonth : '',
+    familyPlanV4Applied: Boolean(raw.familyPlanV4Applied),
+    cardLimitsV2Applied: Boolean(raw.cardLimitsV2Applied),
     deletedTxIds: isObj(raw.deletedTxIds) ? { ...raw.deletedTxIds } : {},
     draftCleanupV1Applied: Boolean(raw.draftCleanupV1Applied),
     manualPrices: isObj(raw.manualPrices) ? { ...raw.manualPrices } : {},

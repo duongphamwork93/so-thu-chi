@@ -2402,6 +2402,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Settings
   const updateSettings = (updates: Partial<AppSettings>) => {
     const nextSettings: AppSettings = { ...dataRef.current.settings, ...updates };
+    // Cập nhật ngay bản tham chiếu để nhiều lần gọi liên tiếp không đè lên nhau
+    dataRef.current = { ...dataRef.current, settings: nextSettings };
     setData(prev => ({
       ...prev,
       settings: nextSettings,
