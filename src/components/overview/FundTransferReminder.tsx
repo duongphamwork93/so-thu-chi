@@ -80,7 +80,7 @@ export const FundTransferReminder: React.FC<FundTransferReminderProps> = ({ onOp
       <div
         className={`px-3 py-2 rounded-xl text-[11px] sm:text-xs leading-snug ${
           enough
-            ? 'bg-emerald-100/70 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200'
+            ? 'bg-green-100/70 dark:bg-green-950/50 text-green-800 dark:text-green-200'
             : 'bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200'
         }`}
       >

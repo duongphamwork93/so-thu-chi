@@ -109,7 +109,7 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
           <span className="flex items-center gap-1.5">
             <strong
               className={`money-mask text-sm font-black tabular-nums ${
-                burn.perDay <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'
+                burn.perDay <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-green-700 dark:text-green-300'
               }`}
             >
               {formatVND(Math.max(0, burn.perDay))}/ngày
@@ -212,7 +212,7 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
                 <p className="text-slate-500 dark:text-slate-400 truncate">
                   Đã chi <span className="money-mask font-semibold text-slate-700 dark:text-slate-200">{formatVNDShort(j.spent)}</span>
                 </p>
-                <p className={`truncate ${over ? 'text-rose-500 font-bold' : 'text-emerald-700 dark:text-emerald-300'}`}>
+                <p className={`truncate ${over ? 'text-rose-500 font-bold' : 'text-green-700 dark:text-green-300'}`}>
                   {over ? (j.isVariable ? 'Vượt trần ' : 'Vượt ') : 'Còn '}
                   <strong className="money-mask">{formatVNDShort(Math.abs(j.remaining))}</strong>
                 </p>

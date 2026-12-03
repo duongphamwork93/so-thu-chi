@@ -413,7 +413,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <>
                   <div className="h-1.5 mt-1 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${kpiPct >= 100 ? 'bg-rose-500' : kpiPct >= 85 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                      className={`h-full rounded-full ${kpiPct >= 100 ? 'bg-rose-500' : kpiPct >= 85 ? 'bg-amber-500' : 'bg-green-500'}`}
                       style={{ width: `${Math.min(100, kpiPct)}%` }}
                     />
                   </div>
@@ -432,7 +432,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Còn được tiêu</p>
               <p
                 className={`money-mask text-base sm:text-lg font-black tabular-nums truncate ${
-                  kpiLeft < 0 ? 'text-rose-600' : kpiBudget > 0 && kpiLeft < kpiBudget * 0.15 ? 'text-amber-600' : 'text-emerald-600 dark:text-emerald-400'
+                  kpiLeft < 0 ? 'text-rose-600' : kpiBudget > 0 && kpiLeft < kpiBudget * 0.15 ? 'text-amber-600' : 'text-green-600 dark:text-green-400'
                 }`}
               >
                 {kpiLeft < 0 ? '−' : ''}
@@ -449,7 +449,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm min-w-0">
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Tiết kiệm mục tiêu</p>
               <p className="money-mask text-base sm:text-lg font-black tabular-nums text-violet-700 dark:text-violet-300 truncate">{formatVND(kpiSaveTarget)}</p>
-              <p className={`text-[10.5px] font-semibold mt-0.5 ${kpiLeft < 0 ? 'text-rose-600' : 'text-emerald-600 dark:text-emerald-400'}`}>
+              <p className={`text-[10.5px] font-semibold mt-0.5 ${kpiLeft < 0 ? 'text-rose-600' : 'text-green-600 dark:text-green-400'}`}>
                 {kpiLeft < 0 ? (
                   <>
                     Nguy cơ hụt <span className="money-mask">{formatVNDShort(-kpiLeft)}</span>
