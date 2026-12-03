@@ -125,6 +125,15 @@ export interface PendingLocalItem {
   amount: number;
 }
 
+/** Giao dịch trả nợ thẻ / trả góp (chỉ là dòng tiền, không phải chi tiêu mới). */
+export function isDebtRepayment(tx: Pick<Transaction, 'cat' | 'note'> & { id?: string }): boolean {
+  return (
+    tx.cat === 'tra_no' ||
+    Boolean(tx.id && tx.id.startsWith('tx_pay_')) ||
+    /^\s*thanh toán sao kê/i.test(tx.note || '')
+  );
+}
+
 /** Báo cho Sổ Plus ghi nhớ giao dịch đã xoá (để không bị gộp/xuất lại). */
 export const TX_DELETED_EVENT = 'sothuchi:tx-deleted';
 function notifyTxDeleted(ids: string[]) {
@@ -213,6 +222,8 @@ interface FinanceContextType {
   clearAllTransactions: (options?: { revertBalances?: boolean }) => void;
   /** Gỡ giao dịch đã xoá trước đó nhưng bị gộp/đồng bộ lại (không hoàn số dư lần nữa) */
   purgeTransactions: (ids: string[]) => void;
+  /** Bật cờ "Không tính báo cáo" cho nhiều giao dịch (không đụng số dư) */
+  markExcludedFromReport: (ids: string[]) => void;
   /** Xoá nhiều giao dịch một lần và hoàn số dư ví / dư nợ thẻ tương ứng */
   deleteTransactions: (ids: string[]) => { deleted: number; accDeltas: Record<string, number>; cardDeltas: Record<string, number> };
 
@@ -785,6 +796,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const addTransaction = (tx: Omit<Transaction, 'id' | 'createdAt'>): Transaction => {
     const newTx: Transaction = {
       ...tx,
+      // Trả nợ thẻ / trả góp: chỉ là dòng tiền, khoản chi thật đã tính lúc quẹt → mặc định không tính báo cáo
+      ...(isDebtRepayment(tx) && tx.excludeFromReport === undefined ? { excludeFromReport: true } : {}),
       id: 'tx_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       createdAt: Date.now(),
     };
@@ -967,6 +980,27 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       await batch.commit().catch(err =>
         handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/transactions/${txId}`)
       );
+    });
+  };
+
+  const markExcludedFromReport = (ids: string[]) => {
+    const pick = new Set(ids);
+    const targets = dataRef.current.records.filter(r => pick.has(r.id) && !r.excludeFromReport);
+    if (targets.length === 0) return;
+    const nextRecords = dataRef.current.records.map(r => (pick.has(r.id) ? { ...r, excludeFromReport: true } : r));
+    dataRef.current = { ...dataRef.current, records: nextRecords };
+    setData(prev => ({ ...prev, records: prev.records.map(r => (pick.has(r.id) ? { ...r, excludeFromReport: true } : r)) }));
+    runCloudWrite(async uid => {
+      for (let i = 0; i < targets.length; i += 400) {
+        const batch = writeBatch(db);
+        targets.slice(i, i + 400).forEach(t =>
+          batch.update(doc(db, 'users', uid, 'transactions', sanitizeId(t.id)), {
+            excludeFromReport: true,
+            updatedAt: serverTimestamp(),
+          })
+        );
+        await batch.commit().catch(err => handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/transactions`));
+      }
     });
   };
 
@@ -1829,6 +1863,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       note: note?.trim() || `Thanh toán sao kê thẻ ${card.name}`,
       accountId: fromAccountId,
       createdAt: Date.now(),
+      // Trả nợ thẻ: khoản chi đã tính lúc quẹt thẻ → không cộng trùng vào báo cáo
+      excludeFromReport: true,
     };
 
     setData(prev => ({
@@ -2692,6 +2728,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deleteTransaction,
         pendingLocalItems,
         purgeTransactions,
+        markExcludedFromReport,
         deleteTransactions,
         clearAllTransactions,
         addAccount,

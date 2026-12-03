@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useFinance, recurringDueDate } from '../context/FinanceContext';
+import { useFinance, recurringDueDate, isDebtRepayment } from '../context/FinanceContext';
 import { usePlus } from '../context/PlusContext';
 import { removeVietnameseAccents } from '../constants/categories';
 import { formatVND, getTodayDateString } from '../utils/formatters';
@@ -19,7 +19,7 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, updateTransaction } = useFinance();
+  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport } = useFinance();
   const { plus, updatePlus } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -155,9 +155,6 @@ export const RecurringEngine: React.FC = () => {
     const ids = plus.buffer.cardIds;
     const nextBuffer =
       ids && hsbc.some(h => !ids.includes(h.id)) ? { ...plus.buffer, cardIds: [...ids, ...hsbc.map(h => h.id).filter(id => !ids.includes(id))] } : plus.buffer;
-    data.records
-      .filter(r => r.id.startsWith('tx_pay_') && r.excludeFromReport)
-      .forEach(r => updateTransaction(r.id, { excludeFromReport: false }));
     updatePlus({ buffer: nextBuffer, familyPlanV3Reverted: true });
   }, [ready, plus.familyPlanV3Applied, plus.familyPlanV3Reverted]);
 
@@ -235,6 +232,17 @@ export const RecurringEngine: React.FC = () => {
     updatePlus({ cardSelfLimits: limits, cardSelfLimitsSeeded: true, cardLimitsV2Applied: true });
     if (msg.length) showToast('success', 'Đã cập nhật thẻ tín dụng', msg.join(' · '));
   }, [ready, plus.cardLimitsV2Applied]);
+
+  // 1j) MỘT LẦN: mọi giao dịch trả nợ thẻ / trả góp cũ → "Không tính báo cáo" (tránh tính trùng chi tiêu)
+  useEffect(() => {
+    if (!ready || plus.debtRepaymentExcludedV1) return;
+    const ids = data.records.filter(r => r.type === 'out' && !r.excludeFromReport && isDebtRepayment(r)).map(r => r.id);
+    if (ids.length) {
+      markExcludedFromReport(ids);
+      showToast('success', `Đã loại ${ids.length} khoản trả nợ thẻ khỏi báo cáo`, 'Vẫn giữ trong lịch sử và số dư ví — chỉ không tính trùng vào chi tiêu.');
+    }
+    updatePlus({ debtRepaymentExcludedV1: true });
+  }, [ready, plus.debtRepaymentExcludedV1]);
 
   // 2) Tự động ghi sổ
   useEffect(() => {

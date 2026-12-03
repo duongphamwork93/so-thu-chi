@@ -24,6 +24,7 @@ import { getBeneficiaries } from '../../constants/beneficiaries';
 import { EditTransactionModal } from '../modals/EditTransactionModal';
 import { ClearTransactionsModal } from '../modals/ClearTransactionsModal';
 import { CleanupDraftModal } from '../modals/CleanupDraftModal';
+import { isDebtRepayment } from '../../context/FinanceContext';
 
 interface LedgerViewProps {
   onOpenAddModal: (type?: TransactionType) => void;
@@ -88,12 +89,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
   }, [data.records, isInPeriod, typeFilter, selectedCat, selectedAccount, searchQuery, categoryMap]);
 
   // Aggregate totals for the filtered results
+  // Tổng chi/thu không tính khoản "Không tính báo cáo" (trả nợ thẻ, chi từ quỹ…) để không tính trùng
   const totalFilteredOut = filteredRecords
-    .filter(r => r.type === 'out')
+    .filter(r => r.type === 'out' && !r.excludeFromReport)
     .reduce((sum, r) => sum + r.amount, 0);
 
   const totalFilteredIn = filteredRecords
-    .filter(r => r.type === 'in')
+    .filter(r => r.type === 'in' && !r.excludeFromReport)
     .reduce((sum, r) => sum + r.amount, 0);
 
   const beneficiariesMap = useMemo(() => {
@@ -343,10 +345,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
           {groupedByDate.map(([dateStr, items]) => {
             const { dayNum, dayLabel, monthYear } = getDayDetails(dateStr);
             const dayExpense = items
-              .filter(i => i.type === 'out')
+              .filter(i => i.type === 'out' && !i.excludeFromReport)
               .reduce((sum, i) => sum + i.amount, 0);
             const dayIncome = items
-              .filter(i => i.type === 'in')
+              .filter(i => i.type === 'in' && !i.excludeFromReport)
               .reduce((sum, i) => sum + i.amount, 0);
 
             return (
@@ -421,7 +423,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                               {tx.counterparty ? ` · Với ${tx.counterparty}` : ''}
                               {tx.location ? ` · ${tx.location}` : ''}
                               {tx.tripName ? ` · ${tx.tripName}` : ''}
-                              {tx.excludeFromReport ? ' · Không tính BC' : ''}
+                              {tx.excludeFromReport ? (isDebtRepayment(tx) ? ' · Chuyển khoản trả thẻ' : ' · Không tính báo cáo') : ''}
                             </p>
                           </div>
                         </div>

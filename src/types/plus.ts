@@ -79,6 +79,8 @@ export interface PlusData {
   familyPlanV4Applied: boolean;
   /** Đã cập nhật trần thẻ 8/7/2,5tr và từ khoá tự chọn thẻ */
   cardLimitsV2Applied: boolean;
+  /** Đã gắn "Không tính báo cáo" cho mọi giao dịch trả nợ thẻ / trả góp cũ */
+  debtRepaymentExcludedV1: boolean;
   /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
   deletedTxIds: Record<string, number>;
   /** Đã chạy dọn 5 giao dịch nháp 2024 (VIB Max) & tái tục sổ đáo hạn */
