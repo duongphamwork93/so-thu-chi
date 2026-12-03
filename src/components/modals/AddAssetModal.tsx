@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { metalUnit } from '../../utils/metalUnits';
+import { holdingUnit } from '../../utils/metalUnits';
+import { MetalPicker } from '../assets/MetalPicker';
 import { createPortal } from 'react-dom';
 import { X, Check, Building2, PiggyBank, TrendingUp, CreditCard as CardIcon, HandCoins, Target, Wallet } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
@@ -532,10 +533,6 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                       { code: 'FPT', name: 'Cổ phiếu FPT Corp', type: 'stock' as InvestmentType, cur: '138500' },
                       { code: 'HPG', name: 'Cổ phiếu Hòa Phát', type: 'stock' as InvestmentType, cur: '27400' },
                       { code: 'VCB', name: 'Cổ phiếu Vietcombank', type: 'stock' as InvestmentType, cur: '91500' },
-                      { code: 'SJC', name: 'Vàng miếng SJC 999.9 (chỉ)', type: 'gold' as InvestmentType, cur: '8850000' },
-                      { code: 'VANG9999', name: 'Vàng nhẫn tròn 999.9 (chỉ)', type: 'gold' as InvestmentType, cur: '8750000' },
-                      { code: 'BAC', name: 'Bạc 999 Phú Quý (lượng)', type: 'silver' as InvestmentType, cur: '1080000' },
-                      { code: 'BAC_THOI', name: 'Bạc thỏi (10 lượng / cây)', type: 'silver' as InvestmentType, cur: '10800000' },
                     ].map(chip => (
                       <button
                         key={chip.code}
@@ -555,6 +552,17 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                   </div>
                 </div>
 
+                {(invType === 'gold' || invType === 'silver') && (
+                  <MetalPicker
+                    metal={invType}
+                    code={invCode}
+                    onChange={(c, n) => {
+                      setInvCode(c);
+                      setInvName(n);
+                    }}
+                  />
+                )}
+
                 <div>
                   <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                     Tên đầy đủ tài sản
@@ -570,7 +578,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Số lượng{metalUnit(invType) ? ` (${metalUnit(invType)})` : ''}
+                      Số lượng{holdingUnit({ type: invType, code: invCode }) ? ` (${holdingUnit({ type: invType, code: invCode })})` : ''}
                     </label>
                     <input
                       type="number"
@@ -583,7 +591,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Giá mua (₫{metalUnit(invType) ? `/${metalUnit(invType)}` : ''})
+                      Giá mua (₫{holdingUnit({ type: invType, code: invCode }) ? `/${holdingUnit({ type: invType, code: invCode })}` : ''})
                     </label>
                     <input
                       type="text"
@@ -597,7 +605,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Giá hiện tại (₫{metalUnit(invType) ? `/${metalUnit(invType)}` : ''})
+                      Giá hiện tại (₫{holdingUnit({ type: invType, code: invCode }) ? `/${holdingUnit({ type: invType, code: invCode })}` : ''})
                     </label>
                     <input
                       type="text"

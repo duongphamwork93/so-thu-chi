@@ -8,7 +8,7 @@ import { showToast } from '../utils/toast';
 import { DEFAULT_JARS } from '../utils/jars';
 import { computeRollover } from '../utils/depositRollover';
 import { DEFAULT_CATEGORY_CAPS } from '../utils/categoryCaps';
-import { normalizeMetalPrice } from '../utils/metalUnits';
+import { holdingUnit, normalizeMetalPrice } from '../utils/metalUnits';
 
 const findByName = <T extends { id: string; name: string }>(list: T[], kw: string) =>
   list.find(x => removeVietnameseAccents(x.name).includes(kw));
@@ -87,7 +87,7 @@ export const RecurringEngine: React.FC = () => {
   useEffect(() => {
     if (!ready) return;
     const fixes = data.holds
-      .map(h => ({ id: h.id, currentPrice: normalizeMetalPrice(h.type, h.currentPrice), old: h.currentPrice }))
+      .map(h => ({ id: h.id, currentPrice: normalizeMetalPrice(h.type, h.currentPrice, holdingUnit(h)), old: h.currentPrice }))
       .filter(x => x.currentPrice !== x.old);
     if (fixes.length === 0) return;
     updateHoldingsPrices(fixes.map(({ id, currentPrice }) => ({ id, currentPrice })));
