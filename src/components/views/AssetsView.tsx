@@ -271,6 +271,22 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
               Kết quả cập nhật giá: <span className="text-green-600">{marketReport.filter(r => r.found).length} tìm được</span>
+              {(() => {
+                const up = marketReport.filter(r => r.found && !r.manual && r.newPrice > r.oldPrice).length;
+                const down = marketReport.filter(r => r.found && !r.manual && r.newPrice < r.oldPrice).length;
+                const same = marketReport.filter(r => r.found && !r.manual && r.newPrice === r.oldPrice).length;
+                return (
+                  <span className="font-semibold">
+                    {' ('}
+                    <span className="text-green-600">▲ {up} tăng</span>
+                    {' · '}
+                    <span className="text-rose-600">▼ {down} giảm</span>
+                    {' · '}
+                    <span className="text-slate-500">{same} không đổi</span>
+                    {')'}
+                  </span>
+                );
+              })()}
               {marketReport.some(r => !r.found) && (
                 <>
                   {' · '}
@@ -297,7 +313,24 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                       <span className="text-slate-400 line-through">{formatVND(r.oldPrice)}</span>
                       <br />
                       <strong className="text-slate-900 dark:text-white">{formatVND(r.newPrice)}</strong>
+                      <br />
+                      {(() => {
+                        const d = r.newPrice - r.oldPrice;
+                        const pct = r.oldPrice > 0 ? (d / r.oldPrice) * 100 : 0;
+                        return (
+                          <span className={`font-bold ${d > 0 ? 'text-green-600 dark:text-green-400' : 'text-rose-600'}`}>
+                            {d > 0 ? '▲ +' : '▼ −'}
+                            {formatVND(Math.abs(d))} ({d > 0 ? '+' : '−'}
+                            {Math.abs(pct).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%)
+                          </span>
+                        );
+                      })()}
                     </>
+                  ) : r.found && !r.manual ? (
+                    <span className="text-slate-700 dark:text-slate-200 font-semibold">
+                      {formatVND(r.newPrice)}
+                      <span className="block text-[10px] text-slate-400">không đổi</span>
+                    </span>
                   ) : (
                     <span className={r.found ? 'text-slate-700 dark:text-slate-200 font-semibold' : 'text-slate-500'}>
                       {formatVND(r.newPrice)}
