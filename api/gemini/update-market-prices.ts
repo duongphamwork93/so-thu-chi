@@ -560,8 +560,9 @@ async function scrapeMarketPrices(list: any[]): Promise<Map<string, { price: num
   if (list.length === 0) return out;
   const codes = Array.from(new Set(list.map(h => String(h.code || '').toUpperCase().trim()).filter(Boolean))).slice(0, 30);
   const needFunds = list.some(h => h.type === 'fund');
+  const live = await vpsQuotes(codes);
   const [closes, navs] = await Promise.all([
-    Promise.all(codes.map(async c => [c, await cafefClose(c)] as const)),
+    Promise.all(codes.filter(c => !live.has(c)).map(async c => [c, await cafefClose(c)] as const)),
     needFunds ? fmarketNavs() : Promise.resolve(new Map<string, number>()),
   ]);
   const closeMap = new Map(closes);
@@ -570,7 +571,9 @@ async function scrapeMarketPrices(list: any[]): Promise<Map<string, { price: num
     const key = code.replace(/[^A-Z0-9]/g, '');
     const nav = navs.get(key);
     const cl = closeMap.get(code);
+    const lv = live.get(code);
     if (h.type === 'fund' && nav) out.set(h.id, { price: nav, source: `Fmarket – NAV ${code}` });
+    else if (lv) out.set(h.id, { price: lv.price, source: lv.source });
     else if (cl) out.set(h.id, { price: cl.price, source: `CafeF – giá đóng cửa ${code} ngày ${cl.date}` });
     else if (nav) out.set(h.id, { price: nav, source: `Fmarket – NAV ${code}` });
   });
@@ -629,5 +632,29 @@ function parseMuavangbac(goldTokens: string[], silverTokens: string[]): Map<stri
   };
   scan(goldTokens, 'gold');
   scan(silverTokens, 'silver');
+  return out;
+}
+
+
+/**
+ * Bảng giá VPS (khớp lệnh trong ngày, HOSE/HNX/UPCoM/ETF): giá khớp gần nhất;
+ * chưa có lệnh khớp hôm nay → giá tham chiếu (= giá đóng cửa phiên trước). Đơn vị nghìn đồng.
+ */
+async function vpsQuotes(codes: string[]): Promise<Map<string, { price: number; source: string }>> {
+  const out = new Map<string, { price: number; source: string }>();
+  if (codes.length === 0) return out;
+  const d = await getJson(`https://bgapidatafeed.vps.com.vn/getliststockdata/${codes.map(encodeURIComponent).join(',')}`);
+  if (!Array.isArray(d)) return out;
+  const now = new Date();
+  const today = now.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const time = now.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
+  d.forEach((r: any) => {
+    const sym = String(r?.sym || '').toUpperCase();
+    const last = Number(r?.lastPrice);
+    const ref = Number(r?.r);
+    if (!sym) return;
+    if (last > 0) out.set(sym, { price: Math.round(last * 1000), source: `VPS – giá khớp ${sym} lúc ${time} ${today}` });
+    else if (ref > 0) out.set(sym, { price: Math.round(ref * 1000), source: `VPS – ${sym} hôm nay chưa khớp lệnh, giá tham chiếu (đóng cửa phiên trước)` });
+  });
   return out;
 }
