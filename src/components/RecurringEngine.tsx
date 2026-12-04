@@ -87,11 +87,18 @@ export const RecurringEngine: React.FC = () => {
   useEffect(() => {
     if (!ready) return;
     const fixes = data.holds
-      .map(h => ({ id: h.id, currentPrice: normalizeMetalPrice(h.type, h.currentPrice, holdingUnit(h)), old: h.currentPrice }))
+      .map(h => {
+        let price = normalizeMetalPrice(h.type, h.currentPrice, holdingUnit(h));
+        // Cổ phiếu / chứng chỉ quỹ: giá hiện tại gấp >100 lần giá mua = gõ nhầm phần lẻ (VD 21.722,192 → 21.722.192) → chia 1.000
+        if ((h.type === 'stock' || h.type === 'fund') && h.buyPrice > 0 && price > h.buyPrice * 100) {
+          price = Math.round((price / 1000) * 100) / 100;
+        }
+        return { id: h.id, currentPrice: price, old: h.currentPrice };
+      })
       .filter(x => x.currentPrice !== x.old);
     if (fixes.length === 0) return;
     updateHoldingsPrices(fixes.map(({ id, currentPrice }) => ({ id, currentPrice })));
-    showToast('info', `Đã sửa giá ${fixes.length} mục vàng`, 'Giá đang ghi theo lượng → đổi về giá 1 chỉ.');
+    showToast('info', `Đã sửa giá ${fixes.length} mục bị ghi lệch`, 'Giá vàng ghi theo lượng → về giá 1 chỉ; giá quỹ/cổ phiếu gõ nhầm phần lẻ → sửa lại.');
   }, [ready, data.holds]);
 
   // 1b) Kế hoạch tài chính gia đình — áp dụng MỘT LẦN lên dữ liệu hiện có

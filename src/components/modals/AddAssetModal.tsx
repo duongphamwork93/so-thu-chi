@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { holdingUnit } from '../../utils/metalUnits';
 import { MetalPicker } from '../assets/MetalPicker';
+import { DecimalInput } from '../ui/DecimalInput';
 import { createPortal } from 'react-dom';
 import { X, Check, Building2, PiggyBank, TrendingUp, CreditCard as CardIcon, HandCoins, Target, Wallet } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { getTodayDateString, formatVND, shiftMonthString } from '../../utils/formatters';
-import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
+import { formatCurrencyInput, parseCurrencyInput, parseDecimalInput } from '../../utils/numberFormatters';
 import { AccountType, DebtDirection, InvestmentType } from '../../types/finance';
 
 export type AssetCategoryType = 'account' | 'deposit' | 'holding' | 'card' | 'debt' | 'goal';
@@ -48,6 +49,13 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
   const [invQtyStr, setInvQtyStr] = useState('100');
   const [invBuyPriceStr, setInvBuyPriceStr] = useState('');
   const [invCurPriceStr, setInvCurPriceStr] = useState('');
+  // Cảnh báo giá hiện tại lệch quá xa giá mua (thường do gõ nhầm dấu chấm/phẩy)
+  const priceWarn = (() => {
+    const b = parseDecimalInput(invBuyPriceStr);
+    const c = parseDecimalInput(invCurPriceStr);
+    if (!(b > 1000) || !(c > 0)) return null;
+    return c / b > 20 || c / b < 0.05 ? 'chênh quá xa giá mua — kiểm tra dấu chấm/phẩy' : null;
+  })();
 
   // Form states for Card
   const [cardName, setCardName] = useState('');
@@ -177,9 +185,9 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
         deductFromAccount && sourceAccountId ? sourceAccountId : undefined
       );
     } else if (assetType === 'holding') {
-      const qty = parseFloat(invQtyStr) || 0;
-      const buyP = parseCurrencyInput(invBuyPriceStr);
-      const curP = parseCurrencyInput(invCurPriceStr) || buyP;
+      const qty = parseDecimalInput(invQtyStr);
+      const buyP = parseDecimalInput(invBuyPriceStr);
+      const curP = parseDecimalInput(invCurPriceStr) || buyP;
       if (!invCode.trim() || qty <= 0 || buyP <= 0) return;
 
       addHolding(
@@ -541,8 +549,8 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                           setInvCode(chip.code);
                           setInvName(chip.name);
                           setInvType(chip.type);
-                          setInvCurPriceStr(formatCurrencyInput(chip.cur));
-                          if (!invBuyPriceStr) setInvBuyPriceStr(formatCurrencyInput(chip.cur));
+                          setInvCurPriceStr(String(chip.cur));
+                          if (!invBuyPriceStr) setInvBuyPriceStr(String(chip.cur));
                         }}
                         className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors"
                       >
@@ -580,12 +588,11 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Số lượng{holdingUnit({ type: invType, code: invCode }) ? ` (${holdingUnit({ type: invType, code: invCode })})` : ''}
                     </label>
-                    <input
-                      type="number"
-                      step="any"
+                    <DecimalInput
+                      value={parseDecimalInput(invQtyStr)}
+                      onChange={n => setInvQtyStr(String(n))}
                       required
-                      value={invQtyStr}
-                      onChange={e => setInvQtyStr(e.target.value)}
+                      ariaLabel="Số lượng"
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none"
                     />
                   </div>
@@ -593,13 +600,12 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Giá mua (₫{holdingUnit({ type: invType, code: invCode }) ? `/${holdingUnit({ type: invType, code: invCode })}` : ''})
                     </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
+                    <DecimalInput
+                      value={parseDecimalInput(invBuyPriceStr)}
+                      onChange={n => setInvBuyPriceStr(String(n))}
                       required
-                      value={invBuyPriceStr}
-                      onChange={e => setInvBuyPriceStr(formatCurrencyInput(e.target.value))}
-                      placeholder="VD: 120.000"
+                      suffix="₫"
+                      ariaLabel="Giá mua"
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
                     />
                   </div>
@@ -607,23 +613,23 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Giá hiện tại (₫{holdingUnit({ type: invType, code: invCode }) ? `/${holdingUnit({ type: invType, code: invCode })}` : ''})
                     </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={invCurPriceStr}
-                      onChange={e => setInvCurPriceStr(formatCurrencyInput(e.target.value))}
-                      placeholder="VD: 135.000"
+                    <DecimalInput
+                      value={parseDecimalInput(invCurPriceStr)}
+                      onChange={n => setInvCurPriceStr(String(n))}
+                      suffix="₫"
+                      ariaLabel="Giá hiện tại"
+                      warn={priceWarn}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
                     />
                   </div>
                 </div>
 
                 {/* Total investment cost preview */}
-                {parseFloat(invQtyStr) > 0 && parseCurrencyInput(invBuyPriceStr) > 0 && (
+                {parseDecimalInput(invQtyStr) > 0 && parseDecimalInput(invBuyPriceStr) > 0 && (
                   <div className="text-xs text-slate-600 dark:text-slate-300 flex justify-between items-center px-1">
                     <span>Tổng vốn đầu tư ban đầu:</span>
                     <span className="font-bold text-emerald-600">
-                      {formatVND(Math.round((parseFloat(invQtyStr) || 0) * parseCurrencyInput(invBuyPriceStr)))}
+                      {formatVND(Math.round(parseDecimalInput(invQtyStr) * parseDecimalInput(invBuyPriceStr)))}
                     </span>
                   </div>
                 )}
