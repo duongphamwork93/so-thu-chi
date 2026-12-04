@@ -7,6 +7,7 @@ import { compressImage } from '../../utils/imageCompressor';
 import { metalUnit } from '../../utils/metalUnits';
 import { showToast } from '../../utils/toast';
 import { BottomSheet } from '../ui/BottomSheet';
+import { parseDecimalInput } from '../../utils/numberFormatters';
 
 interface Row {
   key: string;
@@ -28,7 +29,7 @@ const TYPE_LABEL: Record<string, string> = {
   crypto: 'Tiền số',
 };
 
-const num = (s: string) => Number(String(s).replace(/\s/g, '').replace(',', '.')) || 0;
+const num = (s: string) => parseDecimalInput(s);
 
 /** Thêm nhanh danh mục đầu tư từ ảnh chụp màn hình app chứng khoán / quỹ / vàng bạc. */
 export const HoldingImageImportModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {

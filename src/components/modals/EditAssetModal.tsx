@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { holdingUnit } from '../../utils/metalUnits';
 import { MetalPicker } from '../assets/MetalPicker';
+import { DecimalInput } from '../ui/DecimalInput';
 import { createPortal } from 'react-dom';
 import { X, Check, Trash2 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { formatVND } from '../../utils/formatters';
-import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
+import { formatCurrencyInput, parseCurrencyInput, parseDecimalInput } from '../../utils/numberFormatters';
 import { AccountType, DebtDirection, InvestmentType } from '../../types/finance';
 import { usePlus } from '../../context/PlusContext';
 import { getCardStatementSummary } from '../../utils/creditCardStatement';
@@ -65,6 +66,13 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   const [invQtyStr, setInvQtyStr] = useState('');
   const [invBuyPriceStr, setInvBuyPriceStr] = useState('');
   const [invCurPriceStr, setInvCurPriceStr] = useState('');
+  // Cảnh báo giá hiện tại lệch quá xa giá mua (thường do gõ nhầm dấu chấm/phẩy)
+  const priceWarn = (() => {
+    const b = parseDecimalInput(invBuyPriceStr);
+    const c = parseDecimalInput(invCurPriceStr);
+    if (!(b > 1000) || !(c > 0)) return null;
+    return c / b > 20 || c / b < 0.05 ? 'chênh quá xa giá mua — kiểm tra dấu chấm/phẩy' : null;
+  })();
 
   // Card states
   const [cardName, setCardName] = useState('');
@@ -107,8 +115,8 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
       setInvName(assetData.name || '');
       setInvType(assetData.type || 'stock');
       setInvQtyStr(String(assetData.quantity ?? 0));
-      setInvBuyPriceStr(formatCurrencyInput(assetData.buyPrice ?? 0));
-      setInvCurPriceStr(formatCurrencyInput(assetData.currentPrice ?? assetData.buyPrice ?? 0));
+      setInvBuyPriceStr(String(assetData.buyPrice ?? 0));
+      setInvCurPriceStr(String(assetData.currentPrice ?? assetData.buyPrice ?? 0));
     } else if (assetType === 'card') {
       setCardName(assetData.name || '');
       setCardLimitStr(formatCurrencyInput(assetData.limit ?? 0));
@@ -165,9 +173,9 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
         rollover: depRollover,
       });
     } else if (assetType === 'holding') {
-      const qty = parseFloat(invQtyStr) || 0;
-      const buyP = parseCurrencyInput(invBuyPriceStr);
-      const curP = parseCurrencyInput(invCurPriceStr) || buyP;
+      const qty = parseDecimalInput(invQtyStr);
+      const buyP = parseDecimalInput(invBuyPriceStr);
+      const curP = parseDecimalInput(invCurPriceStr) || buyP;
       if (!invCode.trim() || qty <= 0 || buyP <= 0) return;
       updateHolding(assetData.id, {
         code: invCode.trim().toUpperCase(),
@@ -574,13 +582,12 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Số lượng{holdingUnit({ type: invType, code: invCode }) ? ` (${holdingUnit({ type: invType, code: invCode })})` : ''}
                     </label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={invQtyStr}
-                      onChange={e => setInvQtyStr(e.target.value)}
+                    <DecimalInput
+                      value={parseDecimalInput(invQtyStr)}
+                      onChange={n => setInvQtyStr(String(n))}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
                       required
+                      ariaLabel="Số lượng"
                     />
                   </div>
 
@@ -588,12 +595,13 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Giá mua vào (₫{holdingUnit({ type: invType, code: invCode }) ? `/${holdingUnit({ type: invType, code: invCode })}` : ''})
                     </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={invBuyPriceStr}
-                      onChange={e => setInvBuyPriceStr(formatCurrencyInput(e.target.value))}
+                    <DecimalInput
+                      value={parseDecimalInput(invBuyPriceStr)}
+                      onChange={n => setInvBuyPriceStr(String(n))}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
+                      suffix="₫"
+                      ariaLabel="Giá mua"
+                      warn={null}
                       required
                     />
                   </div>
@@ -602,12 +610,13 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Giá hiện tại (₫{holdingUnit({ type: invType, code: invCode }) ? `/${holdingUnit({ type: invType, code: invCode })}` : ''})
                     </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={invCurPriceStr}
-                      onChange={e => setInvCurPriceStr(formatCurrencyInput(e.target.value))}
+                    <DecimalInput
+                      value={parseDecimalInput(invCurPriceStr)}
+                      onChange={n => setInvCurPriceStr(String(n))}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
+                      suffix="₫"
+                      ariaLabel="Giá hiện tại"
+                      warn={priceWarn}
                     />
                   </div>
                 </div>

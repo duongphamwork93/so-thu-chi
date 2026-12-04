@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Edit3, Pencil, Trash2, X } from 'lucide-react';
-import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
+import { formatDecimalVi, parseDecimalInput } from '../../utils/numberFormatters';
 import { holdingUnit } from '../../utils/metalUnits';
 import { InvestmentHolding } from '../../types/finance';
 import { calculateHoldingValue, formatVND } from '../../utils/formatters';
@@ -134,7 +134,7 @@ export const HoldingsGrouped: React.FC<{
                           SL {g.qty.toLocaleString('vi-VN')}{holdingUnit(first) ? ` ${holdingUnit(first)}` : ''} · vốn TB <span className="money-mask">{formatVND(avgCost)}</span> · giá TT{' '}
                           <button
                             type="button"
-                            onClick={() => setPriceEdit({ code: g.code, value: formatCurrencyInput(first.currentPrice) })}
+                            onClick={() => setPriceEdit({ code: g.code, value: formatDecimalVi(first.currentPrice) })}
                             className="inline-flex items-center gap-0.5 font-bold text-slate-800 dark:text-slate-100 underline decoration-dotted underline-offset-2 cursor-pointer"
                             title="Sửa giá hôm nay"
                           >
@@ -166,12 +166,12 @@ export const HoldingsGrouped: React.FC<{
                         </span>
                         <input
                           autoFocus
-                          inputMode="numeric"
+                          inputMode="decimal"
                           value={priceEdit.value}
-                          onChange={e => setPriceEdit({ code: g.code, value: formatCurrencyInput(e.target.value) })}
+                          onChange={e => setPriceEdit({ code: g.code, value: e.target.value.replace(/[^\d.,]/g, '') })}
                           onKeyDown={e => {
                             if (e.key === 'Enter') {
-                              const v = parseCurrencyInput(priceEdit.value);
+                              const v = parseDecimalInput(priceEdit.value);
                               if (v > 0) onSetPrice(g.lots.map(h => h.id), v);
                               setPriceEdit(null);
                             }
@@ -185,7 +185,7 @@ export const HoldingsGrouped: React.FC<{
                         <button
                           type="button"
                           onClick={() => {
-                            const v = parseCurrencyInput(priceEdit.value);
+                            const v = parseDecimalInput(priceEdit.value);
                             if (v > 0) onSetPrice(g.lots.map(h => h.id), v);
                             setPriceEdit(null);
                           }}
