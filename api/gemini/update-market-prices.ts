@@ -439,6 +439,30 @@ async function scrapeMetalPrices(metals: any[]): Promise<Map<string, Quote>> {
 
   // muavangbac.vn: bảng giá MUA VÀO theo từng hãng (nguồn chính)
   const mvb = parseMuavangbac(tokensOf(mvbGoldHtml), tokensOf(mvbSilverHtml));
+  // Trang riêng từng hãng (ổn định hơn trang tổng hợp) — chỉ tải hãng đang có trong danh mục
+  const brandOfHolding = (h: any) => {
+    const n = fold(`${h.code || ''} ${h.name || ''}`.replace(/_/g, ' '));
+    const has = (...k: string[]) => k.some(x => n.includes(x));
+    return has('doji') ? 'DOJI' : has('manh hai', 'btmh', 'kim gia bao', 'ngan gia bao') ? 'BTMH' : has('minh chau', 'btmc') ? 'BTMC'
+      : has('phu quy', ' pq') ? 'PHU QUY' : has('pnj') ? 'PNJ' : has('ancarat') ? 'ANCARAT' : has('sjc') ? 'SJC' : '';
+  };
+  const needed = new Set<string>();
+  metals.forEach(h => {
+    const b = brandOfHolding(h) || (h.type === 'gold' && fold(`${h.code} ${h.name}`).includes('mieng') ? 'SJC' : '');
+    if (b) needed.add(`${h.type === 'silver' ? 'silver' : 'gold'}|${b}`);
+  });
+  await Promise.all(
+    Array.from(needed).map(async key => {
+      const [metal, brand] = key.split('|') as ['gold' | 'silver', string];
+      const slug = MVB_SLUG[brand];
+      if (!slug) return;
+      const html = await getText(`https://muavangbac.vn/${metal === 'gold' ? 'gia-vang' : 'gia-bac'}/trong-nuoc/${slug}`);
+      const got = parseMuavangbacBrandPage(tokensOf(html), metal);
+      Object.entries(got).forEach(([kind, v]) => {
+        if (v > 0) mvb.set(`${metal}|${brand}|${kind}`, v); // ưu tiên trang riêng của hãng
+      });
+    })
+  );
   const mq = (metal: 'gold' | 'silver', brand: string, kind: 'bar' | 'ring' | 'silver'): Quote | null => {
     const v = mvb.get(`${metal}|${brand}|${kind}`);
     if (!v) return null;
@@ -656,5 +680,33 @@ async function vpsQuotes(codes: string[]): Promise<Map<string, { price: number; 
     if (last > 0) out.set(sym, { price: Math.round(last * 1000), source: `VPS – giá khớp ${sym} lúc ${time} ${today}` });
     else if (ref > 0) out.set(sym, { price: Math.round(ref * 1000), source: `VPS – ${sym} hôm nay chưa khớp lệnh, giá tham chiếu (đóng cửa phiên trước)` });
   });
+  return out;
+}
+
+
+const MVB_SLUG: Record<string, string> = {
+  SJC: 'sjc',
+  DOJI: 'doji',
+  PNJ: 'pnj',
+  BTMH: 'bao-tin-manh-hai',
+  BTMC: 'bao-tin-minh-chau',
+  'PHU QUY': 'phu-quy',
+  ANCARAT: 'ancarat',
+};
+
+/** Trang 1 hãng trên muavangbac.vn: "Vàng Miếng | Mua vào | 131,500,000 | đ/lượng" … → giá vàng /chỉ, bạc /lượng. */
+function parseMuavangbacBrandPage(tokens: string[], metal: 'gold' | 'silver'): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (let i = 0; i < tokens.length; i++) {
+    const f = fold(tokens[i]);
+    const kind = metal === 'gold' ? (f === 'vang mieng' ? 'bar' : f === 'vang nhan' ? 'ring' : null) : f === 'bac mieng' ? 'silver' : null;
+    if (!kind || out[kind]) continue;
+    const win = tokens.slice(i + 1, i + 5);
+    const mv = win.findIndex(t => fold(t) === 'mua vao');
+    const num = mv >= 0 ? win.slice(mv + 1).find(isNum) : undefined;
+    const v = num ? toNum(num) : 0;
+    if (!(v > 0)) continue;
+    out[kind] = metal === 'gold' ? Math.round(v / 10) : v; // vàng niêm yết đ/lượng → đ/chỉ
+  }
   return out;
 }
