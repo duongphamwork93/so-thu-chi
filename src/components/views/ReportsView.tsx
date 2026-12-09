@@ -102,8 +102,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     return data.records.filter(r => isInPeriod(r.date) && !r.excludeFromReport);
   }, [data.records, isInPeriod]);
 
+  // Hoàn tiền đưa vào như khoản chi ÂM cùng danh mục → tổng chi, từng danh mục, hũ đều trừ ngược
   const expenseTransactions = useMemo(
-    () => monthTransactions.filter(r => r.type === 'out'),
+    () =>
+      monthTransactions
+        .filter(r => r.type === 'out' || r.type === 'refund')
+        .map(r => (r.type === 'refund' ? { ...r, type: 'out' as const, amount: -r.amount } : r)),
     [monthTransactions]
   );
   const incomeTransactions = useMemo(
@@ -1015,7 +1019,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all duration-500"
-                            style={{ width: `${Math.min(100, item.percentage)}%`, backgroundColor: item.cat.color }}
+                            style={{ width: `${Math.max(0, Math.min(100, item.percentage))}%`, backgroundColor: item.cat.color }}
                           />
                         </div>
                       </button>

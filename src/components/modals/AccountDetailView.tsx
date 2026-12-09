@@ -113,7 +113,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
         ? tx.type === 'out'
           ? tx.amount
           : -tx.amount
-        : tx.type === 'in'
+        : tx.type !== 'out'
         ? tx.amount
         : -tx.amount,
     }));
@@ -197,7 +197,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
   }, [accountTransactions, dateRange, searchQuery, categoryMap, beneficiariesMap]);
 
   const totalIn = useMemo(
-    () => filteredTransactions.filter(t => t.type === 'in').reduce((s, t) => s + t.amount, 0),
+    () => filteredTransactions.filter(t => t.type !== 'out').reduce((s, t) => s + t.amount, 0),
     [filteredTransactions]
   );
 
@@ -519,7 +519,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
             <div className="space-y-2.5 sm:space-y-3">
               {groupedByDate.map(([dateStr, items]) => {
                 const { dayNum, dayLabel, monthYear } = getDayDetails(dateStr);
-                const dayIn = items.filter(i => i.type === 'in').reduce((s, i) => s + i.amount, 0);
+                const dayIn = items.filter(i => i.type !== 'out').reduce((s, i) => s + i.amount, 0);
                 const dayOut = items.filter(i => i.type === 'out').reduce((s, i) => s + i.amount, 0);
 
                 return (
@@ -661,11 +661,17 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                                 className={`money-mask font-extrabold text-sm sm:text-base ${
                                   isExpense
                                     ? 'text-rose-500'
+                                    : tx.type === 'refund'
+                                    ? 'text-sky-600 dark:text-sky-400'
                                     : 'text-green-600 dark:text-green-400'
                                 }`}
                               >
+                                {tx.type === 'refund' ? '↩ +' : ''}
                                 {formatVND(tx.amount)}
                               </p>
+                              {tx.type === 'refund' && (
+                                <p className="text-[10px] font-bold text-sky-600 dark:text-sky-400">Hoàn tiền</p>
+                              )}
                               {runningAfter !== undefined && (
                                 <p className="money-mask text-[11px] text-slate-400 dark:text-slate-500">
                                   ({formatVND(runningAfter)})

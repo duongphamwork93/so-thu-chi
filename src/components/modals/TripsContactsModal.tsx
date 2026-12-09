@@ -1,3 +1,4 @@
+import { spendAmount } from '../../utils/txKind';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -79,7 +80,7 @@ export const TripsContactsModal: React.FC<TripsContactsModalProps> = ({
       const txs = data.records
         .filter(r => r.tripName && r.tripName.trim().toLowerCase() === trip.name.trim().toLowerCase())
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      const totalOut = txs.filter(r => r.type === 'out').reduce((s, r) => s + r.amount, 0);
+      const totalOut = txs.reduce((s, r) => s + spendAmount(r), 0);
       const totalIn = txs.filter(r => r.type === 'in').reduce((s, r) => s + r.amount, 0);
       return {
         ...trip,
@@ -112,7 +113,7 @@ export const TripsContactsModal: React.FC<TripsContactsModalProps> = ({
         }
         const entry = map.get(key)!;
         entry.transactions.push(tx);
-        if (tx.type === 'out') entry.totalOut += tx.amount;
+        if (tx.type !== 'in') entry.totalOut += spendAmount(tx);
         else entry.totalIn += tx.amount;
       }
     });
@@ -362,7 +363,7 @@ export const TripsContactsModal: React.FC<TripsContactsModalProps> = ({
                                     className={`h-full rounded-full ${
                                       budgetPct >= 100 ? 'bg-rose-500' : 'bg-emerald-500'
                                     }`}
-                                    style={{ width: `${Math.min(100, budgetPct)}%` }}
+                                    style={{ width: `${Math.max(0, Math.min(100, budgetPct))}%` }}
                                   />
                                 </div>
                                 <p className="text-[10px] text-slate-400">
@@ -453,7 +454,7 @@ export const TripsContactsModal: React.FC<TripsContactsModalProps> = ({
                                             : 'text-rose-500'
                                         }`}
                                       >
-                                        {tx.type === 'in' ? '+' : '-'}
+                                        {tx.type !== 'out' ? '+' : '-'}
                                         {formatVND(tx.amount)}
                                       </span>
                                     </button>
@@ -614,7 +615,7 @@ export const TripsContactsModal: React.FC<TripsContactsModalProps> = ({
                                             : 'text-rose-500'
                                         }`}
                                       >
-                                        {tx.type === 'in' ? '+' : '-'}
+                                        {tx.type !== 'out' ? '+' : '-'}
                                         {formatVND(tx.amount)}
                                       </span>
                                     </button>

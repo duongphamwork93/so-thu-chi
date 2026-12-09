@@ -36,7 +36,7 @@ export const GoalsMiniList: React.FC<{ onOpenGoals?: () => void }> = ({ onOpenGo
                 <span className="text-[11px] font-black tabular-nums text-slate-600 dark:text-slate-300 shrink-0">{f.pct}%</span>
               </div>
               <div className="h-1.5 w-full bg-slate-200/80 dark:bg-slate-700 rounded-full overflow-hidden">
-                <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: `${Math.min(100, f.pct)}%` }} />
+                <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: `${Math.max(0, Math.min(100, f.pct))}%` }} />
               </div>
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[10.5px] text-slate-500 tabular-nums min-w-0 truncate">

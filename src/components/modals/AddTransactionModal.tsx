@@ -27,7 +27,7 @@ import { CategoryIcon } from '../CategoryIcon';
 import { formatVND, getTodayDateString, parseVietnameseMoneyText } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
 import { resolveDefaultPaymentAccountId } from '../../utils/paymentMatcher';
-import { TransactionType, BeneficiaryKey } from '../../types/finance';
+import { TransactionType, TxType, BeneficiaryKey } from '../../types/finance';
 import { getBeneficiaries } from '../../constants/beneficiaries';
 import { AddCategoryModal } from './AddCategoryModal';
 import { ParsedVoiceTransaction } from './VoiceTransactionModal';
@@ -70,7 +70,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const { plus } = usePlus();
 
   const [entryMode, setEntryMode] = useState<'manual' | 'receipt'>(initialMode);
-  const [type, setType] = useState<TransactionType>(initialType);
+  const [type, setType] = useState<TxType>(initialType);
   const [amountStr, setAmountStr] = useState<string>('');
   const [selectedCat, setSelectedCat] = useState<string>(initialType === 'out' ? 'an_uong' : 'luong');
   const [selectedAccount, setSelectedAccount] = useState<string>(() =>
@@ -154,7 +154,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const autoResolved = useMemo(
     () =>
       resolveDefaultPaymentAccountId({
-        type,
+        type: type === 'in' ? 'in' : 'out',
         text: `${quickInput} ${note}`,
         data,
       }),
@@ -175,7 +175,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   );
   const activeBeneficiary = (beneficiariesList || []).find(b => b.key === beneficiary) || beneficiariesList[0];
 
-  const currentCategories = type === 'out' ? (allExpenseCategories || []) : (allIncomeCategories || []);
+  const currentCategories = type !== 'in' ? (allExpenseCategories || []) : (allIncomeCategories || []);
 
   // Top "Hay dùng" categories computed from existing transaction frequency
   const frequentCategories = useMemo(() => {
@@ -233,7 +233,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   );
 
   const currentAmountNum = parseCurrencyInput(amountStr) || parseVietnameseMoneyText(amountStr);
-  const guardrail = useBudgetGuardrail({ type, cat: selectedCat, amount: currentAmountNum, date });
+  const guardrail = useBudgetGuardrail({ type: type === 'in' ? 'in' : 'out', cat: selectedCat, amount: type === 'refund' ? 0 : currentAmountNum, date });
 
   if (!isOpen || typeof document === 'undefined' || !document.body) return null;
 
@@ -511,7 +511,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </div>
 
           {/* Type Segmented Buttons */}
-          <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1">
+          <div className="grid grid-cols-3 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1">
             <button
               type="button"
               onClick={() => {
@@ -543,6 +543,23 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             >
               <ArrowUpRight size={18} />
               <span>Tiền Vào (Thu nhập)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setType('refund');
+                // Hoàn tiền: chọn lại danh mục CHI đã mua (giữ nếu đang là danh mục chi)
+                if (!allExpenseCategories.some(c => c.key === selectedCat)) setSelectedCat('mua_sam');
+                setSelectedSection('all');
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer ${
+                type === 'refund'
+                  ? 'bg-sky-600 text-white shadow-md shadow-sky-500/20'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
+              title="Hủy đơn / hoàn tiền: trừ ngược vào chi tiêu, không tính là thu nhập"
+            >
+              <span>↩ Hoàn tiền</span>
             </button>
           </div>
 
@@ -602,7 +619,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             )}
 
             <CategorySelectDropdown
-              type={type}
+              type={type === 'in' ? 'in' : 'out'}
               label="Danh mục"
               value={selectedCat}
               onChange={setSelectedCat}
@@ -902,7 +919,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       <AddCategoryModal
         isOpen={isAddCategoryOpen}
         onClose={() => setIsAddCategoryOpen(false)}
-        initialType={type}
+        initialType={type === 'in' ? 'in' : 'out'}
         onCreated={newCatKey => {
           setSelectedCat(newCatKey);
         }}

@@ -1,5 +1,6 @@
 import { CategoryInfo, canonicalCategoryKey } from '../constants/categories';
 import { JarTargets, Transaction } from '../types/finance';
+import { spendAmount } from './txKind';
 import { PeriodRange, elapsedDaysInPeriod } from './period';
 
 export type JarKey = keyof JarTargets;
@@ -108,11 +109,12 @@ export function computeJarStatuses(params: {
 
   for (const tx of records) {
     if (!isTxInRange(tx, range)) continue;
-    if (tx.type === 'out' && !tx.excludeFromReport) {
+    if ((tx.type === 'out' || tx.type === 'refund') && !tx.excludeFromReport) {
+      // Hoàn tiền trừ ngược vào đúng hũ của danh mục chi đã chọn
       const jar = classifyJar(tx, categoryMap);
       if (!jar) continue;
-      spent[jar] += tx.amount;
-      counts[jar] += 1;
+      spent[jar] += spendAmount(tx);
+      if (tx.type === 'out') counts[jar] += 1;
     } else if (tx.type === 'in' && cashbackToNec && cashbackToNec[tx.id]) {
       // Hoàn tiền / voucher trả lại hũ NEC (không tính là thu nhập mới)
       spent.nec -= cashbackToNec[tx.id];

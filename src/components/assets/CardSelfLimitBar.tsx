@@ -82,7 +82,7 @@ export const CardSelfLimitBar: React.FC<{
       <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
         <div
           className={`h-full rounded-full transition-all ${lv === 'over' ? 'bg-rose-500' : lv === 'near' ? 'bg-amber-500' : 'bg-green-500'}`}
-          style={{ width: `${Math.min(100, pct)}%` }}
+          style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
         />
       </div>
       <p className="text-[11px] mt-1 font-semibold">

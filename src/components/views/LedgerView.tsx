@@ -1,3 +1,4 @@
+import { spendAmount } from '../../utils/txKind';
 import React, { useMemo, useState } from 'react';
 import {
   Search,
@@ -63,7 +64,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
       if (!isInPeriod(r.date)) return false;
 
       // Filter by type
-      if (typeFilter !== 'all' && r.type !== typeFilter) return false;
+      if (typeFilter !== 'all' && r.type !== typeFilter && !(typeFilter === 'out' && r.type === 'refund')) return false;
 
       // Filter by category
       if (selectedCat !== 'all' && canonicalCategoryKey(r.cat) !== selectedCat) return false;
@@ -91,8 +92,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
   // Aggregate totals for the filtered results
   // Tổng chi/thu không tính khoản "Không tính báo cáo" (trả nợ thẻ, chi từ quỹ…) để không tính trùng
   const totalFilteredOut = filteredRecords
-    .filter(r => r.type === 'out' && !r.excludeFromReport)
-    .reduce((sum, r) => sum + r.amount, 0);
+    .filter(r => !r.excludeFromReport)
+    .reduce((sum, r) => sum + spendAmount(r), 0); // hoàn tiền trừ ngược
 
   const totalFilteredIn = filteredRecords
     .filter(r => r.type === 'in' && !r.excludeFromReport)
@@ -345,8 +346,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
           {groupedByDate.map(([dateStr, items]) => {
             const { dayNum, dayLabel, monthYear } = getDayDetails(dateStr);
             const dayExpense = items
-              .filter(i => i.type === 'out' && !i.excludeFromReport)
-              .reduce((sum, i) => sum + i.amount, 0);
+              .filter(i => !i.excludeFromReport)
+              .reduce((sum, i) => sum + spendAmount(i), 0);
             const dayIncome = items
               .filter(i => i.type === 'in' && !i.excludeFromReport)
               .reduce((sum, i) => sum + i.amount, 0);
@@ -423,6 +424,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                               {tx.counterparty ? ` · Với ${tx.counterparty}` : ''}
                               {tx.location ? ` · ${tx.location}` : ''}
                               {tx.tripName ? ` · ${tx.tripName}` : ''}
+                              {tx.type === 'refund' ? ' · ↩ Hoàn tiền (trừ vào chi tiêu)' : ''}
                               {tx.excludeFromReport ? (isDebtRepayment(tx) ? ' · Chuyển khoản trả thẻ' : ' · Không tính báo cáo') : ''}
                             </p>
                           </div>
@@ -433,10 +435,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                           <div className="text-right">
                             <p
                               className={`money-mask font-black text-sm sm:text-base ${
-                                isExpense ? 'text-rose-500' : 'text-green-600 dark:text-green-400'
+                                isExpense ? 'text-rose-500' : tx.type === 'refund' ? 'text-sky-600 dark:text-sky-400' : 'text-green-600 dark:text-green-400'
                               }`}
                             >
-                              {isExpense ? '-' : '+'}
+                              {tx.type === 'refund' ? '↩ +' : isExpense ? '-' : '+'}
                               {formatVND(tx.amount)}
                             </p>
                             {paymentLabel && (
