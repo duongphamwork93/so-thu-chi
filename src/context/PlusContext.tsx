@@ -5,7 +5,7 @@ import { db } from '../firebase';
 import { useAuth } from './AuthContext';
 import { TX_DELETED_EVENT, useFinance } from './FinanceContext';
 import { sanitizeId } from '../utils/firestoreSync';
-import { DEFAULT_MONTHLY_INCOME, PaydayPlan, PeriodMode, PlusData } from '../types/plus';
+import { DEFAULT_MONTHLY_INCOME, PaydayPlan, PeriodMode, PlusData, BalanceCheckpoint } from '../types/plus';
 import { getPeriodRange, PeriodRange } from '../utils/period';
 import { StorageData } from '../types/finance';
 import { removeVietnameseAccents } from '../constants/categories';
@@ -44,6 +44,7 @@ export function getDefaultPlus(): PlusData {
     categoryCapsResetV2: false,
     familyPlanV5Applied: false,
     cardLimitsV3Applied: false,
+    checkpoints: [],
     deletedTxIds: {},
     draftCleanupV1Applied: false,
     manualPrices: {},
@@ -127,6 +128,7 @@ export function normalizePlus(raw: unknown): PlusData {
     categoryCapsResetV2: Boolean(raw.categoryCapsResetV2),
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),
     cardLimitsV3Applied: Boolean(raw.cardLimitsV3Applied),
+    checkpoints: normalizeCheckpoints(raw.checkpoints),
     deletedTxIds: isObj(raw.deletedTxIds) ? { ...raw.deletedTxIds } : {},
     draftCleanupV1Applied: Boolean(raw.draftCleanupV1Applied),
     manualPrices: isObj(raw.manualPrices) ? { ...raw.manualPrices } : {},
@@ -195,6 +197,20 @@ interface PlusContextType {
 }
 
 const PlusContext = createContext<PlusContextType | undefined>(undefined);
+
+/** Danh sách mốc chốt số dư hợp lệ (bỏ mục hỏng; file sao lưu cũ không có → []). */
+function normalizeCheckpoints(raw: unknown): BalanceCheckpoint[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((c: any) => c && typeof c.accountId === 'string' && Number(c.timestamp) > 0 && isFinite(Number(c.balance)))
+    .map((c: any) => ({
+      id: typeof c.id === 'string' && c.id ? c.id : `cp_${Number(c.timestamp).toString(36)}`,
+      accountId: c.accountId,
+      timestamp: Number(c.timestamp),
+      balance: Number(c.balance),
+    }))
+    .slice(-2000);
+}
 
 export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, authReady } = useAuth();
@@ -336,7 +352,8 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const exportFullBackup = useCallback(() => {
     try {
-      const payload = { ...data, plus: plusRef.current };
+      // `checkpoints` ghi thêm ở cấp ngoài cùng để dễ đọc/khôi phục; bản cũ không có trường này vẫn nhập được
+      const payload = { ...data, plus: plusRef.current, checkpoints: plusRef.current.checkpoints };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -359,7 +376,11 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const parsed = JSON.parse(json);
         if (parsed && parsed.plus) {
-          setPlus({ ...normalizePlus(parsed.plus), updatedAtMs: Date.now() });
+          const next = normalizePlus(parsed.plus);
+          if (next.checkpoints.length === 0 && Array.isArray(parsed.checkpoints)) next.checkpoints = normalizeCheckpoints(parsed.checkpoints);
+          setPlus({ ...next, updatedAtMs: Date.now() });
+        } else if (parsed && Array.isArray(parsed.checkpoints)) {
+          setPlus(prev => ({ ...prev, checkpoints: normalizeCheckpoints(parsed.checkpoints), updatedAtMs: Date.now() }));
         }
       } catch {
         // File hợp lệ với sổ chính nhưng không có phần Plus → giữ cấu hình hiện tại
