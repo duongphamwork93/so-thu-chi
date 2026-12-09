@@ -87,12 +87,23 @@ export interface PlusData {
   familyPlanV5Applied: boolean;
   /** Trần thẻ VIB 6tr · HSBC 4tr · Tech Visa 3tr */
   cardLimitsV3Applied: boolean;
+  /** Mốc chốt & khớp số dư từng tài khoản/ví */
+  checkpoints: BalanceCheckpoint[];
   /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
   deletedTxIds: Record<string, number>;
   /** Đã chạy dọn 5 giao dịch nháp 2024 (VIB Max) & tái tục sổ đáo hạn */
   draftCleanupV1Applied: boolean;
   /** Giá tự nhập tay theo mã: mã → { giá, ngày YYYY-MM-DD } — được giữ khi bấm cập nhật giá trong cùng ngày */
   manualPrices: Record<string, { price: number; date: string }>;
+}
+
+export interface BalanceCheckpoint {
+  id: string;
+  accountId: string;
+  /** Thời điểm chốt (ms) */
+  timestamp: number;
+  /** Số dư thực tế tại thời điểm chốt */
+  balance: number;
 }
 
 export interface CategoryCap {

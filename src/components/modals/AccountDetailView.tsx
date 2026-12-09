@@ -15,6 +15,7 @@ import { formatVND, getTodayDateString } from '../../utils/formatters';
 import { getBeneficiaries } from '../../constants/beneficiaries';
 import { Transaction } from '../../types/finance';
 import { EditTransactionModal } from './EditTransactionModal';
+import { ReconcileModal } from './ReconcileModal';
 import { AddTransactionModal } from './AddTransactionModal';
 import { usePlus } from '../../context/PlusContext';
 import {
@@ -65,6 +66,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
   );
 
   const isCard = target?.kind === 'card';
+  const [isReconcileOpen, setIsReconcileOpen] = useState(false);
   const title = isCard ? card?.name || 'Thẻ tín dụng' : account?.name || 'Tài khoản';
   const currentBalance = isCard ? card?.currentBalance || 0 : account?.balance || 0;
 
@@ -204,7 +206,36 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
     [filteredTransactions]
   );
 
-  // Group filtered transactions by day descending
+  // Mốc chốt số dư của tài khoản này, theo ngày (giờ địa phương)
+  const cpDate = (ts: number) => {
+    const d = new Date(ts);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  const checkpointsByDate = useMemo(() => {
+    const map: Record<string, { id: string; timestamp: number; balance: number }[]> = {};
+    if (!target || isCard || searchQuery.trim()) return map;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const thisMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+    const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonth = `${lm.getFullYear()}-${pad(lm.getMonth() + 1)}`;
+    const d30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+    const cut30 = `${d30.getFullYear()}-${pad(d30.getMonth() + 1)}-${pad(d30.getDate())}`;
+    (plus.checkpoints || [])
+      .filter(c => c.accountId === target.id)
+      .forEach(c => {
+        const d = cpDate(c.timestamp);
+        if (dateRange === '30days' && d < cut30) return;
+        if (dateRange === 'thisMonth' && !d.startsWith(thisMonth)) return;
+        if (dateRange === 'lastMonth' && !d.startsWith(lastMonth)) return;
+        (map[d] = map[d] || []).push(c);
+      });
+    Object.values(map).forEach(l => l.sort((a, b) => b.timestamp - a.timestamp));
+    return map;
+  }, [plus.checkpoints, target, isCard, searchQuery, dateRange]);
+
+  // Group filtered transactions by day descending (kèm ngày chỉ có mốc chốt)
   const groupedByDate = useMemo(() => {
     const groups: Record<string, Transaction[]> = {};
     filteredTransactions.forEach(tx => {
@@ -212,8 +243,28 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
       if (!groups[d]) groups[d] = [];
       groups[d].push(tx);
     });
+    Object.keys(checkpointsByDate).forEach(d => {
+      if (!groups[d]) groups[d] = [];
+    });
     return Object.entries(groups).sort(([a], [b]) => b.localeCompare(a));
-  }, [filteredTransactions]);
+  }, [filteredTransactions, checkpointsByDate]);
+
+  // Xen thanh mốc chốt vào giữa các giao dịch trong ngày theo thời điểm ghi
+  type Row = { kind: 'tx'; tx: Transaction } | { kind: 'cp'; cp: { id: string; timestamp: number; balance: number } };
+  const mergeRows = (dateStr: string, items: Transaction[]): Row[] => {
+    const cps = [...(checkpointsByDate[dateStr] || [])];
+    const rows: Row[] = [];
+    items.forEach(tx => {
+      while (cps.length && cps[0].timestamp >= (tx.createdAt || 0)) rows.push({ kind: 'cp', cp: cps.shift()! });
+      rows.push({ kind: 'tx', tx });
+    });
+    cps.forEach(cp => rows.push({ kind: 'cp', cp }));
+    return rows;
+  };
+  const removeCheckpoint = (id: string) => {
+    if (!confirm('Xoá mốc chốt số dư này?')) return;
+    updatePlus(prev => ({ checkpoints: (prev.checkpoints || []).filter(c => c.id !== id) }));
+  };
 
   const getDayDetails = (dateStr: string) => {
     const parts = (dateStr || '').split('-');
@@ -383,8 +434,18 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
             {/* Balance / Card Debt Bar */}
             <div className="bg-slate-100/90 dark:bg-slate-800/70 px-4 py-2.5 border-t border-slate-200/70 dark:border-slate-800 space-y-1">
               <div className="flex items-center justify-between text-xs sm:text-sm">
-                <span className="font-medium text-slate-600 dark:text-slate-300">
+                <span className="font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
                   {isCard ? 'Dư nợ hiện tại' : 'Số dư hiện tại'}
+                  {!isCard && account && (
+                    <button
+                      type="button"
+                      onClick={() => setIsReconcileOpen(true)}
+                      className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold active:scale-95 transition-all cursor-pointer"
+                      title="Chốt số & khớp số dư với thực tế"
+                    >
+                      ✓ Chốt số
+                    </button>
+                  )}
                 </span>
                 <span
                   className={`money-mask font-extrabold text-sm sm:text-base ${
@@ -499,7 +560,35 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
 
                     {/* Transaction Rows */}
                     <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                      {items.map(tx => {
+                      {mergeRows(dateStr, items).map(row => {
+                        if (row.kind === 'cp') {
+                          const t = new Date(row.cp.timestamp);
+                          const pad = (n: number) => String(n).padStart(2, '0');
+                          return (
+                            <div
+                              key={row.cp.id}
+                              className="px-4 py-1.5 bg-green-50 dark:bg-green-950/30 border-y border-green-200/80 dark:border-green-900/60 flex items-center justify-between gap-2 text-[11px] font-semibold text-green-700 dark:text-green-300"
+                            >
+                              <span className="min-w-0 truncate">
+                                ✓ Đã chốt số dư • {pad(t.getDate())}/{pad(t.getMonth() + 1)}/{t.getFullYear()} {pad(t.getHours())}:{pad(t.getMinutes())} —{' '}
+                                <span className="money-mask">{formatVND(row.cp.balance)}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  removeCheckpoint(row.cp.id);
+                                }}
+                                className="w-6 h-6 rounded-md text-green-700/70 hover:bg-green-100 dark:hover:bg-green-900/50 flex items-center justify-center shrink-0 cursor-pointer"
+                                aria-label="Xoá mốc chốt"
+                                title="Xoá mốc chốt"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          );
+                        }
+                        const tx = row.tx;
                         const cat = categoryMap[tx.cat] || { name: 'Khác' };
                         const isExpense = tx.type === 'out';
                         const runningAfter = afterBalanceMap.get(tx.id);
@@ -606,6 +695,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
       </button>
 
       {/* Sub-modals for editing or adding directly inside detail view */}
+      {account && <ReconcileModal isOpen={isReconcileOpen} onClose={() => setIsReconcileOpen(false)} accountId={account.id} />}
       <EditTransactionModal
         isOpen={editingTx !== null}
         onClose={() => setEditingTx(null)}
