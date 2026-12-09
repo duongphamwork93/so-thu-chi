@@ -33,7 +33,7 @@ export const CardsMiniRow: React.FC<{ onPayCard?: (cardId: string) => void; onOp
                   <span className={`font-bold ${lv === 'over' ? 'text-rose-600' : lv === 'near' ? 'text-amber-600' : 'text-green-600'}`}>{pct}%</span>
                 </div>
                 <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div className={`h-full rounded-full ${lv === 'over' ? 'bg-rose-500' : lv === 'near' ? 'bg-amber-500' : 'bg-green-500'}`} style={{ width: `${Math.min(100, pct)}%` }} />
+                  <div className={`h-full rounded-full ${lv === 'over' ? 'bg-rose-500' : lv === 'near' ? 'bg-amber-500' : 'bg-green-500'}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
                 </div>
                 <p className="money-mask text-[10.5px] text-slate-500 tabular-nums">
                   Đã quẹt {formatVNDShort(cyc.spent)} / {formatVNDShort(limit)}

@@ -1,3 +1,4 @@
+import { spendAmount } from '../../utils/txKind';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   TrendingUp,
@@ -120,7 +121,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   );
 
   const incomeList = reportMonthTransactions.filter(r => r.type === 'in');
-  const expenseList = reportMonthTransactions.filter(r => r.type === 'out');
+  // Hoàn tiền = khoản chi âm cùng danh mục → tổng chi tự trừ ngược
+  const expenseList = reportMonthTransactions
+    .filter(r => r.type === 'out' || r.type === 'refund')
+    .map(r => (r.type === 'refund' ? { ...r, type: 'out' as const, amount: -r.amount } : r));
 
   const totalIncome = incomeList.reduce((sum, r) => sum + r.amount, 0);
   const totalExpense = expenseList.reduce((sum, r) => sum + r.amount, 0);
@@ -135,7 +139,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         r => r.date && r.date >= range.start && r.date <= range.end && !r.excludeFromReport
       );
       const inc = mRecords.filter(r => r.type === 'in').reduce((s, r) => s + r.amount, 0);
-      const exp = mRecords.filter(r => r.type === 'out').reduce((s, r) => s + r.amount, 0);
+      const exp = mRecords.reduce((s, r) => s + spendAmount(r), 0);
       const parts = m.split('-');
       return {
         monthKey: m,
@@ -166,7 +170,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       byDate[tx.date].txs.push(tx);
       if (!tx.excludeFromReport) {
         if (tx.type === 'in') byDate[tx.date].inSum += tx.amount;
-        else byDate[tx.date].outSum += tx.amount;
+        else byDate[tx.date].outSum += spendAmount(tx);
       }
     });
 
@@ -414,7 +418,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <div className="h-1.5 mt-1 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div
                       className={`h-full rounded-full ${kpiPct >= 100 ? 'bg-rose-500' : kpiPct >= 85 ? 'bg-amber-500' : 'bg-green-500'}`}
-                      style={{ width: `${Math.min(100, kpiPct)}%` }}
+                      style={{ width: `${Math.max(0, Math.min(100, kpiPct))}%` }}
                     />
                   </div>
                   <p className="text-[10.5px] text-slate-400 mt-0.5 tabular-nums">
@@ -718,10 +722,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         <div className="text-right">
                           <span
                             className={`money-mask font-bold text-sm sm:text-base tabular-nums ${
-                              isExpense ? 'text-rose-500' : 'text-green-600 dark:text-green-400'
+                              isExpense ? 'text-rose-500' : tx.type === 'refund' ? 'text-sky-600 dark:text-sky-400' : 'text-green-600 dark:text-green-400'
                             }`}
                           >
-                            {isExpense ? '-' : '+'}
+                            {tx.type === 'refund' ? '↩ +' : isExpense ? '-' : '+'}
                             {formatVND(tx.amount)}
                           </span>
                         </div>
@@ -1002,12 +1006,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           </div>
                           <span
                             className={`money-mask text-xs font-extrabold tabular-nums shrink-0 ${
-                              tx.type === 'in'
+                              tx.type === 'refund'
+                                ? 'text-sky-600 dark:text-sky-400'
+                                : tx.type === 'in'
                                 ? 'text-green-600 dark:text-green-400'
                                 : 'text-rose-500'
                             }`}
                           >
-                            {tx.type === 'in' ? '+' : '-'}
+                            {tx.type !== 'out' ? '+' : '-'}
                             {formatVND(tx.amount)}
                           </span>
                         </button>

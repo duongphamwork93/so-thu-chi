@@ -66,7 +66,7 @@ export const CleanupDraftModal: React.FC<CleanupDraftModalProps> = ({ isOpen, on
   }, [list]);
 
   const selected = list.filter(r => checked.has(r.id));
-  const total = selected.reduce((s, r) => s + (r.type === 'in' ? r.amount : -r.amount), 0);
+  const total = selected.reduce((s, r) => s + (r.type !== 'out' ? r.amount : -r.amount), 0);
 
   // Xem trước số dư sau khi xoá
   const impact = useMemo(() => {
@@ -74,7 +74,7 @@ export const CleanupDraftModal: React.FC<CleanupDraftModalProps> = ({ isOpen, on
     selected.forEach(r => {
       if (!r.accountId) return;
       const isCard = data.cards.some(c => c.id === r.accountId);
-      const d = isCard ? (r.type === 'out' ? -r.amount : r.amount) : r.type === 'in' ? -r.amount : r.amount;
+      const d = isCard ? (r.type === 'out' ? -r.amount : r.amount) : r.type !== 'out' ? -r.amount : r.amount;
       m.set(r.accountId, (m.get(r.accountId) || 0) + d);
     });
     return Array.from(m.entries()).map(([id, d]) => {
@@ -186,8 +186,8 @@ export const CleanupDraftModal: React.FC<CleanupDraftModalProps> = ({ isOpen, on
                   {dmy(r.date)} · {sourceName(r.accountId)}
                 </p>
               </div>
-              <span className={`money-mask text-xs font-bold tabular-nums shrink-0 ${r.type === 'in' ? 'text-emerald-600' : 'text-slate-800 dark:text-slate-100'}`}>
-                {r.type === 'in' ? '+' : '−'}
+              <span className={`money-mask text-xs font-bold tabular-nums shrink-0 ${r.type !== 'out' ? 'text-emerald-600' : 'text-slate-800 dark:text-slate-100'}`}>
+                {r.type !== 'out' ? '+' : '−'}
                 {formatVND(r.amount)}
               </span>
             </label>

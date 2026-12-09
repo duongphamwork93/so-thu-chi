@@ -197,7 +197,7 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
               <div className="relative h-2.5 mt-2 w-full bg-slate-200/80 dark:bg-slate-700/60 rounded-full overflow-hidden">
                 <div
                   className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${Math.min(100, j.usedPct)}%`, backgroundColor: barColor }}
+                  style={{ width: `${Math.max(0, Math.min(100, j.usedPct))}%`, backgroundColor: barColor }}
                 />
                 {j.isVariable && j.elapsedPct > 0 && j.elapsedPct < 100 && (
                   <div

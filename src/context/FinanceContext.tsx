@@ -798,7 +798,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...tx,
       // Trả nợ thẻ / trả góp: chỉ là dòng tiền, khoản chi thật đã tính lúc quẹt → mặc định không tính báo cáo
       ...(isDebtRepayment(tx) && tx.excludeFromReport === undefined ? { excludeFromReport: true } : {}),
-      id: 'tx_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      // Hoàn tiền dùng tiền tố riêng để nhận lại được khi tải từ đám mây (Firestore chỉ lưu type in/out)
+      id: (tx.type === 'refund' ? 'tx_rf_' : 'tx_') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       createdAt: Date.now(),
     };
 
@@ -811,7 +812,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (tx.accountId) {
       const targetAcc = prevSnap.accts.find(a => a.id === tx.accountId);
       if (targetAcc) {
-        const diff = tx.type === 'in' ? tx.amount : -tx.amount;
+        const diff = tx.type !== 'out' ? tx.amount : -tx.amount;
         updatedAccount = { ...targetAcc, balance: targetAcc.balance + diff };
       } else {
         const targetCard = prevSnap.cards.find(c => c.id === tx.accountId);
@@ -842,7 +843,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (nextAccts.some(a => a.id === tx.accountId)) {
           nextAccts = nextAccts.map(acc => {
             if (acc.id === tx.accountId) {
-              const diff = tx.type === 'in' ? tx.amount : -tx.amount;
+              const diff = tx.type !== 'out' ? tx.amount : -tx.amount;
               return { ...acc, balance: acc.balance + diff };
             }
             return acc;
@@ -911,6 +912,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const prevSnap = dataRef.current;
     const oldTx = prevSnap.records.find(r => r.id === id);
     if (!oldTx) return;
+
+    // Đổi sang / ra khỏi "Hoàn tiền" cần đổi mã (tx_rf_…) → xoá rồi ghi lại (số dư tự hoàn & áp lại đúng)
+    if (updates.type !== undefined && (updates.type === 'refund') !== (oldTx.type === 'refund')) {
+      const { id: _oldId, createdAt: _oldCreated, ...rest } = { ...oldTx, ...updates };
+      deleteTransaction(id);
+      addTransaction(rest);
+      return;
+    }
 
     const mergedTx: Transaction = { ...oldTx, ...updates };
     const oldAccountId = oldTx.accountId;
@@ -1026,7 +1035,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     txs.forEach(tx => {
       if (!tx.accountId) return;
       if (prevSnap.accts.some(a => a.id === tx.accountId)) {
-        accDeltas[tx.accountId] = (accDeltas[tx.accountId] || 0) + (tx.type === 'in' ? -tx.amount : tx.amount);
+        accDeltas[tx.accountId] = (accDeltas[tx.accountId] || 0) + (tx.type !== 'out' ? -tx.amount : tx.amount);
       } else if (prevSnap.cards.some(c => c.id === tx.accountId)) {
         cardDeltas[tx.accountId] = (cardDeltas[tx.accountId] || 0) + (tx.type === 'out' ? -tx.amount : tx.amount);
       }
@@ -1076,6 +1085,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     notifyTxDeleted([id]);
     const prevSnap = dataRef.current;
     const oldTx = prevSnap.records.find(r => r.id === id);
+    // Cập nhật ngay bản tham chiếu (để thao tác ngay sau đó — VD ghi lại giao dịch — dùng số dư mới)
+    const syncRef = (acc?: Account, cardU?: CreditCard) => {
+      dataRef.current = {
+        ...dataRef.current,
+        records: dataRef.current.records.filter(r => r.id !== id),
+        accts: acc ? dataRef.current.accts.map(a => (a.id === acc.id ? acc : a)) : dataRef.current.accts,
+        cards: cardU ? dataRef.current.cards.map(c => (c.id === cardU.id ? cardU : c)) : dataRef.current.cards,
+      };
+    };
 
     let updatedAcc: Account | undefined;
     let updatedCard: CreditCard | undefined;
@@ -1083,7 +1101,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (oldTx && oldTx.accountId) {
       const acc = prevSnap.accts.find(a => a.id === oldTx.accountId);
       if (acc) {
-        const revert = oldTx.type === 'in' ? -oldTx.amount : oldTx.amount;
+        const revert = oldTx.type !== 'out' ? -oldTx.amount : oldTx.amount;
         updatedAcc = { ...acc, balance: acc.balance + revert };
       } else {
         const card = prevSnap.cards.find(c => c.id === oldTx.accountId);
@@ -1093,6 +1111,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
     }
+    syncRef(updatedAcc, updatedCard);
 
     setData(prev => {
       let nextAccts = [...prev.accts];
@@ -1101,7 +1120,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (nextAccts.some(a => a.id === oldTx.accountId)) {
           nextAccts = nextAccts.map(a => {
             if (a.id === oldTx.accountId) {
-              const revert = oldTx.type === 'in' ? -oldTx.amount : oldTx.amount;
+              const revert = oldTx.type !== 'out' ? -oldTx.amount : oldTx.amount;
               return { ...a, balance: a.balance + revert };
             }
             return a;
@@ -1158,7 +1177,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       prevSnap.records.forEach(tx => {
         if (!tx.accountId) return;
         if (prevSnap.accts.some(a => a.id === tx.accountId)) {
-          const revert = tx.type === 'in' ? -tx.amount : tx.amount;
+          const revert = tx.type !== 'out' ? -tx.amount : tx.amount;
           accDeltas.set(tx.accountId, (accDeltas.get(tx.accountId) || 0) + revert);
         } else if (prevSnap.cards.some(c => c.id === tx.accountId)) {
           const revert = tx.type === 'out' ? -tx.amount : tx.amount;
@@ -2363,7 +2382,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!tx.accountId) return;
       const a = accts.get(tx.accountId);
       if (a) {
-        a.balance += tx.type === 'in' ? tx.amount : -tx.amount;
+        a.balance += tx.type !== 'out' ? tx.amount : -tx.amount;
         touchedAcc.add(a.id);
         return;
       }
@@ -2672,10 +2691,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           kind: 'tx',
           id: r.id,
           title: r.note || categoryMap[r.cat]?.name || r.cat,
-          sub: `Giao dịch ${r.type === 'in' ? 'thu' : 'chi'} · ${(r.date || '').split('-').reverse().join('/')}${
+          sub: `Giao dịch ${r.type === 'in' ? 'thu' : r.type === 'refund' ? 'hoàn tiền' : 'chi'} · ${(r.date || '').split('-').reverse().join('/')}${
             nameOf(r.accountId) ? ` · ${nameOf(r.accountId)}` : ''
           }`,
-          amount: r.type === 'in' ? r.amount : -r.amount,
+          amount: r.type !== 'out' ? r.amount : -r.amount,
         })
       );
     pendingLocalData.cards

@@ -131,7 +131,7 @@ export const CategoryCapsCard: React.FC = () => {
           </div>
         </div>
         <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-          <div className={`h-full rounded-full ${BAR[t]}`} style={{ width: `${Math.min(100, pct)}%` }} />
+          <div className={`h-full rounded-full ${BAR[t]}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
         </div>
       </li>
     );
@@ -169,7 +169,7 @@ export const CategoryCapsCard: React.FC = () => {
           </span>
         </div>
         <div className="h-2 mt-1.5 w-full bg-slate-200/70 dark:bg-slate-700 rounded-full overflow-hidden">
-          <div className={`h-full rounded-full ${BAR[tone(totalPct)]}`} style={{ width: `${Math.min(100, totalPct)}%` }} />
+          <div className={`h-full rounded-full ${BAR[tone(totalPct)]}`} style={{ width: `${Math.max(0, Math.min(100, totalPct))}%` }} />
         </div>
         <p className="text-[10.5px] text-slate-400 mt-1">
           Tổng trần ≤ ngân sách chi <span className="money-mask">{formatVND(spendLimit)}</span> để giữ {savePct}% tiết kiệm. Không tính trả nợ thẻ, mua hộ, khoản "không tính báo cáo".
@@ -256,7 +256,7 @@ export const CategoryCapsCard: React.FC = () => {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="h-1.5 w-full bg-slate-200/80 dark:bg-slate-700 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${BAR[tone(pct)]}`} style={{ width: `${Math.min(100, pct)}%` }} />
+                    <div className={`h-full rounded-full ${BAR[tone(pct)]}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
                   </div>
                 </div>
                 <span className="money-mask text-[11px] text-slate-600 dark:text-slate-300 tabular-nums shrink-0">

@@ -36,13 +36,13 @@ export function exportTransactionsCSV(
     .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.createdAt || 0) - (b.createdAt || 0))
     .map(r => [
       r.date,
-      r.type === 'in' ? 'Thu' : 'Chi',
+      r.type === 'in' ? 'Thu' : r.type === 'refund' ? 'Hoàn tiền' : 'Chi',
       categoryMap[r.cat]?.name || r.cat,
-      r.type === 'out' ? (() => {
+      r.type !== 'in' ? (() => {
         const jar = classifyJar(r, categoryMap);
         return jar ? JAR_META[jar].code : 'Trung tính';
       })() : '',
-      r.type === 'in' ? r.amount : -r.amount,
+      r.type !== 'out' ? r.amount : -r.amount,
       sourceName(r.accountId),
       r.note || '',
       r.counterparty || '',
@@ -75,18 +75,18 @@ export function exportTransactionsXLSX(
 
   const cols: { title: string; width: number; cell: (r: Transaction) => XCell }[] = [
     { title: 'Ngày', width: 12, cell: r => ({ t: 'date', v: r.date, s: 'date' }) },
-    { title: 'Loại', width: 7, cell: r => ({ t: 'text', v: r.type === 'in' ? 'Thu' : 'Chi', s: 'center' }) },
+    { title: 'Loại', width: 10, cell: r => ({ t: 'text', v: r.type === 'in' ? 'Thu' : r.type === 'refund' ? 'Hoàn tiền' : 'Chi', s: 'center' }) },
     { title: 'Danh mục', width: 24, cell: r => ({ t: 'text', v: categoryMap[r.cat]?.name || r.cat, s: 'text' }) },
     {
       title: 'Hũ',
       width: 8,
       cell: r => {
-        if (r.type !== 'out') return { t: 'text', v: '', s: 'center' };
+        if (r.type === 'in') return { t: 'text', v: '', s: 'center' };
         const jar = classifyJar(r, categoryMap);
         return { t: 'text', v: jar ? JAR_META[jar].code : '—', s: 'center' };
       },
     },
-    { title: 'Số tiền (₫)', width: 15, cell: r => ({ t: 'num', v: r.type === 'in' ? r.amount : -r.amount, s: 'money' }) },
+    { title: 'Số tiền (₫)', width: 15, cell: r => ({ t: 'num', v: r.type !== 'out' ? r.amount : -r.amount, s: 'money' }) },
     { title: 'Ví / Thẻ', width: 15, cell: r => ({ t: 'text', v: sourceName(r.accountId), s: 'text' }) },
     { title: 'Ghi chú', width: 60, cell: r => ({ t: 'text', v: r.note || '', s: 'text' }) },
   ];
@@ -95,7 +95,8 @@ export function exportTransactionsXLSX(
   if (hasExclude) cols.push({ title: 'Ngoài báo cáo', width: 11, cell: r => ({ t: 'text', v: r.excludeFromReport ? '✓' : '', s: 'center' }) });
 
   const totalIn = sorted.filter(r => r.type === 'in').reduce((s, r) => s + r.amount, 0);
-  const totalOut = sorted.filter(r => r.type === 'out').reduce((s, r) => s + r.amount, 0);
+  // Tổng chi đã trừ hoàn tiền
+  const totalOut = sorted.reduce((s, r) => s + (r.type === 'out' ? r.amount : r.type === 'refund' ? -r.amount : 0), 0);
   const today = new Date();
   const todayStr = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
   const blank = (): XCell[] => cols.map(() => null);

@@ -1,4 +1,6 @@
 export type TransactionType = 'in' | 'out';
+/** Loại của một giao dịch: thu, chi, hoặc HOÀN TIỀN (trả ngược khoản chi — không phải thu nhập). */
+export type TxType = TransactionType | 'refund';
 
 export type BaseBeneficiaryKey = 'me' | 'spouse' | 'child1' | 'child2' | 'both_children' | 'family';
 
@@ -12,7 +14,7 @@ export interface CustomMember {
 
 export interface Transaction {
   id: string;
-  type: TransactionType;
+  type: TxType;
   cat: string;
   amount: number;
   date: string; // YYYY-MM-DD

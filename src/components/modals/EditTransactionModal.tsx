@@ -21,7 +21,7 @@ import { CategoryIcon } from '../CategoryIcon';
 import { CategorySelectDropdown } from '../CategorySelectDropdown';
 import { formatVND, parseVietnameseMoneyText } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
-import { Transaction, TransactionType, BeneficiaryKey } from '../../types/finance';
+import { Transaction, TransactionType, TxType, BeneficiaryKey } from '../../types/finance';
 import { getBeneficiaries } from '../../constants/beneficiaries';
 
 interface EditTransactionModalProps {
@@ -37,7 +37,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
 }) => {
   const { updateTransaction, deleteTransaction, updateSettings, data, allExpenseCategories, allIncomeCategories } = useFinance();
 
-  const [type, setType] = useState<TransactionType>('out');
+  const [type, setType] = useState<TxType>('out');
   const [amountStr, setAmountStr] = useState<string>('');
   const [selectedCat, setSelectedCat] = useState<string>('an_uong');
   const [selectedAccount, setSelectedAccount] = useState<string>('');
@@ -94,7 +94,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
     }
   }, [transaction, isOpen]);
 
-  const currentCategories = type === 'out' ? (allExpenseCategories || []) : (allIncomeCategories || []);
+  const currentCategories = type !== 'in' ? (allExpenseCategories || []) : (allIncomeCategories || []);
 
   const availableSections = useMemo(() => {
     const seen = new Set<string>();
@@ -206,7 +206,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4">
           {/* Type Toggle */}
-          <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1">
+          <div className="grid grid-cols-3 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1">
             <button
               type="button"
               onClick={() => {
@@ -236,6 +236,23 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               }`}
             >
               Tiền thu (Khoản thu)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setType('refund');
+                // Hoàn tiền: chọn lại danh mục CHI đã mua (giữ nếu đang là danh mục chi)
+                if (!allExpenseCategories.some(c => c.key === selectedCat)) setSelectedCat('mua_sam');
+                setSelectedSection('all');
+              }}
+              className={`min-h-[42px] py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all cursor-pointer ${
+                type === 'refund'
+                  ? 'bg-sky-600 text-white shadow-md shadow-sky-500/20'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
+              title="Hủy đơn / hoàn tiền: trừ ngược vào chi tiêu, không tính là thu nhập"
+            >
+              <span>↩ Hoàn tiền</span>
             </button>
           </div>
 
@@ -267,7 +284,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
           </div>
 
           {/* Category Picker (dùng chung) */}
-          <CategorySelectDropdown type={type} label="Danh mục" value={selectedCat} onChange={setSelectedCat} />
+          <CategorySelectDropdown type={type === 'in' ? 'in' : 'out'} label="Danh mục" value={selectedCat} onChange={setSelectedCat} />
 
           {/* Beneficiary Selector */}
           {type === 'out' && (

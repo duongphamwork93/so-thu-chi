@@ -266,7 +266,8 @@ export function toFirestoreTransaction(tx: Transaction, ownerId: string, isCreat
   return stripUndefined({
     id,
     ownerId: sanitizeId(ownerId),
-    type: tx.type === 'in' ? 'in' : 'out',
+    // Firestore chỉ nhận in/out: hoàn tiền lưu là 'in' và nhận lại qua mã tx_rf_…
+    type: tx.type === 'out' ? 'out' : 'in',
     cat: trunc(tx.cat || 'khac', 80) || 'khac',
     amount: Math.max(0, safeNum(tx.amount, 0)),
     date: trunc(tx.date ? String(tx.date).trim() : '', 20) || new Date().toISOString().slice(0, 10),
@@ -293,7 +294,7 @@ export function toFirestoreTransaction(tx: Transaction, ownerId: string, isCreat
 export function fromFirestoreTransaction(data: Record<string, any>): Transaction {
   return {
     id: data.id,
-    type: data.type === 'in' ? 'in' : 'out',
+    type: data.type === 'in' ? (String(data.id || '').startsWith('tx_rf_') ? 'refund' : 'in') : 'out',
     cat: data.cat || 'khac',
     amount: Number(data.amount) || 0,
     date: data.date || '',

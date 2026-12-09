@@ -114,7 +114,7 @@ export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddG
                 <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all"
-                    style={{ width: `${Math.min(100, f.pct)}%` }}
+                    style={{ width: `${Math.max(0, Math.min(100, f.pct))}%` }}
                   />
                 </div>
                 {f.linkedDeps.length > 0 && (

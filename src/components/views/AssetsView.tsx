@@ -974,7 +974,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                         className={`h-full rounded-full transition-all ${
                           usagePct >= 80 ? 'bg-rose-500' : 'bg-indigo-600'
                         }`}
-                        style={{ width: `${Math.min(100, usagePct)}%` }}
+                        style={{ width: `${Math.max(0, Math.min(100, usagePct))}%` }}
                       />
                     </div>
                   </div>

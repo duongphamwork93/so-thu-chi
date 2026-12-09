@@ -1,5 +1,6 @@
 import { CategoryInfo, canonicalCategoryKey } from '../constants/categories';
 import { Transaction } from '../types/finance';
+import { spendAmount } from './txKind';
 import { CategoryCap } from '../types/plus';
 import { classifyJar } from './jars';
 
@@ -29,7 +30,7 @@ const NOT_SPENDING = new Set(['tra_no', 'cho_vay', 'tiet_kiem', 'dau_tu', 'mua_v
 
 /** Nhóm trần của một giao dịch chi (null = không tính). */
 export function capGroupOf(tx: Transaction, caps: CategoryCap[], categoryMap: Record<string, CategoryInfo>): string | null {
-  if (tx.type !== 'out' || tx.excludeFromReport || tx.id.startsWith('tx_pay_')) return null;
+  if ((tx.type !== 'out' && tx.type !== 'refund') || tx.excludeFromReport || tx.id.startsWith('tx_pay_')) return null;
   const key = canonicalCategoryKey(tx.cat);
   if (NOT_SPENDING.has(key) || NOT_SPENDING.has(tx.cat)) return null;
   // Sửa chữa / bảo hành đột xuất (VD "Tiền sửa điện thoại") → luôn vào Dự phòng phát sinh
@@ -56,7 +57,7 @@ export function spendingByCap(
   records.forEach(r => {
     if (!r.date || r.date < start || r.date > end) return;
     const g = capGroupOf(r, caps, categoryMap);
-    if (g) out[g] = (out[g] || 0) + r.amount;
+    if (g) out[g] = (out[g] || 0) + spendAmount(r); // hoàn tiền trừ ngược
   });
   return out;
 }
