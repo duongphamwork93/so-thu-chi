@@ -5,6 +5,7 @@ export type XCell =
   | { t: 'text'; v: string; s?: StyleKey }
   | { t: 'num'; v: number; s?: StyleKey }
   | { t: 'date'; v: string; s?: StyleKey } // YYYY-MM-DD
+  | { t: 'formula'; f: string; v?: number; s?: StyleKey } // VD SUM(F5:F20) — Excel/Sheets tự tính lại
   | null;
 
 export type StyleKey = 'header' | 'date' | 'text' | 'money' | 'center' | 'totalLabel' | 'totalMoney' | 'title' | 'sub';
@@ -68,6 +69,7 @@ function sheetXml(sh: XSheet): string {
           const ref = `${colName(ci)}${r + 1}`;
           const s = c.s ? ` s="${STYLE_INDEX[c.s]}"` : '';
           if (c.t === 'num') return `<c r="${ref}"${s}><v>${c.v}</v></c>`;
+          if (c.t === 'formula') return `<c r="${ref}"${s}><f>${esc(c.f)}</f>${c.v !== undefined ? `<v>${c.v}</v>` : ''}</c>`;
           if (c.t === 'date') {
             const serial = dateSerial(c.v);
             return serial === null
