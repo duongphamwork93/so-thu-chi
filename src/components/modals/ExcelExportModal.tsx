@@ -4,7 +4,7 @@ import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
 import { getLatestStatementDate } from '../../utils/creditCardStatement';
 import { formatVND, getTodayDateString } from '../../utils/formatters';
-import { buildLedgerRows, exportLedgerXLSX, ledgerFileName } from '../../utils/ledgerExport';
+import { buildLedgerRows, exportLedgerXLSX, ledgerFileName, ledgerOpeningBalance } from '../../utils/ledgerExport';
 import { addDays } from '../../utils/period';
 import { showToast } from '../../utils/toast';
 import { BottomSheet, inputClass, labelClass } from '../ui/BottomSheet';
@@ -61,6 +61,10 @@ export const ExcelExportModal: React.FC<{ isOpen: boolean; onClose: () => void; 
     () => buildLedgerRows(data, categoryMap, { accountId, from: range.from, to: range.to, deletedTxIds: plus.deletedTxIds }),
     [data, categoryMap, accountId, range.from, range.to, plus.deletedTxIds]
   );
+  const opening = useMemo(
+    () => ledgerOpeningBalance(data, categoryMap, { accountId, from: range.from, to: range.to, deletedTxIds: plus.deletedTxIds }),
+    [data, categoryMap, accountId, range.from, range.to, plus.deletedTxIds]
+  );
   const sumMinus = rows.reduce((s, r) => s + r.minus, 0);
   const sumPlus = rows.reduce((s, r) => s + r.plus, 0);
   const badRange = Boolean(range.from && range.to && range.from > range.to);
@@ -80,7 +84,7 @@ export const ExcelExportModal: React.FC<{ isOpen: boolean; onClose: () => void; 
   const download = () => {
     if (rows.length === 0 || badRange) return;
     const fileName = ledgerFileName(accountLabel, range.from, range.to, getTodayDateString());
-    exportLedgerXLSX(rows, { accountLabel, from: range.from, to: range.to, fileName });
+    exportLedgerXLSX(rows, { accountLabel, from: range.from, to: range.to, fileName, opening, isCard: Boolean(card) });
     showToast('success', `Đã xuất ${rows.length} giao dịch`, fileName);
     onClose();
   };
@@ -187,9 +191,17 @@ export const ExcelExportModal: React.FC<{ isOpen: boolean; onClose: () => void; 
         </p>
         {rows.length > 0 && (
           <p className="text-slate-500 mt-0.5 tabular-nums">
-            Chi / ghi nợ <span className="money-mask font-semibold text-rose-600">−{formatVND(sumMinus)}</span> · Thu / hoàn / trả thẻ{' '}
-            <span className="money-mask font-semibold text-green-600">+{formatVND(sumPlus)}</span> · Ròng{' '}
-            <span className="money-mask font-semibold">{formatVND(sumPlus - sumMinus)}</span>
+            Phát sinh có <span className="money-mask font-semibold text-green-600">+{formatVND(sumPlus)}</span> · Phát sinh nợ{' '}
+            <span className="money-mask font-semibold text-rose-600">−{formatVND(sumMinus)}</span>
+          </p>
+        )}
+        {opening !== null && (
+          <p className="text-slate-500 mt-0.5 tabular-nums">
+            {card ? 'Dư nợ' : 'Số dư'} đầu kỳ <span className="money-mask font-semibold text-slate-800 dark:text-slate-100">{formatVND(opening)}</span>{' '}
+            → cuối kỳ{' '}
+            <span className="money-mask font-semibold text-slate-800 dark:text-slate-100">
+              {formatVND(card ? opening + sumMinus - sumPlus : opening + sumPlus - sumMinus)}
+            </span>
           </p>
         )}
       </div>

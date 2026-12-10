@@ -1,7 +1,7 @@
 import { CategoryInfo, removeVietnameseAccents } from '../constants/categories';
 import { isDebtRepayment } from '../context/FinanceContext';
 import { StorageData, Transaction } from '../types/finance';
-import { buildXlsx, XCell } from './xlsx';
+import { buildXlsx, StyleKey, XCell } from './xlsx';
 
 export interface LedgerFilter {
   /** 'all' hoặc id tài khoản / thẻ */
@@ -117,65 +117,189 @@ export function ledgerFileName(accountLabel: string, from?: string, to?: string,
   return from ? `SoThuChi_${who}_${from}_den_${end}.xlsx` : `SoThuChi_${who}_den_${end}.xlsx`;
 }
 
-/** File Excel đối soát: cột Chi(−)/Thu(+)/Ròng, dòng tổng bằng công thức SUM. */
-export function exportLedgerXLSX(rows: LedgerRow[], meta: { accountLabel: string; from?: string; to?: string; fileName: string }) {
-  const HEADER = 3; // hàng tiêu đề bảng (0-based)
-  const first = HEADER + 2; // hàng Excel (1-based) của dòng dữ liệu đầu
-  const last = first + rows.length - 1;
-  const cols = [
-    { title: 'Ngày', width: 12 },
-    { title: 'Tài khoản / Thẻ', width: 20 },
-    { title: 'Loại giao dịch', width: 15 },
-    { title: 'Danh mục', width: 22 },
-    { title: 'Ghi chú', width: 50 },
-    { title: 'Số tiền chi / Ghi nợ (-)', width: 18 },
-    { title: 'Số tiền thu / Hoàn / Trả thẻ (+)', width: 20 },
-    { title: 'Số tiền ròng (+/-)', width: 17 },
-    { title: 'Trạng thái báo cáo', width: 19 },
-  ];
-  const sumMinus = rows.reduce((s, r) => s + r.minus, 0);
-  const sumPlus = rows.reduce((s, r) => s + r.plus, 0);
-  const period = `${meta.from ? dmy(meta.from) : 'Đầu lịch sử'} – ${meta.to ? dmy(meta.to) : 'nay'}`;
+/** Ảnh hưởng của 1 dòng lên số dư (TK/ví: có − nợ) hoặc dư nợ thẻ (nợ − có). */
+const effectOf = (r: LedgerRow, isCard: boolean) => (isCard ? r.minus - r.plus : r.plus - r.minus);
+
+/**
+ * Số dư (hoặc dư nợ thẻ) ngay TRƯỚC ngày `from`: lấy số dư hiện tại trong app rồi trừ ngược mọi phát sinh
+ * từ `from` đến nay (cùng cách tính số dư lũy kế trong màn chi tiết tài khoản). Trả về null khi xuất "Tất cả".
+ */
+export function ledgerOpeningBalance(
+  data: StorageData,
+  categoryMap: Record<string, CategoryInfo>,
+  f: LedgerFilter
+): number | null {
+  if (f.accountId === 'all') return null;
+  const card = data.cards.find(c => c.id === f.accountId);
+  const acc = data.accts.find(a => a.id === f.accountId);
+  if (!card && !acc) return null;
+  const current = card ? Number(card.currentBalance) || 0 : Number(acc!.balance) || 0;
+  const after = buildLedgerRows(data, categoryMap, { ...f, to: undefined });
+  return current - after.reduce((s, r) => s + effectOf(r, Boolean(card)), 0);
+}
+
+/** File Excel dạng sao kê ngân hàng: Phát sinh có – Phát sinh nợ – Số dư cuối lũy kế bằng công thức. */
+export function exportLedgerXLSX(
+  rows: LedgerRow[],
+  meta: { accountLabel: string; from?: string; to?: string; fileName: string; opening: number | null; isCard: boolean }
+) {
+  const single = meta.accountLabel !== 'all' && meta.opening !== null;
+  const opening = meta.opening ?? 0;
+  const isCard = meta.isCard;
   const today = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
+  const todayDmy = `${pad(today.getDate())}/${pad(today.getMonth() + 1)}/${today.getFullYear()}`;
+  const period = `${meta.from ? dmy(meta.from) : 'Đầu lịch sử'} – ${meta.to ? dmy(meta.to) : todayDmy}`;
+  const sumCredit = rows.reduce((s, r) => s + r.plus, 0);
+  const sumDebit = rows.reduce((s, r) => s + r.minus, 0);
+  const blank = (s: StyleKey = 'text'): XCell => ({ t: 'text', v: '', s });
+  const money = (v: number, s: 'credit' | 'debit'): XCell => (v ? { t: 'num', v, s } : blank());
 
+  const cols = single
+    ? [
+        { title: 'Ngày', width: 12 },
+        { title: 'Loại giao dịch', width: 16 },
+        { title: 'Danh mục', width: 22 },
+        { title: 'Diễn giải / Ghi chú', width: 50 },
+        { title: 'Phát sinh có', width: 17 },
+        { title: 'Phát sinh nợ', width: 17 },
+        { title: isCard ? 'Số dư cuối (Dư nợ thẻ)' : 'Số dư cuối', width: 20 },
+        { title: 'Trạng thái báo cáo', width: 19 },
+      ]
+    : [
+        { title: 'Ngày', width: 12 },
+        { title: 'Tài khoản / Thẻ', width: 22 },
+        { title: 'Loại giao dịch', width: 16 },
+        { title: 'Danh mục', width: 22 },
+        { title: 'Diễn giải / Ghi chú', width: 50 },
+        { title: 'Phát sinh có', width: 17 },
+        { title: 'Phát sinh nợ', width: 17 },
+        { title: 'Trạng thái báo cáo', width: 19 },
+      ];
+  const C = single ? 'E' : 'F'; // cột Phát sinh có
+  const D = single ? 'F' : 'G'; // cột Phát sinh nợ
+  const emptyRow = (): XCell[] => cols.map(() => null);
+
+  // ----- Phần đầu sheet -----
+  const head: XCell[][] = [
+    [
+      {
+        t: 'text',
+        v: single ? `SỔ THU CHI — SAO KÊ ĐỐI SOÁT: ${meta.accountLabel}` : 'SỔ THU CHI — SAO KÊ ĐỐI SOÁT: Tất cả tài khoản / thẻ',
+        s: 'title',
+      },
+    ],
+    [{ t: 'text', v: `Kỳ sao kê: ${period} · ${rows.length} giao dịch · Xuất ngày ${todayDmy}`, s: 'sub' }],
+    [
+      {
+        t: 'text',
+        v: !single
+          ? 'Gộp nhiều tài khoản / thẻ nên không tính cột Số dư cuối (tránh cộng dồn sai giữa các ví). Hãy xuất riêng từng tài khoản để đối soát số dư.'
+          : isCard
+          ? 'Thẻ tín dụng: cột Số dư cuối tính theo DƯ NỢ THẺ = Dư nợ dòng trên + Phát sinh nợ (quẹt thẻ) − Phát sinh có (hoàn tiền / thanh toán thẻ).'
+          : 'Số dư cuối = Số dư dòng trên + Phát sinh có − Phát sinh nợ (tự tính lại bằng công thức khi sửa số).',
+        s: 'sub',
+      },
+    ],
+    [],
+  ];
+  // Block tóm tắt: hàng 5..8 (1-based)
+  const SUM_START = head.length + 1;
+  const summaryRows = single ? 4 : 3;
+  const HEADER = head.length + summaryRows + 1; // 0-based index hàng tiêu đề bảng
+  const openRowNo = HEADER + 2; // dòng "Số dư đầu kỳ" (1-based)
+  const first = single ? openRowNo + 1 : HEADER + 2; // hàng Excel (1-based) của giao dịch đầu
+  const last = first + rows.length - 1;
+  const rng = (col: string) => (rows.length ? `${col}${first}:${col}${last}` : `${col}${openRowNo}:${col}${openRowNo}`);
+  const sumRow = (label: string, cell: XCell): XCell[] => {
+    const r = emptyRow();
+    r[0] = { t: 'text', v: label, s: 'sumLabel' };
+    r[single ? 4 : 5] = cell;
+    return r;
+  };
+  const closing = isCard ? opening + sumDebit - sumCredit : opening + sumCredit - sumDebit;
+  const summary: XCell[][] = single
+    ? [
+        sumRow(isCard ? 'Số dư đầu kỳ (Dư nợ thẻ):' : 'Số dư đầu kỳ:', { t: 'num', v: opening, s: 'sumMoney' }),
+        sumRow('Tổng phát sinh có (+):', { t: 'formula', f: `SUM(${rng(C)})`, v: sumCredit, s: 'sumMoney' }),
+        sumRow('Tổng phát sinh nợ (−):', { t: 'formula', f: `SUM(${rng(D)})`, v: sumDebit, s: 'sumMoney' }),
+        sumRow(isCard ? 'Số dư cuối kỳ (Dư nợ thẻ):' : 'Số dư cuối kỳ:', {
+          t: 'formula',
+          f: isCard ? `E${SUM_START}+E${SUM_START + 2}-E${SUM_START + 1}` : `E${SUM_START}+E${SUM_START + 1}-E${SUM_START + 2}`,
+          v: closing,
+          s: 'sumMoney',
+        }),
+      ]
+    : [
+        sumRow('Tổng phát sinh có (+):', { t: 'formula', f: `SUM(${rng(C)})`, v: sumCredit, s: 'sumMoney' }),
+        sumRow('Tổng phát sinh nợ (−):', { t: 'formula', f: `SUM(${rng(D)})`, v: sumDebit, s: 'sumMoney' }),
+        sumRow('Chênh lệch (có − nợ):', { t: 'formula', f: `F${SUM_START}-F${SUM_START + 1}`, v: sumCredit - sumDebit, s: 'sumMoney' }),
+      ];
+
+  // ----- Bảng giao dịch -----
+  const header: XCell[] = cols.map(c => ({ t: 'text', v: c.title, s: 'header' }) as XCell);
+  const openRow: XCell[] | null = single
+    ? [
+        blank('openBlank'),
+        blank('openBlank'),
+        blank('openBlank'),
+        { t: 'text', v: isCard ? 'Số dư đầu kỳ (Dư nợ thẻ)' : 'Số dư đầu kỳ', s: 'openLabel' },
+        blank('openBlank'),
+        blank('openBlank'),
+        { t: 'num', v: opening, s: 'openMoney' },
+        blank('openBlank'),
+      ]
+    : null;
+
+  let run = opening;
   const dataRows: XCell[][] = rows.map((r, i) => {
     const rowNo = first + i;
+    if (single) {
+      run += effectOf(r, isCard);
+      return [
+        { t: 'date', v: r.date, s: 'date' },
+        { t: 'text', v: r.kind, s: 'center' },
+        { t: 'text', v: r.category, s: 'text' },
+        { t: 'text', v: r.note, s: 'text' },
+        money(r.plus, 'credit'),
+        money(r.minus, 'debit'),
+        {
+          t: 'formula',
+          f: isCard ? `G${rowNo - 1}+N(F${rowNo})-N(E${rowNo})` : `G${rowNo - 1}+N(E${rowNo})-N(F${rowNo})`,
+          v: run,
+          s: 'balance',
+        },
+        { t: 'text', v: r.status, s: 'center' },
+      ];
+    }
     return [
       { t: 'date', v: r.date, s: 'date' },
       { t: 'text', v: r.account, s: 'text' },
       { t: 'text', v: r.kind, s: 'center' },
       { t: 'text', v: r.category, s: 'text' },
       { t: 'text', v: r.note, s: 'text' },
-      r.minus ? { t: 'num', v: r.minus, s: 'money' } : { t: 'text', v: '', s: 'text' },
-      r.plus ? { t: 'num', v: r.plus, s: 'money' } : { t: 'text', v: '', s: 'text' },
-      { t: 'formula', f: `N(G${rowNo})-N(F${rowNo})`, v: r.plus - r.minus, s: 'money' },
+      money(r.plus, 'credit'),
+      money(r.minus, 'debit'),
       { t: 'text', v: r.status, s: 'center' },
     ];
   });
-  const range = (col: string) => (rows.length ? `${col}${first}:${col}${last}` : `${col}${first}:${col}${first}`);
-  const total = (label: string, col: number, f: string, v: number): XCell[] => {
-    const row: XCell[] = cols.map(() => null);
-    row[3] = { t: 'text', v: label, s: 'totalLabel' };
-    row[4] = { t: 'text', v: '', s: 'totalLabel' };
-    row[col] = { t: 'formula', f, v, s: 'totalMoney' };
-    return row;
-  };
 
-  const sheetRows: XCell[][] = [
-    [{ t: 'text', v: `SỔ THU CHI — Đối soát ${meta.accountLabel === 'all' ? 'tất cả tài khoản / thẻ' : meta.accountLabel}`, s: 'title' }],
-    [{ t: 'text', v: `Kỳ: ${period} · ${rows.length} giao dịch · Xuất ngày ${pad(today.getDate())}/${pad(today.getMonth() + 1)}/${today.getFullYear()}`, s: 'sub' }],
-    [],
-    cols.map(c => ({ t: 'text', v: c.title, s: 'header' }) as XCell),
-    ...dataRows,
-    [],
-    total('Tổng chi / ghi nợ (-)', 5, `SUM(${range('F')})`, sumMinus),
-    total('Tổng thu / hoàn / trả thẻ (+)', 6, `SUM(${range('G')})`, sumPlus),
-    total('Tổng phát sinh ròng trong kỳ', 7, `SUM(${range('H')})`, sumPlus - sumMinus),
-  ];
+  const total = emptyRow();
+  total[single ? 3 : 4] = { t: 'text', v: 'Tổng cộng', s: 'totalLabel' };
+  total[single ? 4 : 5] = { t: 'formula', f: `SUM(${rng(C)})`, v: sumCredit, s: 'totalMoney' };
+  total[single ? 5 : 6] = { t: 'formula', f: `SUM(${rng(D)})`, v: sumDebit, s: 'totalMoney' };
+  if (single) total[6] = { t: 'formula', f: `G${rows.length ? last : openRowNo}`, v: run, s: 'totalMoney' };
+
+  const sheetRows: XCell[][] = [...head, ...summary, [], header, ...(openRow ? [openRow] : []), ...dataRows, total];
 
   const bytes = buildXlsx([
-    { name: 'Đối soát', columns: cols.map(c => ({ width: c.width })), rows: sheetRows, headerRow: HEADER, dataRows: rows.length },
+    {
+      name: 'Sao kê đối soát',
+      columns: cols.map(c => ({ width: c.width })),
+      rows: sheetRows,
+      headerRow: HEADER,
+      dataRows: rows.length + (openRow ? 1 : 0),
+    },
   ]);
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
