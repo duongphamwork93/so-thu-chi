@@ -1879,7 +1879,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       cat: 'tra_no',
       amount,
       date: todayStr,
-      note: note?.trim() || `Thanh toán sao kê thẻ ${card.name}`,
+      // Luôn kèm tên thẻ trong ghi chú để xuất Excel/đối soát theo thẻ nhận ra khoản trả nợ này
+      note: (() => {
+        const n = note?.trim();
+        if (!n) return `Thanh toán sao kê thẻ ${card.name}`;
+        const squash = (x: string) => x.toLowerCase().replace(/\s+/g, '');
+        return squash(n).includes(squash(card.name)) ? n : `${n} – thẻ ${card.name}`;
+      })(),
       accountId: fromAccountId,
       createdAt: Date.now(),
       // Trả nợ thẻ: khoản chi đã tính lúc quẹt thẻ → không cộng trùng vào báo cáo

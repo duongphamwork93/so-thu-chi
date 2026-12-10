@@ -2,16 +2,16 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { usePlus } from '../context/PlusContext';
-import { exportTransactionsXLSX } from '../utils/exportData';
+import { ExcelExportModal } from './modals/ExcelExportModal';
 import { showToast } from '../utils/toast';
 import { getTodayDateString } from '../utils/formatters';
 
 /** Khu "Sao lưu & Khôi phục": JSON đầy đủ (sổ chính + Sổ Plus), Excel giao dịch, khôi phục JSON. */
 export const BackupRestoreCard: React.FC = () => {
-  const { data, categoryMap } = useFinance();
-  const { plus, exportFullBackup, importFullBackup, getRangeForMonth } = usePlus();
+  const { data } = useFinance();
+  const { exportFullBackup, importFullBackup, getRangeForMonth } = usePlus();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [csvScope, setCsvScope] = useState<string>('all'); // 'all' hoặc 'YYYY-MM'
+  const [excelOpen, setExcelOpen] = useState(false);
 
   // Danh sách kỳ/tháng: từ tháng hiện tại lùi về tháng có giao dịch cũ nhất
   const monthOptions = useMemo(() => {
@@ -31,8 +31,6 @@ export const BackupRestoreCard: React.FC = () => {
     }
     return out.map(k => ({ key: k, range: getRangeForMonth(k) }));
   }, [data.records, getRangeForMonth]);
-  const selected = monthOptions.find(o => o.key === csvScope);
-
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -51,25 +49,6 @@ export const BackupRestoreCard: React.FC = () => {
       else showToast('danger', 'File sao lưu không hợp lệ', 'Vui lòng chọn đúng file .json đã xuất từ Sổ Thu Chi.');
     };
     reader.readAsText(file);
-  };
-
-  const handleCsv = () => {
-    // Chỉ xuất giao dịch đang có — bỏ các giao dịch đã xoá (kể cả bản cũ bị gộp/đồng bộ lại)
-    const deleted = plus.deletedTxIds || {};
-    const alive = data.records.filter(r => !(deleted[r.id] !== undefined && (r.createdAt || 0) <= deleted[r.id]));
-    const records = !selected ? alive : alive.filter(r => r.date >= selected.range.start && r.date <= selected.range.end);
-    if (records.length === 0) {
-      showToast('warning', 'Không có giao dịch để xuất');
-      return;
-    }
-    exportTransactionsXLSX(
-      data,
-      categoryMap,
-      records,
-      selected ? selected.key : 'tat_ca',
-      selected ? `${selected.range.label} (${selected.range.rangeLabel})` : 'Toàn bộ lịch sử'
-    );
-    showToast('success', `Đã xuất ${records.length} giao dịch ra file Excel`);
   };
 
   const btn =
@@ -95,32 +74,15 @@ export const BackupRestoreCard: React.FC = () => {
           </span>
         </button>
 
-        <div className={btn + ' !cursor-default flex-col !items-stretch !gap-2'}>
-          <button type="button" onClick={handleCsv} className="flex items-center gap-3 text-left cursor-pointer">
-            <span className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-950 text-sky-600 flex items-center justify-center shrink-0">
-              <FileSpreadsheet size={18} />
-            </span>
-            <span>
-              <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Xuất giao dịch (Excel)</span>
-              <span className="block text-[11px] text-slate-400">
-                {selected ? `${selected.range.label} (${selected.range.rangeLabel})` : 'Toàn bộ lịch sử'}
-              </span>
-            </span>
-          </button>
-          <select
-            value={selected ? csvScope : 'all'}
-            onChange={e => setCsvScope(e.target.value)}
-            className="w-full min-h-[34px] px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
-            aria-label="Chọn kỳ để xuất Excel"
-          >
-            <option value="all">Tất cả lịch sử</option>
-            {monthOptions.map(o => (
-              <option key={o.key} value={o.key}>
-                {o.range.label} ({o.range.rangeLabel})
-              </option>
-            ))}
-          </select>
-        </div>
+        <button type="button" onClick={() => setExcelOpen(true)} className={btn}>
+          <span className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-950 text-sky-600 flex items-center justify-center shrink-0">
+            <FileSpreadsheet size={18} />
+          </span>
+          <span>
+            <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Xuất giao dịch (Excel)</span>
+            <span className="block text-[11px] text-slate-400">Theo tài khoản / thẻ & kỳ sao kê</span>
+          </span>
+        </button>
 
         <button type="button" onClick={() => fileRef.current?.click()} className={btn}>
           <span className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center shrink-0">
@@ -133,6 +95,7 @@ export const BackupRestoreCard: React.FC = () => {
         </button>
         <input ref={fileRef} type="file" accept=".json,application/json" onChange={handleFile} className="hidden" />
       </div>
+      <ExcelExportModal isOpen={excelOpen} onClose={() => setExcelOpen(false)} monthOptions={monthOptions} />
     </div>
   );
 };
