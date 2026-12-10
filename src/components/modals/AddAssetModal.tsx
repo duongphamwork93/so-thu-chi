@@ -8,6 +8,8 @@ import { useFinance } from '../../context/FinanceContext';
 import { getTodayDateString, formatVND, shiftMonthString } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput, parseDecimalInput } from '../../utils/numberFormatters';
 import { AccountType, DebtDirection, InvestmentType } from '../../types/finance';
+import { usePlus } from '../../context/PlusContext';
+import { OpeningBalanceFields, parseSignedInput } from '../ui/OpeningBalanceFields';
 
 export type AssetCategoryType = 'account' | 'deposit' | 'holding' | 'card' | 'debt' | 'goal';
 
@@ -33,6 +35,10 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
   const [accName, setAccName] = useState('');
   const [accType, setAccType] = useState<AccountType>('bank');
   const [accBalanceStr, setAccBalanceStr] = useState('');
+  const [openDate, setOpenDate] = useState(getTodayDateString());
+  const { updatePlus } = usePlus();
+  const saveOpening = (id: string, balance: number) =>
+    updatePlus(prev => ({ openings: { ...(prev.openings || {}), [id]: { balance, date: openDate || getTodayDateString(), setAt: Date.now() } } }));
 
   // Form states for Deposit
   const [depBank, setDepBank] = useState('Vietcombank');
@@ -83,6 +89,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
       setAssetType(initialCategory);
       setAccName('');
       setAccBalanceStr('');
+      setOpenDate(getTodayDateString());
       setDepBank('Vietcombank');
       setDepAmountStr('');
       setDepRollover('all');
@@ -158,13 +165,14 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
     e.preventDefault();
 
     if (assetType === 'account') {
-      const bal = parseCurrencyInput(accBalanceStr);
+      const bal = parseSignedInput(accBalanceStr);
       if (!accName.trim()) return;
-      addAccount({
+      const acc = addAccount({
         name: accName.trim(),
         type: accType,
         balance: bal,
       });
+      saveOpening(acc.id, bal);
     } else if (assetType === 'deposit') {
       const amt = parseCurrencyInput(depAmountStr);
       const term = Number(depTerm) || 6;
@@ -203,10 +211,10 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
       );
     } else if (assetType === 'card') {
       const limit = parseCurrencyInput(cardLimitStr);
-      const bal = parseCurrencyInput(cardBalStr);
+      const bal = Math.max(0, parseCurrencyInput(cardBalStr));
       if (!cardName.trim() || limit <= 0) return;
 
-      addCreditCard({
+      const newCard = addCreditCard({
         name: cardName.trim(),
         bank: cardName.trim().split(' ')[0] || 'Ngân hàng',
         limit,
@@ -214,6 +222,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
         statementDay: Number(cardStmtDay) || 15,
         dueDay: Number(cardDueDay) || 5,
       });
+      saveOpening(newCard.id, bal);
     } else if (assetType === 'debt') {
       const amt = parseCurrencyInput(debtAmountStr);
       if (!debtName.trim() || !debtTarget.trim() || amt <= 0) return;
@@ -291,7 +300,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Loại tài khoản
@@ -307,26 +316,16 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                       <option value="invest">Tài khoản chứng khoán</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Số dư hiện tại (₫)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      required
-                      value={accBalanceStr}
-                      onChange={e => setAccBalanceStr(formatCurrencyInput(e.target.value))}
-                      placeholder="VD: 15.000.000"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
-                    />
-                    {parseCurrencyInput(accBalanceStr) > 0 && (
-                      <span className="text-[11px] font-bold text-emerald-600 mt-1 block">
-                        = {formatVND(parseCurrencyInput(accBalanceStr))}
-                      </span>
-                    )}
-                  </div>
                 </div>
+                <OpeningBalanceFields
+                  isCard={false}
+                  openingStr={accBalanceStr}
+                  onOpeningChange={setAccBalanceStr}
+                  date={openDate}
+                  onDateChange={setOpenDate}
+                  current={parseSignedInput(accBalanceStr)}
+                  inputClassName="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
+                />
               </>
             )}
 
@@ -685,7 +684,7 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Hạn mức tín dụng (₫)
@@ -705,25 +704,16 @@ export const AddAssetModal: React.FC<AddAssetModalProps> = ({
                       </span>
                     )}
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Dư nợ hiện tại (₫)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={cardBalStr}
-                      onChange={e => setCardBalStr(formatCurrencyInput(e.target.value))}
-                      placeholder="0"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
-                    />
-                    {parseCurrencyInput(cardBalStr) > 0 && (
-                      <span className="text-[11px] font-bold text-rose-500 mt-1 block">
-                        = {formatVND(parseCurrencyInput(cardBalStr))}
-                      </span>
-                    )}
-                  </div>
                 </div>
+                <OpeningBalanceFields
+                  isCard
+                  openingStr={cardBalStr}
+                  onOpeningChange={v => setCardBalStr(v.replace(/-/g, ''))}
+                  date={openDate}
+                  onDateChange={setOpenDate}
+                  current={parseCurrencyInput(cardBalStr)}
+                  inputClassName="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
+                />
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">

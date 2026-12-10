@@ -9,6 +9,7 @@ import { DEFAULT_MONTHLY_INCOME, PaydayPlan, PeriodMode, PlusData, BalanceCheckp
 import { getPeriodRange, PeriodRange } from '../utils/period';
 import { StorageData } from '../types/finance';
 import { removeVietnameseAccents } from '../constants/categories';
+import { normalizeOpenings, setOpeningRegistry } from '../utils/openings';
 
 export const PLUS_STORAGE_KEY = 'sothuchi.plus.v1';
 
@@ -45,6 +46,7 @@ export function getDefaultPlus(): PlusData {
     familyPlanV5Applied: false,
     cardLimitsV3Applied: false,
     checkpoints: [],
+    openings: {},
     deletedTxIds: {},
     draftCleanupV1Applied: false,
     manualPrices: {},
@@ -129,6 +131,7 @@ export function normalizePlus(raw: unknown): PlusData {
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),
     cardLimitsV3Applied: Boolean(raw.cardLimitsV3Applied),
     checkpoints: normalizeCheckpoints(raw.checkpoints),
+    openings: normalizeOpenings(raw.openings),
     deletedTxIds: isObj(raw.deletedTxIds) ? { ...raw.deletedTxIds } : {},
     draftCleanupV1Applied: Boolean(raw.draftCleanupV1Applied),
     manualPrices: isObj(raw.manualPrices) ? { ...raw.manualPrices } : {},
@@ -223,6 +226,8 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const lastCloudStampRef = useRef<number>(-1);
   const cloudReadyRef = useRef(false);
   const cloudBlockedRef = useRef(false);
+  // FinanceContext cần biết mốc đầu kỳ để không cộng/trừ số dư cho giao dịch cũ hơn mốc
+  setOpeningRegistry(plus.openings);
 
   useEffect(() => {
     try {
@@ -353,7 +358,17 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const exportFullBackup = useCallback(() => {
     try {
       // `checkpoints` ghi thêm ở cấp ngoài cùng để dễ đọc/khôi phục; bản cũ không có trường này vẫn nhập được
-      const payload = { ...data, plus: plusRef.current, checkpoints: plusRef.current.checkpoints };
+      const ops = plusRef.current.openings || {};
+      const withOpening = <T extends { id: string }>(x: T) =>
+        ops[x.id] ? { ...x, openingBalance: ops[x.id].balance, openingDate: ops[x.id].date } : x;
+      const payload = {
+        ...data,
+        accts: data.accts.map(withOpening),
+        cards: data.cards.map(withOpening),
+        plus: plusRef.current,
+        checkpoints: plusRef.current.checkpoints,
+        openings: ops,
+      };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -371,16 +386,52 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const importFullBackup = useCallback(
     (json: string): boolean => {
-      const ok = importBackupJSON(json);
+      // Bỏ 2 trường đầu kỳ khỏi tài khoản/thẻ trước khi nạp sổ chính (đám mây chỉ nhận các trường cố định)
+      let clean = json;
+      let fromFields: Record<string, { balance: number; date: string; setAt: number }> = {};
+      try {
+        const raw = JSON.parse(json);
+        const strip = (arr: unknown) =>
+          Array.isArray(arr)
+            ? arr.map((x: any) => {
+                if (!x || typeof x !== 'object') return x;
+                const { openingBalance, openingDate, ...rest } = x;
+                if (openingDate && Number.isFinite(Number(openingBalance)) && rest.id) {
+                  fromFields[rest.id] = { balance: Number(openingBalance), date: String(openingDate), setAt: 0 };
+                }
+                return rest;
+              })
+            : arr;
+        if (raw && typeof raw === 'object') {
+          raw.accts = strip(raw.accts);
+          raw.cards = strip(raw.cards);
+          clean = JSON.stringify(raw);
+        }
+      } catch {
+        fromFields = {};
+      }
+      const ok = importBackupJSON(clean);
       if (!ok) return false;
       try {
         const parsed = JSON.parse(json);
+        const fileOpenings = normalizeOpenings(
+          parsed?.plus?.openings && Object.keys(parsed.plus.openings).length ? parsed.plus.openings : parsed?.openings || fromFields
+        );
         if (parsed && parsed.plus) {
           const next = normalizePlus(parsed.plus);
           if (next.checkpoints.length === 0 && Array.isArray(parsed.checkpoints)) next.checkpoints = normalizeCheckpoints(parsed.checkpoints);
+          next.openings = fileOpenings;
+          setOpeningRegistry(next.openings);
           setPlus({ ...next, updatedAtMs: Date.now() });
-        } else if (parsed && Array.isArray(parsed.checkpoints)) {
-          setPlus(prev => ({ ...prev, checkpoints: normalizeCheckpoints(parsed.checkpoints), updatedAtMs: Date.now() }));
+        } else if (parsed) {
+          // File cũ: chưa có mốc đầu kỳ → để trống, app tự tạo mốc giữ nguyên số dư
+          setOpeningRegistry(fileOpenings);
+          setPlus(prev => ({
+            ...prev,
+            ...(Array.isArray(parsed.checkpoints) ? { checkpoints: normalizeCheckpoints(parsed.checkpoints) } : {}),
+            openings: fileOpenings,
+            updatedAtMs: Date.now(),
+          }));
         }
       } catch {
         // File hợp lệ với sổ chính nhưng không có phần Plus → giữ cấu hình hiện tại

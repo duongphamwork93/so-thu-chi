@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { countsForBalance } from '../utils/openings';
 import {
   collection,
   deleteDoc,
@@ -228,7 +229,7 @@ interface FinanceContextType {
   deleteTransactions: (ids: string[]) => { deleted: number; accDeltas: Record<string, number>; cardDeltas: Record<string, number> };
 
   // Accounts
-  addAccount: (acc: Omit<Account, 'id'>) => void;
+  addAccount: (acc: Omit<Account, 'id'>) => Account;
   updateAccount: (id: string, updates: Partial<Account>) => void;
   deleteAccount: (id: string) => void;
   transferMoney: (fromAccId: string, toAccId: string, amount: number, note?: string) => void;
@@ -248,7 +249,7 @@ interface FinanceContextType {
   updateHoldingsPrices: (updates: { id: string; currentPrice: number }[]) => void;
 
   // Cards
-  addCreditCard: (card: Omit<CreditCard, 'id'>) => void;
+  addCreditCard: (card: Omit<CreditCard, 'id'>) => CreditCard;
   updateCreditCard: (id: string, updates: Partial<CreditCard>) => void;
   deleteCreditCard: (id: string) => void;
   payCreditCard: (cardId: string, fromAccountId: string, amount: number, note?: string) => void;
@@ -805,6 +806,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const prevSnap = dataRef.current;
     const todayStr = getTodayDateString();
+    // Giao dịch ghi lùi về trước ngày chốt đầu kỳ: vẫn lưu lịch sử nhưng không cộng/trừ số dư
+    const k = countsForBalance(newTx.accountId, newTx.date, newTx.createdAt) ? 1 : 0;
     let updatedAccount: Account | undefined;
     let updatedCard: CreditCard | undefined;
     let shouldAlsoUpdateCardStmtBal = false;
@@ -812,12 +815,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (tx.accountId) {
       const targetAcc = prevSnap.accts.find(a => a.id === tx.accountId);
       if (targetAcc) {
-        const diff = tx.type !== 'out' ? tx.amount : -tx.amount;
+        const diff = (tx.type !== 'out' ? tx.amount : -tx.amount) * k;
         updatedAccount = { ...targetAcc, balance: targetAcc.balance + diff };
       } else {
         const targetCard = prevSnap.cards.find(c => c.id === tx.accountId);
         if (targetCard) {
-          const diff = tx.type === 'out' ? tx.amount : -tx.amount;
+          const diff = (tx.type === 'out' ? tx.amount : -tx.amount) * k;
           const nextBal = Math.max(0, targetCard.currentBalance + diff);
           const isSameStatementClosingDay =
             Boolean(targetCard.lastStatementDate) &&
@@ -843,7 +846,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (nextAccts.some(a => a.id === tx.accountId)) {
           nextAccts = nextAccts.map(acc => {
             if (acc.id === tx.accountId) {
-              const diff = tx.type !== 'out' ? tx.amount : -tx.amount;
+              const diff = (tx.type !== 'out' ? tx.amount : -tx.amount) * k;
               return { ...acc, balance: acc.balance + diff };
             }
             return acc;
@@ -851,7 +854,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         } else {
           nextCards = nextCards.map(c => {
             if (c.id === tx.accountId) {
-              const diff = tx.type === 'out' ? tx.amount : -tx.amount;
+              const diff = (tx.type === 'out' ? tx.amount : -tx.amount) * k;
               const isSameStatementClosingDay =
                 Boolean(c.lastStatementDate) &&
                 c.statementBalance !== undefined &&
@@ -934,26 +937,28 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const cardMap = new Map(prevSnap.cards.map(c => [c.id, { ...c }]));
     const touchedAccIds = new Set<string>();
     const touchedCardIds = new Set<string>();
+    const kOld = countsForBalance(oldAccountId, oldTx.date, oldTx.createdAt) ? 1 : 0;
+    const kNew = countsForBalance(newAccountId, mergedTx.date, mergedTx.createdAt) ? 1 : 0;
 
     if (oldAccountId) {
       if (accMap.has(oldAccountId)) {
         const a = accMap.get(oldAccountId)!;
-        a.balance += oldType === 'in' ? -oldAmount : oldAmount;
+        a.balance += (oldType !== 'out' ? -oldAmount : oldAmount) * kOld;
         touchedAccIds.add(oldAccountId);
       } else if (cardMap.has(oldAccountId)) {
         const c = cardMap.get(oldAccountId)!;
-        c.currentBalance = Math.max(0, c.currentBalance + (oldType === 'out' ? -oldAmount : oldAmount));
+        c.currentBalance = Math.max(0, c.currentBalance + (oldType === 'out' ? -oldAmount : oldAmount) * kOld);
         touchedCardIds.add(oldAccountId);
       }
     }
     if (newAccountId) {
       if (accMap.has(newAccountId)) {
         const a = accMap.get(newAccountId)!;
-        a.balance += newType === 'in' ? newAmount : -newAmount;
+        a.balance += (newType !== 'out' ? newAmount : -newAmount) * kNew;
         touchedAccIds.add(newAccountId);
       } else if (cardMap.has(newAccountId)) {
         const c = cardMap.get(newAccountId)!;
-        c.currentBalance = Math.max(0, c.currentBalance + (newType === 'out' ? newAmount : -newAmount));
+        c.currentBalance = Math.max(0, c.currentBalance + (newType === 'out' ? newAmount : -newAmount) * kNew);
         touchedCardIds.add(newAccountId);
       }
     }
@@ -1033,7 +1038,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const accDeltas: Record<string, number> = {};
     const cardDeltas: Record<string, number> = {};
     txs.forEach(tx => {
-      if (!tx.accountId) return;
+      if (!tx.accountId || !countsForBalance(tx.accountId, tx.date, tx.createdAt)) return;
       if (prevSnap.accts.some(a => a.id === tx.accountId)) {
         accDeltas[tx.accountId] = (accDeltas[tx.accountId] || 0) + (tx.type !== 'out' ? -tx.amount : tx.amount);
       } else if (prevSnap.cards.some(c => c.id === tx.accountId)) {
@@ -1085,6 +1090,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     notifyTxDeleted([id]);
     const prevSnap = dataRef.current;
     const oldTx = prevSnap.records.find(r => r.id === id);
+    const kDel = oldTx && countsForBalance(oldTx.accountId, oldTx.date, oldTx.createdAt) ? 1 : 0;
     // Cập nhật ngay bản tham chiếu (để thao tác ngay sau đó — VD ghi lại giao dịch — dùng số dư mới)
     const syncRef = (acc?: Account, cardU?: CreditCard) => {
       dataRef.current = {
@@ -1101,12 +1107,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (oldTx && oldTx.accountId) {
       const acc = prevSnap.accts.find(a => a.id === oldTx.accountId);
       if (acc) {
-        const revert = oldTx.type !== 'out' ? -oldTx.amount : oldTx.amount;
+        const revert = (oldTx.type !== 'out' ? -oldTx.amount : oldTx.amount) * kDel;
         updatedAcc = { ...acc, balance: acc.balance + revert };
       } else {
         const card = prevSnap.cards.find(c => c.id === oldTx.accountId);
         if (card) {
-          const revert = oldTx.type === 'out' ? -oldTx.amount : oldTx.amount;
+          const revert = (oldTx.type === 'out' ? -oldTx.amount : oldTx.amount) * kDel;
           updatedCard = { ...card, currentBalance: Math.max(0, card.currentBalance + revert) };
         }
       }
@@ -1120,7 +1126,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (nextAccts.some(a => a.id === oldTx.accountId)) {
           nextAccts = nextAccts.map(a => {
             if (a.id === oldTx.accountId) {
-              const revert = oldTx.type !== 'out' ? -oldTx.amount : oldTx.amount;
+              const revert = (oldTx.type !== 'out' ? -oldTx.amount : oldTx.amount) * kDel;
               return { ...a, balance: a.balance + revert };
             }
             return a;
@@ -1128,7 +1134,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         } else {
           nextCards = nextCards.map(c => {
             if (c.id === oldTx.accountId) {
-              const revert = oldTx.type === 'out' ? -oldTx.amount : oldTx.amount;
+              const revert = (oldTx.type === 'out' ? -oldTx.amount : oldTx.amount) * kDel;
               return { ...c, currentBalance: Math.max(0, c.currentBalance + revert) };
             }
             return c;
@@ -1175,7 +1181,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (revertBalances) {
       prevSnap.records.forEach(tx => {
-        if (!tx.accountId) return;
+        if (!tx.accountId || !countsForBalance(tx.accountId, tx.date, tx.createdAt)) return;
         if (prevSnap.accts.some(a => a.id === tx.accountId)) {
           const revert = tx.type !== 'out' ? -tx.amount : tx.amount;
           accDeltas.set(tx.accountId, (accDeltas.get(tx.accountId) || 0) + revert);
@@ -1321,6 +1327,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         err => handleFirestoreError(err, OperationType.CREATE, `users/${uid}/accounts/${id}`)
       );
     });
+    return newAcc;
   };
 
   const updateAccount = (id: string, updates: Partial<Account>) => {
@@ -1820,6 +1827,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         err => handleFirestoreError(err, OperationType.CREATE, `users/${uid}/cards/${cardId}`)
       );
     });
+    return newCard;
   };
 
   const updateCreditCard = (id: string, updates: Partial<CreditCard>) => {
@@ -2385,7 +2393,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const touchedAcc = new Set<string>();
     const touchedCard = new Set<string>();
     newTxs.forEach(tx => {
-      if (!tx.accountId) return;
+      if (!tx.accountId || !countsForBalance(tx.accountId, tx.date, tx.createdAt)) return;
       const a = accts.get(tx.accountId);
       if (a) {
         a.balance += tx.type !== 'out' ? tx.amount : -tx.amount;

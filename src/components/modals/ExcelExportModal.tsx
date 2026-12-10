@@ -62,8 +62,13 @@ export const ExcelExportModal: React.FC<{ isOpen: boolean; onClose: () => void; 
     [data, categoryMap, accountId, range.from, range.to, plus.deletedTxIds]
   );
   const opening = useMemo(
-    () => ledgerOpeningBalance(data, categoryMap, { accountId, from: range.from, to: range.to, deletedTxIds: plus.deletedTxIds }),
-    [data, categoryMap, accountId, range.from, range.to, plus.deletedTxIds]
+    () => ledgerOpeningBalance(
+        data,
+        categoryMap,
+        { accountId, from: range.from, to: range.to, deletedTxIds: plus.deletedTxIds },
+        plus.openings?.[accountId]
+      ),
+    [data, categoryMap, accountId, range.from, range.to, plus.deletedTxIds, plus.openings]
   );
   const sumMinus = rows.reduce((s, r) => s + r.minus, 0);
   const sumPlus = rows.reduce((s, r) => s + r.plus, 0);

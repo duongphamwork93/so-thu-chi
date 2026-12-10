@@ -89,6 +89,8 @@ export interface PlusData {
   cardLimitsV3Applied: boolean;
   /** Mốc chốt & khớp số dư từng tài khoản/ví */
   checkpoints: BalanceCheckpoint[];
+  /** Số dư đầu kỳ + ngày chốt đầu kỳ cho từng tài khoản / ví / thẻ (id → mốc) */
+  openings: import('../utils/openings').OpeningMap;
   /** Giao dịch người dùng đã xoá: txId → thời điểm xoá (ms). Dùng để không xuất CSV / gộp lại bản cũ. */
   deletedTxIds: Record<string, number>;
   /** Đã chạy dọn 5 giao dịch nháp 2024 (VIB Max) & tái tục sổ đáo hạn */
