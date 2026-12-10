@@ -11,6 +11,9 @@ import { AccountType, DebtDirection, InvestmentType } from '../../types/finance'
 import { usePlus } from '../../context/PlusContext';
 import { getCardStatementSummary } from '../../utils/creditCardStatement';
 import { showToast } from '../../utils/toast';
+import { OpeningBalanceFields, formatSignedInput, parseSignedInput } from '../ui/OpeningBalanceFields';
+import { currentFromOpening, migrateOpening, OpeningBalance } from '../../utils/openings';
+import { getTodayDateString } from '../../utils/formatters';
 
 export type EditableAssetType = 'account' | 'deposit' | 'holding' | 'card' | 'debt' | 'goal';
 
@@ -45,6 +48,10 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
   } = useFinance();
   const { plus, updatePlus } = usePlus();
   const [cardSelfLimitStr, setCardSelfLimitStr] = useState('');
+  // Số dư đầu kỳ + ngày chốt (tài khoản / ví / thẻ)
+  const [openStr, setOpenStr] = useState('');
+  const [openDate, setOpenDate] = useState('');
+  const [oldOpening, setOldOpening] = useState<OpeningBalance | undefined>(undefined);
 
   // Account states
   const [accName, setAccName] = useState('');
@@ -98,6 +105,13 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
 
   useEffect(() => {
     if (!assetData || !assetType || !isOpen) return;
+    if (assetType === 'account' || assetType === 'card') {
+      const stored = Number(assetType === 'card' ? assetData.currentBalance : assetData.balance) || 0;
+      const op = plus.openings?.[assetData.id] || migrateOpening(data, assetData.id, stored, getTodayDateString(), plus.deletedTxIds);
+      setOldOpening(op);
+      setOpenStr(formatSignedInput(op.balance));
+      setOpenDate(op.date);
+    }
 
     if (assetType === 'account') {
       setAccName(assetData.name || '');
@@ -148,17 +162,39 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
 
   if (!isOpen || !assetType || !assetData) return null;
 
+  // Mốc mới + số dư hiện tại tự tính (giữ phần điều chỉnh khác không có dòng giao dịch)
+  const isBalanceAsset = assetType === 'account' || assetType === 'card';
+  const newOpening: OpeningBalance | null =
+    isBalanceAsset && openDate
+      ? {
+          balance: parseSignedInput(openStr),
+          date: openDate,
+          setAt: oldOpening && oldOpening.date === openDate ? oldOpening.setAt : Date.now(),
+        }
+      : null;
+  const storedBal = Number(assetType === 'card' ? assetData.currentBalance : assetData.balance) || 0;
+  const calc = newOpening
+    ? currentFromOpening(data, assetData.id, storedBal, oldOpening, newOpening, plus.deletedTxIds)
+    : { current: storedBal, other: 0 };
+  const openingChanged = Boolean(
+    newOpening && (!plus.openings?.[assetData.id] || !oldOpening || oldOpening.balance !== newOpening.balance || oldOpening.date !== newOpening.date)
+  );
+  const saveOpening = () => {
+    if (!newOpening || !openingChanged) return;
+    updatePlus(prev => ({ openings: { ...(prev.openings || {}), [assetData.id]: newOpening } }));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     if (assetType === 'account') {
-      const bal = parseCurrencyInput(accBalanceStr);
-      if (!accName.trim()) return;
+      if (!accName.trim() || !openDate) return;
       updateAccount(assetData.id, {
         name: accName.trim(),
         type: accType,
-        balance: bal,
+        ...(openingChanged ? { balance: Math.round(calc.current) } : {}),
       });
+      saveOpening();
     } else if (assetType === 'deposit') {
       const amt = parseCurrencyInput(depAmountStr);
       const term = Number(depTerm) || 6;
@@ -187,17 +223,17 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
       });
     } else if (assetType === 'card') {
       const limit = parseCurrencyInput(cardLimitStr);
-      const bal = parseCurrencyInput(cardBalStr);
-      if (!cardName.trim() || limit <= 0) return;
+      if (!cardName.trim() || limit <= 0 || !openDate) return;
       const trimmedStmt = cardStmtBalStr.trim();
       updateCreditCard(assetData.id, {
         name: cardName.trim(),
         limit,
-        currentBalance: bal,
+        ...(openingChanged ? { currentBalance: Math.max(0, Math.round(calc.current)) } : {}),
         statementDay: Number(cardStmtDay) || 15,
         dueDay: Number(cardDueDay) || 5,
         ...(trimmedStmt !== '' ? { statementBalance: parseCurrencyInput(trimmedStmt) } : {}),
       });
+      saveOpening();
       const selfLimit = parseCurrencyInput(cardSelfLimitStr);
       if ((plus.cardSelfLimits[assetData.id] || 0) !== selfLimit) {
         updatePlus(prev => {
@@ -350,7 +386,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   <div>
                     <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
                       Loại tài khoản
@@ -366,26 +402,17 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                     </select>
                   </div>
 
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Số dư hiện tại (₫)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={accBalanceStr}
-                      onChange={e => setAccBalanceStr(formatCurrencyInput(e.target.value))}
-                      placeholder="VD: 15.000.000"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                      required
-                    />
-                    {parseCurrencyInput(accBalanceStr) > 0 && (
-                      <span className="text-[11px] font-bold text-emerald-600 mt-1 block">
-                        = {formatVND(parseCurrencyInput(accBalanceStr))}
-                      </span>
-                    )}
-                  </div>
                 </div>
+                <OpeningBalanceFields
+                  isCard={false}
+                  openingStr={openStr}
+                  onOpeningChange={setOpenStr}
+                  date={openDate}
+                  onDateChange={setOpenDate}
+                  current={calc.current}
+                  other={Math.round(calc.other)}
+                  inputClassName="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
               </>
             )}
 
@@ -661,25 +688,18 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
                     )}
                   </div>
 
-                  <div>
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
-                      Dư nợ hiện tại (₫)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={cardBalStr}
-                      onChange={e => setCardBalStr(formatCurrencyInput(e.target.value))}
-                      placeholder="VD: 5.000.000"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none"
-                    />
-                    {parseCurrencyInput(cardBalStr) > 0 && (
-                      <span className="text-[11px] font-bold text-rose-500 mt-1 block">
-                        = {formatVND(parseCurrencyInput(cardBalStr))}
-                      </span>
-                    )}
-                  </div>
                 </div>
+
+                <OpeningBalanceFields
+                  isCard
+                  openingStr={openStr}
+                  onOpeningChange={setOpenStr}
+                  date={openDate}
+                  onDateChange={setOpenDate}
+                  current={Math.max(0, calc.current)}
+                  other={Math.round(calc.other)}
+                  inputClassName="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none"
+                />
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>

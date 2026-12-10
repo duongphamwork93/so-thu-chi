@@ -2,6 +2,7 @@ import { CategoryInfo, removeVietnameseAccents } from '../constants/categories';
 import { isDebtRepayment } from '../context/FinanceContext';
 import { StorageData, Transaction } from '../types/finance';
 import { buildXlsx, StyleKey, XCell } from './xlsx';
+import { countsAfterOpening, OpeningBalance, xferCreatedAt } from './openings';
 
 export interface LedgerFilter {
   /** 'all' hoặc id tài khoản / thẻ */
@@ -88,7 +89,7 @@ export function buildLedgerRows(data: StorageData, categoryMap: Record<string, C
   (data.xfers || []).forEach((x: any) => {
     if (!inRange(x?.date) || !(Number(x?.amount) > 0)) return;
     const amt = Number(x.amount);
-    const base = { date: x.date, order: 0, kind: 'Chuyển khoản' as const, category: 'Chuyển khoản nội bộ', status: 'Loại trừ' as const };
+    const base = { date: x.date, order: xferCreatedAt(x), kind: 'Chuyển khoản' as const, category: 'Chuyển khoản nội bộ', status: 'Loại trừ' as const };
     if (f.accountId === 'all') {
       rows.push({ ...base, account: `${nameOf(x.fromId)} → ${nameOf(x.toId)}`, note: x.note || '', minus: amt, plus: amt });
     } else if (x.fromId === f.accountId) {
@@ -127,12 +128,24 @@ const effectOf = (r: LedgerRow, isCard: boolean) => (isCard ? r.minus - r.plus :
 export function ledgerOpeningBalance(
   data: StorageData,
   categoryMap: Record<string, CategoryInfo>,
-  f: LedgerFilter
+  f: LedgerFilter,
+  opening?: OpeningBalance
 ): number | null {
   if (f.accountId === 'all') return null;
   const card = data.cards.find(c => c.id === f.accountId);
   const acc = data.accts.find(a => a.id === f.accountId);
   if (!card && !acc) return null;
+  if (opening) {
+    // Chuẩn theo Số dư đầu kỳ: + phát sinh sau mốc nhưng trước "Từ ngày"; − phát sinh đã gói trong mốc nhưng từ "Từ ngày" trở đi
+    const all = buildLedgerRows(data, categoryMap, { ...f, from: undefined, to: undefined });
+    const from = f.from || '';
+    return all.reduce((s, r) => {
+      const counted = countsAfterOpening(opening, r.date, r.order);
+      if (counted && r.date < from) return s + effectOf(r, Boolean(card));
+      if (!counted && r.date >= from) return s - effectOf(r, Boolean(card));
+      return s;
+    }, opening.balance);
+  }
   const current = card ? Number(card.currentBalance) || 0 : Number(acc!.balance) || 0;
   const after = buildLedgerRows(data, categoryMap, { ...f, to: undefined });
   return current - after.reduce((s, r) => s + effectOf(r, Boolean(card)), 0);

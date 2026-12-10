@@ -1,3 +1,4 @@
+import { countsAfterOpening, xferCreatedAt } from '../../utils/openings';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -124,14 +125,14 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
           events.push({
             kind: 'xfer',
             date: x.date || '',
-            createdAt: 0,
+            createdAt: xferCreatedAt(x),
             deltaEffect: -(Number(x.amount) || 0),
           });
         } else if (x.toId === target.id) {
           events.push({
             kind: 'xfer',
             date: x.date || '',
-            createdAt: 0,
+            createdAt: xferCreatedAt(x),
             deltaEffect: Number(x.amount) || 0,
           });
         }
@@ -144,8 +145,16 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
       return b.createdAt - a.createdAt;
     });
 
+    // Đi ngược từ số dư hiện tại; khi qua mốc đầu kỳ thì bắt đầu lại từ Số dư đầu kỳ
+    const op = plus.openings?.[target.id];
     let running = currentBalance;
+    let crossed = false;
     for (const ev of events) {
+      const counted = countsAfterOpening(op, ev.date, ev.createdAt);
+      if (!counted && !crossed && op) {
+        crossed = true;
+        running = op.balance;
+      }
       if (ev.kind === 'tx') {
         map.set(ev.id, running);
       }
@@ -153,7 +162,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
     }
 
     return map;
-  }, [accountTransactions, data.xfers, target, isCard, currentBalance]);
+  }, [accountTransactions, data.xfers, target, isCard, currentBalance, plus.openings]);
 
   // Apply date range and search filters
   const filteredTransactions = useMemo(() => {
@@ -235,6 +244,24 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
     return map;
   }, [plus.checkpoints, target, isCard, searchQuery, dateRange]);
 
+  // Mốc Số dư đầu kỳ (hiện cố định tại ngày chốt đầu kỳ)
+  const opening = target ? plus.openings?.[target.id] : undefined;
+  const showOpening = useMemo(() => {
+    if (!opening || searchQuery.trim()) return false;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const thisMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+    const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonth = `${lm.getFullYear()}-${pad(lm.getMonth() + 1)}`;
+    const d30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+    const cut30 = `${d30.getFullYear()}-${pad(d30.getMonth() + 1)}-${pad(d30.getDate())}`;
+    const d = opening.date;
+    if (dateRange === '30days' && d < cut30) return false;
+    if (dateRange === 'thisMonth' && !d.startsWith(thisMonth)) return false;
+    if (dateRange === 'lastMonth' && !d.startsWith(lastMonth)) return false;
+    return true;
+  }, [opening, searchQuery, dateRange]);
+
   // Group filtered transactions by day descending (kèm ngày chỉ có mốc chốt)
   const groupedByDate = useMemo(() => {
     const groups: Record<string, Transaction[]> = {};
@@ -246,19 +273,30 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
     Object.keys(checkpointsByDate).forEach(d => {
       if (!groups[d]) groups[d] = [];
     });
+    if (showOpening && opening && !groups[opening.date]) groups[opening.date] = [];
     return Object.entries(groups).sort(([a], [b]) => b.localeCompare(a));
-  }, [filteredTransactions, checkpointsByDate]);
+  }, [filteredTransactions, checkpointsByDate, showOpening, opening]);
 
   // Xen thanh mốc chốt vào giữa các giao dịch trong ngày theo thời điểm ghi
-  type Row = { kind: 'tx'; tx: Transaction } | { kind: 'cp'; cp: { id: string; timestamp: number; balance: number } };
+  type Row =
+    | { kind: 'tx'; tx: Transaction }
+    | { kind: 'cp'; cp: { id: string; timestamp: number; balance: number } }
+    | { kind: 'op' };
   const mergeRows = (dateStr: string, items: Transaction[]): Row[] => {
     const cps = [...(checkpointsByDate[dateStr] || [])];
     const rows: Row[] = [];
+    let opPending = Boolean(showOpening && opening && opening.date === dateStr);
     items.forEach(tx => {
       while (cps.length && cps[0].timestamp >= (tx.createdAt || 0)) rows.push({ kind: 'cp', cp: cps.shift()! });
+      // Giao dịch đã gói trong số đầu kỳ nằm dưới mốc
+      if (opPending && !countsAfterOpening(opening, tx.date, tx.createdAt)) {
+        rows.push({ kind: 'op' });
+        opPending = false;
+      }
       rows.push({ kind: 'tx', tx });
     });
     cps.forEach(cp => rows.push({ kind: 'cp', cp }));
+    if (opPending) rows.push({ kind: 'op' });
     return rows;
   };
   const removeCheckpoint = (id: string) => {
@@ -561,6 +599,20 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                     {/* Transaction Rows */}
                     <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
                       {mergeRows(dateStr, items).map(row => {
+                        if (row.kind === 'op' && opening) {
+                          return (
+                            <div
+                              key="opening-marker"
+                              className="px-4 py-2 bg-sky-50 dark:bg-sky-950/30 border-y border-sky-200/80 dark:border-sky-900/60 text-[11px] font-bold text-sky-700 dark:text-sky-300"
+                            >
+                              ⚑ {isCard ? 'Dư nợ đầu kỳ' : 'Số dư đầu kỳ'} (tính đến hết {opening.date.split('-').reverse().join('/')}):{' '}
+                              <span className="money-mask">{formatVND(opening.balance)}</span>
+                              <span className="block font-medium text-sky-600/80 dark:text-sky-400/80">
+                                Giao dịch bên dưới mốc này đã gói trong số đầu kỳ, không cộng/trừ lại vào số dư.
+                              </span>
+                            </div>
+                          );
+                        }
                         if (row.kind === 'cp') {
                           const t = new Date(row.cp.timestamp);
                           const pad = (n: number) => String(n).padStart(2, '0');
@@ -588,6 +640,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                             </div>
                           );
                         }
+                        if (row.kind !== 'tx') return null;
                         const tx = row.tx;
                         const cat = categoryMap[tx.cat] || { name: 'Khác' };
                         const isExpense = tx.type === 'out';

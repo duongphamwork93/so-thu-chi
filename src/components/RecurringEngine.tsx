@@ -9,6 +9,7 @@ import { DEFAULT_JARS } from '../utils/jars';
 import { computeRollover } from '../utils/depositRollover';
 import { DEFAULT_CATEGORY_CAPS } from '../utils/categoryCaps';
 import { holdingUnit, normalizeMetalPrice } from '../utils/metalUnits';
+import { migrateOpening, OpeningMap } from '../utils/openings';
 
 const findByName = <T extends { id: string; name: string }>(list: T[], kw: string) =>
   list.find(x => removeVietnameseAccents(x.name).includes(kw));
@@ -21,12 +22,29 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
   const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring } = useFinance();
-  const { plus, updatePlus } = usePlus();
+  const { plus, updatePlus, plusCloudState } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
   postRef.current = postRecurring;
 
   const ready = authReady && (!user || syncStatus === 'synced');
+
+  // 0) Số dư đầu kỳ: tài khoản / thẻ chưa có mốc → tạo mốc giữ NGUYÊN số dư hiện tại
+  //    (đầu kỳ = số dư hiện tại − mọi phát sinh; ngày chốt = trước giao dịch đầu tiên)
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off')) return;
+    const ops = plus.openings || {};
+    const missing = [...data.accts.map(a => ({ id: a.id, cur: a.balance })), ...data.cards.map(c => ({ id: c.id, cur: c.currentBalance }))].filter(
+      x => !ops[x.id]
+    );
+    if (missing.length === 0) return;
+    const today = getTodayDateString();
+    const add: OpeningMap = {};
+    missing.forEach(x => {
+      add[x.id] = migrateOpening(data, x.id, Number(x.cur) || 0, today, plus.deletedTxIds);
+    });
+    updatePlus(prev => ({ openings: { ...(prev.openings || {}), ...add } }));
+  }, [ready, user, plusCloudState, data, plus.openings, plus.deletedTxIds, updatePlus]);
 
   // 1) Mẫu khởi tạo
   useEffect(() => {
