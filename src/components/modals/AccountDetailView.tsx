@@ -486,12 +486,12 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                       ✓ Chốt số
                     </button>
                   )}
-                  {!isCard && account && account.type === 'bank' && (
+                  {(isCard || (account && account.type === 'bank')) && (
                     <button
                       type="button"
                       onClick={() => setIsImportOpen(true)}
                       className="px-2 py-0.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold active:scale-95 transition-all cursor-pointer"
-                      title="Nhập sao kê ngân hàng (Excel)"
+                      title="Nhập dữ liệu / sao kê (Excel)"
                     >
                       ⤓ Nhập sao kê
                     </button>
@@ -766,7 +766,9 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
       </button>
 
       {/* Sub-modals for editing or adding directly inside detail view */}
-      {account && <BankImportModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} defaultAccountId={account.id} />}
+      {(account || card) && (
+        <BankImportModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} defaultAccountId={(account || card)!.id} />
+      )}
       {account && <ReconcileModal isOpen={isReconcileOpen} onClose={() => setIsReconcileOpen(false)} accountId={account.id} />}
       <EditTransactionModal
         isOpen={editingTx !== null}

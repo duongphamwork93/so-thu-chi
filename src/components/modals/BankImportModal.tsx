@@ -4,16 +4,20 @@ import { BankImportItem, useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
 import { guessCategoryByText } from '../../constants/categories';
 import { formatVND, shiftMonthString } from '../../utils/formatters';
-import { readSpreadsheetRows } from '../../utils/spreadsheetRead';
+import { readSpreadsheetSheets, SheetRows } from '../../utils/spreadsheetRead';
+import { isSyncWorkbook, parseSyncWorkbook, SyncFile } from '../../utils/syncImport';
+import { SyncImportPanel } from './SyncImportPanel';
 import {
   detectDuplicates,
   DupStatus,
   ImportKind,
   isInsideOpening,
+  looksLikeCardStatement,
   norm,
   parseStatement,
   StatementInfo,
   suggest,
+  suggestCard,
 } from '../../utils/bankStatement';
 import { showToast } from '../../utils/toast';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -58,6 +62,9 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
   const [tolerance, setTolerance] = useState(0);
   const [showSkipped, setShowSkipped] = useState(false);
   const [rows, setRows] = useState<RowState[]>([]);
+  const [sheets, setSheets] = useState<{ name: string; info: StatementInfo; card: boolean }[]>([]);
+  const [sheetIdx, setSheetIdx] = useState(0);
+  const [sync, setSync] = useState<SyncFile | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -67,10 +74,15 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
     setRows([]);
     setTolerance(0);
     setShowSkipped(false);
+    setSheets([]);
+    setSheetIdx(0);
+    setSync(null);
     setAccountId(defaultAccountId || '');
   }, [isOpen, defaultAccountId]);
 
   const accts = data.accts;
+  const cards = data.cards;
+  const isCardTarget = cards.some(c => c.id === accountId);
   const opening = accountId ? plus.openings?.[accountId] : undefined;
 
   const dups = useMemo<DupStatus[]>(
@@ -86,10 +98,10 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
     if (!stmt || !accountId) return;
     setRows(
       stmt.lines.map((l, i) => {
-        const sg = suggest(l, { accts, accountId, guess: guessCategoryByText });
-        const cat = categoryMap[sg.cat] ? sg.cat : sg.kind === 'in' || sg.kind === 'refund' ? 'thu_khac' : 'khac';
+        const sg = isCardTarget ? suggestCard(l, guessCategoryByText) : suggest(l, { accts, accountId, guess: guessCategoryByText });
+        const cat = categoryMap[sg.cat] ? sg.cat : sg.kind === 'in' ? 'thu_khac' : sg.kind === 'refund' && !isCardTarget ? 'thu_khac' : 'khac';
         let dep: RowState['dep'];
-        if (l.debit > 0 && isDepositOpen(l.desc)) {
+        if (!isCardTarget && l.debit > 0 && isDepositOpen(l.desc)) {
           const accNo = depAccNo(l.desc, l.ref);
           const exists = Boolean(accNo) && data.deps.some(d => !d.closed && (d.accountNumber || '').replace(/\D/g, '') === accNo);
           // Mặc định kỳ hạn / lãi suất theo sổ gần nhất đang có (sửa lại được)
@@ -118,39 +130,81 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stmt, accountId, tolerance]);
 
+  const chooseTarget = (info: StatementInfo, card: boolean) => {
+    // Tự chọn tài khoản khớp số TK; sao kê thẻ → ưu tiên thẻ VIB Max; còn lại ưu tiên tài khoản tên Tech
+    const digits = (info.accountNo || '').replace(/\D/g, '');
+    const byNo = digits ? accts.find(a => (a.accountNumber || '').replace(/\D/g, '') === digits) : undefined;
+    if (card) {
+      const vib =
+        cards.find(c => /vib/.test(norm(c.name)) && /max/.test(norm(c.name))) || cards.find(c => /vib/.test(norm(c.name))) || cards[0];
+      const def = cards.find(c => c.id === defaultAccountId);
+      setAccountId(byNo?.id || def?.id || vib?.id || defaultAccountId || accts[0]?.id || '');
+      return;
+    }
+    const tech = accts.find(a => a.type === 'bank' && /tech/.test(norm(a.name + ' ' + (a.bankName || ''))));
+    const defAcc = accts.find(a => a.id === defaultAccountId)?.id;
+    setAccountId(prev => byNo?.id || (prev && accts.some(a => a.id === prev) ? prev : '') || defAcc || tech?.id || accts.find(a => a.type === 'bank')?.id || accts[0]?.id || '');
+  };
+
   const pickFile = async (file?: File) => {
     if (!file) return;
     setError('');
     setFileName(file.name);
+    setSync(null);
+    setStmt(null);
+    setSheets([]);
     try {
-      const info = parseStatement(await readSpreadsheetRows(file));
-      if (info.lines.length === 0) throw new Error('Không có dòng giao dịch nào trong file');
-      setStmt(info);
-      // Tự chọn tài khoản khớp số TK; nếu không có thì ưu tiên tài khoản tên Tech
-      const digits = (info.accountNo || '').replace(/\D/g, '');
-      const byNo = digits ? accts.find(a => (a.accountNumber || '').replace(/\D/g, '') === digits) : undefined;
-      const tech = accts.find(a => a.type === 'bank' && /tech/.test(norm(a.name + ' ' + (a.bankName || ''))));
-      setAccountId(prev => byNo?.id || prev || defaultAccountId || tech?.id || accts.find(a => a.type === 'bank')?.id || accts[0]?.id || '');
+      const raw: SheetRows[] = await readSpreadsheetSheets(file);
+      // Định dạng C: file đồng bộ Sổ Thu Chi
+      if (isSyncWorkbook(raw)) {
+        setSync(parseSyncWorkbook(await readSpreadsheetSheets(file, { skipFormulas: true })));
+        return;
+      }
+      // Định dạng A / B: sao kê ngân hàng (Techcombank) hoặc sao kê thẻ (VIB Max Card, có thể nhiều trang theo kỳ)
+      const parsed: { name: string; info: StatementInfo; card: boolean }[] = [];
+      let firstErr: any = null;
+      raw.forEach(sh => {
+        try {
+          const info = parseStatement(sh.rows);
+          if (info.lines.length > 0) parsed.push({ name: sh.name, info, card: looksLikeCardStatement(sh.rows) });
+        } catch (e) {
+          firstErr = firstErr || e;
+        }
+      });
+      if (parsed.length === 0) throw firstErr || new Error('Không có dòng giao dịch nào trong file');
+      setSheets(parsed);
+      setSheetIdx(0);
+      setStmt(parsed[0].info);
+      chooseTarget(parsed[0].info, parsed[0].card);
     } catch (e: any) {
       setStmt(null);
       setError(e?.message || 'Không đọc được file');
     }
   };
 
+  const pickSheet = (i: number) => {
+    const sh = sheets[i];
+    if (!sh) return;
+    setSheetIdx(i);
+    setStmt(sh.info);
+  };
+
+  const catOptions = (kind: ImportKind) =>
+    kind === 'in' || (kind === 'refund' && !isCardTarget) ? allIncomeCategories : allExpenseCategories;
   const update = (i: number, patch: Partial<RowState>) => setRows(rs => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   const changeKind = (i: number, kind: ImportKind) => {
     const r = rows[i];
-    const incomeLike = kind === 'in' || kind === 'refund';
-    const catOk = (incomeLike ? allIncomeCategories : allExpenseCategories).some(c => c.key === r.cat);
+    const catOk = catOptions(kind).some(c => c.key === r.cat);
     update(i, {
       kind,
-      cat: catOk ? r.cat : kind === 'refund' ? 'hoan_tien' : incomeLike ? 'thu_khac' : 'khac',
+      cat: catOk ? r.cat : kind === 'refund' ? (isCardTarget ? 'khac' : 'hoan_tien') : kind === 'in' ? 'thu_khac' : 'khac',
       targetId: kind === 'xfer' ? r.targetId || accts.find(a => a.id !== accountId)?.id : r.targetId,
     });
   };
 
   const lines = stmt?.lines || [];
-  const account = accts.find(a => a.id === accountId);
+  const account = accts.find(a => a.id === accountId) || cards.find(c => c.id === accountId);
+  const currentBal = isCardTarget ? cards.find(c => c.id === accountId)?.currentBalance || 0 : accts.find(a => a.id === accountId)?.balance || 0;
   const selected = rows.map((r, i) => ({ r, l: lines[i], i })).filter(x => x.r && x.l && x.r.sel);
   const cntSkip = rows.filter(r => r.autoSkip).length;
   const cntDup = dups.filter(d => d && d.level !== 'opening').length;
@@ -158,9 +212,10 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
   const delta = selected.reduce((s, { r, l }) => {
     if (opening && isInsideOpening(opening, l.date)) return s;
     if (r.kind === 'xfer' && !r.targetId) return s;
-    return s + (l.credit > 0 ? l.credit : -l.debit);
+    const v = l.credit > 0 ? l.credit : -l.debit;
+    return s + (isCardTarget ? -v : v);
   }, 0);
-  const expected = (account?.balance || 0) + delta;
+  const expected = currentBal + delta;
   const invalidXfer = selected.some(({ r }) => r.kind === 'xfer' && (!r.targetId || r.targetId === accountId));
 
   const doImport = () => {
@@ -220,17 +275,16 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
     onClose();
   };
 
-  const catOptions = (kind: ImportKind) => (kind === 'in' || kind === 'refund' ? allIncomeCategories : allExpenseCategories);
 
   return (
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
       maxWidthClass="sm:max-w-3xl"
-      title="Nhập sao kê ngân hàng (Excel)"
-      subtitle="Đọc file sao kê Techcombank (.xlsx), tự lọc dòng chạy ngầm & giao dịch trùng — bạn duyệt trước khi lưu"
+      title="Nhập dữ liệu / sao kê (Excel)"
+      subtitle="Techcombank, VIB Max & file đồng bộ · tự nhận diện — bạn duyệt trước khi lưu"
       footer={
-        stmt ? (
+        stmt && !sync ? (
           <div className="space-y-2">
             {stmt.closingBalance !== undefined && account && (
               <div
@@ -239,7 +293,7 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
                 }`}
                 aria-label="Đối soát số dư"
               >
-                <span className="text-slate-500">Số dư cuối kỳ trên sao kê</span>{' '}
+                <span className="text-slate-500">{isCardTarget ? 'Dư nợ cuối kỳ trên sao kê' : 'Số dư cuối kỳ trên sao kê'}</span>{' '}
                 <b className="money-mask text-slate-900 dark:text-white">{formatVND(stmt.closingBalance)}</b>
                 <span className="text-slate-400"> · </span>
                 <span className="text-slate-500">Dự kiến trên app sau khi nhập</span>{' '}
@@ -289,7 +343,22 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
       </button>
       {error && <p className="text-xs font-semibold text-rose-600">{error}</p>}
 
-      {stmt && (
+      {sync && <SyncImportPanel file={sync} fileName={fileName} onDone={onClose} />}
+
+      {stmt && !sync && sheets.length > 1 && (
+        <div>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Trang tính (kỳ sao kê)</label>
+          <select className={selCls + ' !min-h-[40px] !text-sm'} value={sheetIdx} onChange={e => pickSheet(Number(e.target.value))} aria-label="Chọn trang tính">
+            {sheets.map((sh, i) => (
+              <option key={i} value={i}>
+                {sh.name} · {sh.info.lines.length} dòng
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {stmt && !sync && (
         <>
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
@@ -310,14 +379,25 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Nhập vào tài khoản</label>
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">Nhập vào tài khoản / thẻ</label>
             <select className={selCls + ' !min-h-[40px] !text-sm'} value={accountId} onChange={e => setAccountId(e.target.value)} aria-label="Tài khoản nhận sao kê">
-              {accts.map(a => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                  {a.accountNumber ? ` · ${a.accountNumber}` : ''}
-                </option>
-              ))}
+              <optgroup label="Tài khoản / ví">
+                {accts.map(a => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                    {a.accountNumber ? ` · ${a.accountNumber}` : ''}
+                  </option>
+                ))}
+              </optgroup>
+              {cards.length > 0 && (
+                <optgroup label="Thẻ tín dụng">
+                  {cards.map(c => (
+                    <option key={c.id} value={c.id}>
+                      💳 {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             {opening && (
               <p className="text-[11px] text-slate-500 mt-1">
@@ -406,9 +486,16 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
                             onChange={e => changeKind(i, e.target.value as ImportKind)}
                             aria-label={`Loại giao dịch dòng ${i + 1}`}
                           >
-                            {(isIn ? (['in', 'refund', 'xfer'] as ImportKind[]) : (['out', 'xfer'] as ImportKind[])).map(k => (
+                            {(isCardTarget
+                              ? isIn
+                                ? (['in', 'refund'] as ImportKind[])
+                                : (['out'] as ImportKind[])
+                              : isIn
+                                ? (['in', 'refund', 'xfer'] as ImportKind[])
+                                : (['out', 'xfer'] as ImportKind[])
+                            ).map(k => (
                               <option key={k} value={k}>
-                                {KIND_LABEL[k]}
+                                {isCardTarget && k === 'in' ? 'Tiền vào thẻ (thanh toán / cashback)' : KIND_LABEL[k]}
                               </option>
                             ))}
                           </select>

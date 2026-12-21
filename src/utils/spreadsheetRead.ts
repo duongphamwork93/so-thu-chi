@@ -60,3 +60,21 @@ export async function readSpreadsheetRows(file: File): Promise<string[][]> {
   }
   return rows.map(r => r.map(c => String(c ?? '').trim()));
 }
+
+export interface SheetRows {
+  name: string;
+  rows: string[][];
+}
+
+/** Đọc tất cả trang tính. skipFormulas: ô công thức bỏ trống (không dùng giá trị tính sẵn). File .csv / bảng HTML → 1 trang. */
+export async function readSpreadsheetSheets(file: File, opts?: { skipFormulas?: boolean }): Promise<SheetRows[]> {
+  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  if (head[0] === 0x50 && head[1] === 0x4b) {
+    const sheets = await readXlsx(file, { skipFormulas: Boolean(opts?.skipFormulas) });
+    return sheets.map(s => ({
+      name: s.name,
+      rows: s.rows.map(r => Array.from(r, v => (v === null || v === undefined ? '' : String(v)))),
+    }));
+  }
+  return [{ name: file.name, rows: await readSpreadsheetRows(file) }];
+}

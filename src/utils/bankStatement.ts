@@ -1,7 +1,7 @@
 // Đọc & phân tích sao kê ngân hàng (ưu tiên Techcombank), gợi ý loại/danh mục, phát hiện trùng.
 
 import { StorageData, Transaction } from '../types/finance';
-import { countsAfterOpening, OpeningBalance } from './openings';
+import { countsAfterOpening, notesCardName, OpeningBalance } from './openings';
 
 export const norm = (s: string) =>
   (s || '')
@@ -112,13 +112,25 @@ export function parseStatement(rows: string[][]): StatementInfo {
   info.to = to ? parseDate(to) || undefined : undefined;
   info.accountNo = valueRight(s => s === 'so tai khoan' || s === 'tai khoan')?.replace(/\s/g, '');
   info.accountName = valueRight(s => s === 'ten tai khoan' || s === 'chu tai khoan');
-  const ob = valueRight(s => s === 'so du dau ky');
-  const cb = valueRight(s => s === 'so du cuoi ky');
+  const ob = valueRight(s => s === 'so du dau ky' || s === 'du no dau ky');
+  const cb = valueRight(s => s === 'so du cuoi ky' || s === 'du no cuoi ky');
   info.openingBalance = ob !== undefined ? parseAmount(ob) : undefined;
   info.closingBalance = cb !== undefined ? parseAmount(cb) : undefined;
 
+  let ended = false;
   for (let r = headerRow + 1; r < rows.length; r++) {
     const row = rows[r] || [];
+    // Sao kê thẻ (VIB Max Card…): dừng nhận giao dịch ở khối tổng kết cuối kỳ (vẫn đọc "Dư nợ cuối kỳ")
+    const label = row.map(norm).find(c => /^(phat sinh (no|co) trong ky|du no cuoi ky|tong du no|tong phat sinh)/.test(c));
+    if (label && !parseDate(row[col.date] || '')) {
+      if (label.startsWith('du no cuoi ky')) {
+        const v = row.slice(row.findIndex(c => norm(c) === label) + 1).find(c => parseAmount(c) !== 0);
+        if (v) info.closingBalance = Math.abs(parseAmount(v));
+      }
+      if (info.lines.length > 0) ended = true;
+      continue;
+    }
+    if (ended) continue;
     const date = parseDate(row[col.date] || '');
     const debit = col.debit !== undefined ? Math.abs(parseAmount(row[col.debit] || '')) : 0;
     const credit = col.credit !== undefined ? Math.abs(parseAmount(row[col.credit] || '')) : 0;
@@ -197,6 +209,29 @@ export function suggest(
   return { kind: 'out', cat: g && g !== 'khac' ? g : 'khac' };
 }
 
+/** Gợi ý cho sao kê thẻ tín dụng (VIB Max Card…): Ghi nợ → Chi tiêu; Ghi có → thanh toán thẻ / cashback / hoàn trả. */
+export function suggestCard(line: StatementLine, guess?: (t: string) => string): Suggestion & { payment?: boolean } {
+  const n = norm(line.desc);
+  if (line.credit > 0) {
+    if (/tt du no|thanh toan (du no|the|sao ke|no the)|thanh toan$|^thanh toan/.test(n)) return { kind: 'in', cat: 'tra_no', payment: true };
+    if (/cashback|hoan tien tich luy|tich luy hoan tien/.test(n)) return { kind: 'in', cat: 'hoan_tien' };
+    const g = guess?.(line.desc.replace(/hoan tra( mua hang)?|hoan phi/gi, ''));
+    return { kind: 'refund', cat: /hoan phi|phi/.test(n) ? 'phi_chuyen_khoan' : g && g !== 'khac' ? g : 'khac' };
+  }
+  const rule = CAT_RULES.find(r => r.re.test(n));
+  if (rule) return { kind: 'out', cat: rule.cat };
+  const g = guess?.(line.desc);
+  return { kind: 'out', cat: g && g !== 'khac' ? g : /phi/.test(n) ? 'phi_chuyen_khoan' : 'khac' };
+}
+
+/** File sao kê thẻ (bảng có cột Ghi nợ / Ghi có, hoặc nhắc tới VIB / thẻ tín dụng ở phần đầu). */
+export function looksLikeCardStatement(rows: string[][]): boolean {
+  const top = rows.slice(0, 40).map(r => (r || []).map(norm));
+  const hasCols = top.some(r => r.includes('ghi no') && r.includes('ghi co'));
+  const text = top.map(r => r.join(' ')).join(' ');
+  return hasCols || /\bvib\b|max card|the tin dung|so the/.test(text);
+}
+
 /** Ngày giao dịch trước / bằng ngày chốt đầu kỳ (đã gói trong Số dư đầu kỳ). */
 export const isInsideOpening = (op: OpeningBalance, date: string) =>
   !countsAfterOpening(op, date, op.setAt ? op.setAt - 1 : 1);
@@ -237,6 +272,14 @@ export function detectDuplicates(
     if (r.accountId !== accountId || bankRefOf(r)) return;
     cands.push({ tx: r, date: r.date, amount: r.amount, dir: r.type === 'out' ? 'out' : 'in', note: r.note || '', cat: r.cat, used: false });
   });
+  // Thẻ tín dụng: khoản "Thanh toán thẻ" ghi từ ví nguồn cũng là tiền vào thẻ
+  const card = data.cards.find(c => c.id === accountId);
+  if (card) {
+    alive.forEach(r => {
+      if (r.accountId !== accountId && r.type === 'out' && r.id.startsWith('tx_pay_') && notesCardName(r.note, card.name))
+        cands.push({ tx: r, date: r.date, amount: r.amount, dir: 'in', note: r.note || 'Thanh toán thẻ', cat: r.cat, used: false });
+    });
+  }
   (data.xfers || []).forEach((x: any) => {
     if (bankRefOf(x)) return;
     if (x.fromId === accountId) cands.push({ tx: null, date: x.date, amount: Number(x.amount), dir: 'out', note: x.note || 'Chuyển khoản', used: false });

@@ -246,6 +246,8 @@ interface FinanceContextType {
   transferMoney: (fromAccId: string, toAccId: string, amount: number, note?: string) => void;
   /** Nhập nhiều dòng sao kê một lần (giao dịch + chuyển khoản), cập nhật số dư theo mốc đầu kỳ. */
   importBankItems: (items: BankImportItem[]) => number;
+  /** Đồng bộ từ file: xoá các giao dịch cũ, ghi các giao dịch mới (đã có mã), đặt số dư / dư nợ cuối cùng. Lỗi → khôi phục nguyên trạng. */
+  applySyncChanges: (p: { targetId: string; removeIds: string[]; txs: Transaction[]; finalBalance: number }) => void;
 
   // Savings deposits
   addDeposit: (dep: Omit<SavingsDeposit, 'id'>, sourceAccountId?: string) => void;
@@ -1525,6 +1527,51 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     });
     return newTxs.length + newXfers.length;
+  };
+
+  const applySyncChanges: FinanceContextType['applySyncChanges'] = ({ targetId, removeIds, txs, finalBalance }) => {
+    const snapshot = dataRef.current;
+    try {
+      const drop = new Set(removeIds);
+      const removed = snapshot.records.filter(r => drop.has(r.id));
+      const isCardT = snapshot.cards.some(c => c.id === targetId);
+      const isAccT = snapshot.accts.some(a => a.id === targetId);
+      if (!isCardT && !isAccT) throw new Error('Không tìm thấy tài khoản / thẻ đích');
+      const bal = Math.round(isCardT ? Math.max(0, finalBalance) : finalBalance);
+      const byDateDesc = (a: Transaction, b: Transaction) =>
+        (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0);
+      const apply = (prev: StorageData): StorageData => ({
+        ...prev,
+        records: [...txs, ...prev.records.filter(r => !drop.has(r.id))].sort(byDateDesc),
+        accts: isAccT ? prev.accts.map(a => (a.id === targetId ? { ...a, balance: bal } : a)) : prev.accts,
+        cards: isCardT ? prev.cards.map(c => (c.id === targetId ? { ...c, currentBalance: bal } : c)) : prev.cards,
+      });
+      dataRef.current = apply(dataRef.current);
+      setData(prev => apply(prev));
+      if (removed.length) notifyTxDeleted(removed.map(t => t.id));
+
+      runCloudWrite(async uid => {
+        const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
+        removed.forEach(t => ops.push(b => b.delete(doc(db, 'users', uid, 'transactions', sanitizeId(t.id)))));
+        txs.forEach(tx => ops.push(b => b.set(doc(db, 'users', uid, 'transactions', sanitizeId(tx.id)), toFirestoreTransaction(tx, uid, true))));
+        ops.push(b =>
+          b.update(
+            doc(db, 'users', uid, isCardT ? 'cards' : 'accounts', sanitizeId(targetId)),
+            isCardT ? { currentBalance: bal, updatedAt: serverTimestamp() } : { balance: bal, updatedAt: serverTimestamp() }
+          )
+        );
+        for (let i = 0; i < ops.length; i += 400) {
+          const batch = writeBatch(db);
+          ops.slice(i, i + 400).forEach(op => op(batch));
+          await batch.commit().catch(err => handleFirestoreError(err, OperationType.WRITE, `users/${uid}/transactions`));
+        }
+      });
+    } catch (err) {
+      // Khôi phục ảnh chụp trước khi đồng bộ
+      dataRef.current = snapshot;
+      setData(snapshot);
+      throw err;
+    }
   };
 
   // Savings deposits
@@ -2882,6 +2929,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deleteAccount,
         transferMoney,
         importBankItems,
+        applySyncChanges,
         addDeposit,
         updateDeposit,
         deleteDeposit,
