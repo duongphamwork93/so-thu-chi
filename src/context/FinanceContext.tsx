@@ -247,6 +247,8 @@ interface FinanceContextType {
   /** Nhập nhiều dòng sao kê một lần (giao dịch + chuyển khoản), cập nhật số dư theo mốc đầu kỳ. */
   importBankItems: (items: BankImportItem[]) => number;
   /** Đồng bộ từ file: xoá các giao dịch cũ, ghi các giao dịch mới (đã có mã), đặt số dư / dư nợ cuối cùng. Lỗi → khôi phục nguyên trạng. */
+  /** Đổi danh mục nhiều giao dịch cùng lúc (không đổi số tiền / số dư). */
+  setTransactionsCategory: (ids: string[], cat: string) => number;
   applySyncChanges: (p: { targetId: string; removeIds: string[]; txs: Transaction[]; finalBalance: number }) => void;
 
   // Savings deposits
@@ -1527,6 +1529,24 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     });
     return newTxs.length + newXfers.length;
+  };
+
+  const setTransactionsCategory: FinanceContextType['setTransactionsCategory'] = (ids, cat) => {
+    const pick = new Set(ids);
+    const changed = dataRef.current.records.filter(r => pick.has(r.id) && r.cat !== cat).map(r => ({ ...r, cat }));
+    if (changed.length === 0) return 0;
+    const byId = new Map(changed.map(r => [r.id, r]));
+    const apply = (prev: StorageData): StorageData => ({ ...prev, records: prev.records.map(r => byId.get(r.id) || r) });
+    dataRef.current = apply(dataRef.current);
+    setData(prev => apply(prev));
+    runCloudWrite(async uid => {
+      for (let i = 0; i < changed.length; i += 400) {
+        const batch = writeBatch(db);
+        changed.slice(i, i + 400).forEach(tx => batch.update(doc(db, 'users', uid, 'transactions', sanitizeId(tx.id)), toFirestoreTransaction(tx, uid, false)));
+        await batch.commit().catch(err => handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/transactions`));
+      }
+    });
+    return changed.length;
   };
 
   const applySyncChanges: FinanceContextType['applySyncChanges'] = ({ targetId, removeIds, txs, finalBalance }) => {
@@ -2930,6 +2950,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         transferMoney,
         importBankItems,
         applySyncChanges,
+        setTransactionsCategory,
         addDeposit,
         updateDeposit,
         deleteDeposit,

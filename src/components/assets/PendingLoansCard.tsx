@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, HandCoins, PencilLine } from 'lucide-react';
+import { Check, HandCoins, PencilLine, Tags } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
 import { getPendingLoans, PendingLoan } from '../../utils/loans';
@@ -11,14 +11,33 @@ const dm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 
 /** Thẻ "Khoản Mua Hộ Chờ Thu Hồi" — 1 chạm "Đã nhận tiền" để ghi Thu nợ (trung tính) và gạch khoản. */
 export const PendingLoansCard: React.FC = () => {
-  const { data, addTransaction, updateTransaction } = useFinance();
+  const { data, addTransaction, updateTransaction, setTransactionsCategory, allExpenseCategories } = useFinance();
+  // Chế độ "Không phải mua hộ": chọn nhiều khoản → đổi sang danh mục chi tiêu khác
+  const [fixMode, setFixMode] = useState(false);
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [newCat, setNewCat] = useState('mua_sam');
+  const [withRefunds, setWithRefunds] = useState(true);
   const [editing, setEditing] = useState<{ txId: string; person: string; note: string } | null>(null);
   const { plus, updatePlus } = usePlus();
   const todayStr = getTodayDateString();
   const loans = useMemo(() => getPendingLoans(data, plus, todayStr), [data, plus, todayStr]);
 
+  // Khoản Hoàn tiền đi kèm (cũng ghi "Cho vay / Mua hộ") trên cùng thẻ/ví với các khoản đã chọn
+  const pickedIds = loans.filter(l => picked[l.txId]).map(l => l.txId);
+  const pickedAccts = new Set(data.records.filter(r => picked[r.id]).map(r => r.accountId));
+  const refundIds = data.records.filter(r => r.type === 'refund' && r.cat === 'cho_vay' && pickedAccts.has(r.accountId)).map(r => r.id);
+
   if (loans.length === 0) return null;
 
+  const applyFix = () => {
+    if (pickedIds.length === 0) return;
+    const ids = withRefunds ? [...pickedIds, ...refundIds] : pickedIds;
+    const n = setTransactionsCategory(ids, newCat);
+    const name = allExpenseCategories.find(c => c.key === newCat)?.name || newCat;
+    showToast('success', `Đã chuyển ${n} giao dịch sang “${name}”`, 'Số tiền & số dư thẻ giữ nguyên.');
+    setPicked({});
+    setFixMode(false);
+  };
   const receiveAccountId = plus.buffer.accountId || defaultBufferAccountId(data);
   const receiveName = data.accts.find(a => a.id === receiveAccountId)?.name || 'ví';
   const total = loans.reduce((s, l) => s + l.amount, 0);
@@ -69,6 +88,69 @@ export const PendingLoansCard: React.FC = () => {
         </div>
       </div>
 
+      <button
+        type="button"
+        onClick={() => {
+          setFixMode(v => !v);
+          setPicked({});
+        }}
+        className="w-full min-h-[38px] rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center justify-center gap-1.5 cursor-pointer"
+      >
+        <Tags size={14} /> {fixMode ? 'Thôi, không đổi' : 'Không phải mua hộ? Đổi danh mục nhiều khoản'}
+      </button>
+
+      {fixMode && (
+        <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 space-y-2 text-xs" aria-label="Đổi danh mục khoản mua hộ">
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => setPicked(Object.fromEntries(loans.map(l => [l.txId, true])))} className="px-2.5 py-1.5 rounded-full bg-amber-100 dark:bg-amber-950/60 font-bold cursor-pointer">
+              Chọn tất cả ({loans.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setPicked(Object.fromEntries(loans.filter(l => GENERIC.test(l.person)).map(l => [l.txId, true])))}
+              className="px-2.5 py-1.5 rounded-full bg-amber-100 dark:bg-amber-950/60 font-bold cursor-pointer"
+            >
+              Chọn các khoản “Chưa ghi tên”
+            </button>
+            <button type="button" onClick={() => setPicked({})} className="px-2.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 font-bold cursor-pointer">
+              Bỏ chọn
+            </button>
+          </div>
+          <label className="block font-semibold text-slate-600 dark:text-slate-300">
+            Chuyển sang danh mục
+            <select
+              value={newCat}
+              onChange={e => setNewCat(e.target.value)}
+              className="mt-1 w-full min-h-[38px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold"
+              aria-label="Danh mục mới"
+            >
+              {allExpenseCategories
+                .filter(c => c.key !== 'cho_vay')
+                .map(c => (
+                  <option key={c.key} value={c.key}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {refundIds.length > 0 && (
+            <label className="flex items-start gap-1.5 cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={withRefunds} onChange={e => setWithRefunds(e.target.checked)} aria-label="Đổi luôn khoản hoàn tiền" />
+              <span>Đổi luôn {refundIds.length} khoản “Hoàn trả” (đang ghi Cho vay / Mua hộ) trên cùng thẻ — để tiền hoàn trừ đúng vào danh mục mới</span>
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={applyFix}
+            disabled={pickedIds.length === 0}
+            className="w-full min-h-[40px] rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white text-sm font-bold cursor-pointer"
+          >
+            Đổi {pickedIds.length} khoản{withRefunds && refundIds.length && pickedIds.length ? ` + ${refundIds.length} khoản hoàn` : ''}
+          </button>
+          <p className="text-[10px] text-slate-500">Chỉ đổi danh mục — số tiền, ngày, trạng thái báo cáo và dư nợ thẻ giữ nguyên.</p>
+        </div>
+      )}
+
       <ul className="space-y-2">
         {loans.map(l => {
           const generic = GENERIC.test(l.person);
@@ -76,6 +158,15 @@ export const PendingLoansCard: React.FC = () => {
           return (
             <li key={l.txId} className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-100 dark:border-amber-900/50 space-y-2">
               <div className="flex items-start gap-3">
+                {fixMode && (
+                  <input
+                    type="checkbox"
+                    className="mt-1 w-4 h-4 shrink-0"
+                    checked={Boolean(picked[l.txId])}
+                    onChange={e => setPicked(p => ({ ...p, [l.txId]: e.target.checked }))}
+                    aria-label={`Chọn khoản ${l.item} ${l.amount}`}
+                  />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className={`text-sm font-bold leading-snug ${generic ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-white'}`}>
                     {l.person}
@@ -91,7 +182,7 @@ export const PendingLoansCard: React.FC = () => {
                 </span>
               </div>
 
-              {isEditing ? (
+              {fixMode ? null : isEditing ? (
                 <div className="space-y-1.5">
                   <input
                     autoFocus
