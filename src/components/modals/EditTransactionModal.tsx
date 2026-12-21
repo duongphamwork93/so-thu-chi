@@ -23,6 +23,7 @@ import { formatVND, parseVietnameseMoneyText } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
 import { Transaction, TransactionType, TxType, BeneficiaryKey } from '../../types/finance';
 import { getBeneficiaries } from '../../constants/beneficiaries';
+import { CreateDepositFromTx } from '../CreateDepositFromTx';
 
 interface EditTransactionModalProps {
   isOpen: boolean;
@@ -285,6 +286,17 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
 
           {/* Category Picker (dùng chung) */}
           <CategorySelectDropdown type={type === 'in' ? 'in' : 'out'} label="Danh mục" value={selectedCat} onChange={setSelectedCat} />
+
+          {/* Khoản gửi tiết kiệm → tạo sổ tiết kiệm tương ứng nếu chưa có */}
+          {transaction && type === 'out' && selectedCat === 'tiet_kiem' && (
+            <CreateDepositFromTx
+              txId={transaction.id}
+              amount={currentAmountNum}
+              date={date}
+              note={note}
+              accountId={selectedAccount}
+            />
+          )}
 
           {/* Beneficiary Selector */}
           {type === 'out' && (
