@@ -7,6 +7,7 @@ import { spendingByCap, suggestCaps } from '../../utils/categoryCaps';
 import { formatVND, formatVNDShort, getTodayDateString } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
 import { showToast } from '../../utils/toast';
+import { CapTransactionsSheet } from './CapTransactionsSheet';
 
 const prevMonthKey = (key: string) => {
   const [y, m] = key.split('-').map(Number);
@@ -25,6 +26,7 @@ export const CategoryCapsCard: React.FC = () => {
   const [editId, setEditId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState('');
   const [showSuggest, setShowSuggest] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
   // Linh hoạt mở sẵn để theo dõi hằng ngày, Thiết yếu thu gọn
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ flex: true, ess: false });
 
@@ -80,7 +82,16 @@ export const CategoryCapsCard: React.FC = () => {
     const t = tone(pct);
     const left = c.amount - s;
     return (
-      <li key={c.id} className="px-3 py-2 space-y-1 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900">
+      <li
+        key={c.id}
+        onClick={() => editId !== c.id && setDetailId(c.id)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && setDetailId(c.id)}
+        title="Bấm để xem các giao dịch thực tế"
+        aria-label={`Xem giao dịch nhóm ${c.name}`}
+        className="px-3 py-2 space-y-1 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-800 transition-colors"
+      >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 leading-snug">
@@ -88,7 +99,7 @@ export const CategoryCapsCard: React.FC = () => {
               {c.fixed && <span className="ml-1 text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">cố định</span>}
             </p>
             {editId === c.id ? (
-              <div className="flex items-center gap-1 mt-1">
+              <div className="flex items-center gap-1 mt-1" onClick={e => e.stopPropagation()}>
                 <input
                   autoFocus
                   inputMode="numeric"
@@ -110,7 +121,8 @@ export const CategoryCapsCard: React.FC = () => {
                 Đã chi <span className="money-mask font-semibold text-slate-700 dark:text-slate-200">{formatVND(s)}</span> /{' '}
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={e => {
+                    e.stopPropagation();
                     setEditId(c.id);
                     setEditVal(formatCurrencyInput(c.amount));
                   }}
@@ -268,6 +280,14 @@ export const CategoryCapsCard: React.FC = () => {
             </div>
           );
         })}
+      <CapTransactionsSheet
+        cap={caps.find(c => c.id === detailId) || null}
+        caps={caps}
+        start={periodRange.start}
+        end={periodRange.end}
+        periodLabel={`${periodRange.label} (${periodRange.rangeLabel})`}
+        onClose={() => setDetailId(null)}
+      />
     </section>
   );
 };
