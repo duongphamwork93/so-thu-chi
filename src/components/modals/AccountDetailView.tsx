@@ -17,6 +17,7 @@ import { getBeneficiaries } from '../../constants/beneficiaries';
 import { Transaction } from '../../types/finance';
 import { EditTransactionModal } from './EditTransactionModal';
 import { ReconcileModal } from './ReconcileModal';
+import { BankImportModal } from './BankImportModal';
 import { AddTransactionModal } from './AddTransactionModal';
 import { usePlus } from '../../context/PlusContext';
 import {
@@ -68,6 +69,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
 
   const isCard = target?.kind === 'card';
   const [isReconcileOpen, setIsReconcileOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const title = isCard ? card?.name || 'Thẻ tín dụng' : account?.name || 'Tài khoản';
   const currentBalance = isCard ? card?.currentBalance || 0 : account?.balance || 0;
 
@@ -484,6 +486,16 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                       ✓ Chốt số
                     </button>
                   )}
+                  {!isCard && account && account.type === 'bank' && (
+                    <button
+                      type="button"
+                      onClick={() => setIsImportOpen(true)}
+                      className="px-2 py-0.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold active:scale-95 transition-all cursor-pointer"
+                      title="Nhập sao kê ngân hàng (Excel)"
+                    >
+                      ⤓ Nhập sao kê
+                    </button>
+                  )}
                 </span>
                 <span
                   className={`money-mask font-extrabold text-sm sm:text-base ${
@@ -754,6 +766,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
       </button>
 
       {/* Sub-modals for editing or adding directly inside detail view */}
+      {account && <BankImportModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} defaultAccountId={account.id} />}
       {account && <ReconcileModal isOpen={isReconcileOpen} onClose={() => setIsReconcileOpen(false)} accountId={account.id} />}
       <EditTransactionModal
         isOpen={editingTx !== null}

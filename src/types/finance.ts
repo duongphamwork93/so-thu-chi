@@ -27,6 +27,8 @@ export interface Transaction {
   excludeFromReport?: boolean;
   demo?: boolean;
   createdAt?: number;
+  /** Mã tham chiếu ngân hàng (cột CHI TIẾT của sao kê) — dùng chống nhập trùng. Cũng được mã hoá trong id (…bk_<mã>__xxxx). */
+  bankRef?: string;
 }
 
 export type AccountType = 'bank' | 'wallet' | 'cash' | 'invest';

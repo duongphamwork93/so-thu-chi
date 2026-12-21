@@ -305,6 +305,8 @@ export function fromFirestoreTransaction(data: Record<string, any>): Transaction
     counterparty: data.counterparty || undefined,
     location: data.location || undefined,
     excludeFromReport: data.excludeFromReport ? true : undefined,
+    // Giao dịch nhập từ sao kê: mã tham chiếu nằm trong id (tx_bk_<mã>__xxxx) vì đám mây chỉ nhận các trường cố định
+    bankRef: /_bk_(.+)__[a-z0-9]+$/.exec(String(data.id || ''))?.[1],
     createdAt: data.clientCreatedAt || timestampToMillis(data.createdAt) || Date.now(),
   };
 }
