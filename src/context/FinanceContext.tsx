@@ -81,6 +81,11 @@ const STORAGE_KEY = 'sothuchi.v1';
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
 
+/** Một dòng nhập từ sao kê ngân hàng */
+export type BankImportItem =
+  | { kind: 'tx'; tx: Omit<Transaction, 'id' | 'createdAt'>; createdAt?: number }
+  | { kind: 'xfer'; fromId: string; toId: string; amount: number; note?: string; date: string; bankRef?: string; createdAt?: number };
+
 export function getInitialDemoData(): StorageData {
   const defaultAccounts: Account[] = [
     { id: 'acc_cash', name: 'Tiền mặt trong ví', type: 'cash', balance: 0, color: '#10B981' },
@@ -233,6 +238,8 @@ interface FinanceContextType {
   updateAccount: (id: string, updates: Partial<Account>) => void;
   deleteAccount: (id: string) => void;
   transferMoney: (fromAccId: string, toAccId: string, amount: number, note?: string) => void;
+  /** Nhập nhiều dòng sao kê một lần (giao dịch + chuyển khoản), cập nhật số dư theo mốc đầu kỳ. */
+  importBankItems: (items: BankImportItem[]) => number;
 
   // Savings deposits
   addDeposit: (dep: Omit<SavingsDeposit, 'id'>, sourceAccountId?: string) => void;
@@ -1412,6 +1419,98 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         handleFirestoreError(err, OperationType.WRITE, `users/${uid}/transfers/${xferId}`)
       );
     });
+  };
+
+  // Nhập sao kê ngân hàng: ghi một lần, số dư tính gộp (tránh lệch khi gọi addTransaction liên tiếp)
+  const importBankItems = (items: BankImportItem[]): number => {
+    if (items.length === 0) return 0;
+    const prevSnap = dataRef.current;
+    const now = Date.now();
+    const rand = () => Math.random().toString(36).slice(2, 6);
+    const refPart = (ref?: string) => {
+      const r = (ref || '').trim().replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+      return r ? `bk_${r}__${rand()}` : now.toString(36) + rand();
+    };
+    const accDelta: Record<string, number> = {};
+    const cardDelta: Record<string, number> = {};
+    const isAcc = (id?: string) => Boolean(id && prevSnap.accts.some(a => a.id === id));
+    const isCardId = (id?: string) => Boolean(id && prevSnap.cards.some(c => c.id === id));
+    const newTxs: Transaction[] = [];
+    const newXfers: any[] = [];
+
+    items.forEach((it, i) => {
+      const createdAt = it.createdAt ?? now + i;
+      if (it.kind === 'xfer') {
+        if (!isAcc(it.fromId) || !isAcc(it.toId) || it.fromId === it.toId || !(it.amount > 0)) return;
+        const ts = createdAt.toString(36).padStart(8, '0').slice(-8);
+        const x = {
+          id: 'xfer_' + ts + Math.random().toString(36).slice(2, 5) + (it.bankRef ? '_' + refPart(it.bankRef) : ''),
+          fromId: it.fromId,
+          toId: it.toId,
+          amount: it.amount,
+          note: it.note || 'Chuyển khoản',
+          date: it.date,
+        };
+        newXfers.push(x);
+        if (countsForBalance(it.fromId, it.date, createdAt)) accDelta[it.fromId] = (accDelta[it.fromId] || 0) - it.amount;
+        if (countsForBalance(it.toId, it.date, createdAt)) accDelta[it.toId] = (accDelta[it.toId] || 0) + it.amount;
+        return;
+      }
+      const t = it.tx;
+      const tx: Transaction = {
+        ...t,
+        ...(isDebtRepayment(t) && t.excludeFromReport === undefined ? { excludeFromReport: true } : {}),
+        id: (t.type === 'refund' ? 'tx_rf_' : 'tx_') + refPart(t.bankRef),
+        createdAt,
+      };
+      newTxs.push(tx);
+      if (!tx.accountId || !countsForBalance(tx.accountId, tx.date, createdAt)) return;
+      if (isAcc(tx.accountId)) accDelta[tx.accountId] = (accDelta[tx.accountId] || 0) + (tx.type !== 'out' ? tx.amount : -tx.amount);
+      else if (isCardId(tx.accountId)) cardDelta[tx.accountId] = (cardDelta[tx.accountId] || 0) + (tx.type === 'out' ? tx.amount : -tx.amount);
+    });
+
+    const nextAccts = prevSnap.accts.map(a => (accDelta[a.id] ? { ...a, balance: a.balance + accDelta[a.id] } : a));
+    const nextCards = prevSnap.cards.map(c =>
+      cardDelta[c.id] ? { ...c, currentBalance: Math.max(0, c.currentBalance + cardDelta[c.id]) } : c
+    );
+    const byDateDesc = (a: Transaction, b: Transaction) =>
+      (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0);
+    dataRef.current = {
+      ...dataRef.current,
+      records: [...newTxs, ...dataRef.current.records].sort(byDateDesc),
+      xfers: [...newXfers, ...(dataRef.current.xfers || [])],
+      accts: nextAccts,
+      cards: nextCards,
+    };
+    setData(prev => ({
+      ...prev,
+      records: [...newTxs, ...prev.records].sort(byDateDesc),
+      xfers: [...newXfers, ...(prev.xfers || [])],
+      accts: prev.accts.map(a => (accDelta[a.id] ? { ...a, balance: a.balance + accDelta[a.id] } : a)),
+      cards: prev.cards.map(c =>
+        cardDelta[c.id] ? { ...c, currentBalance: Math.max(0, c.currentBalance + cardDelta[c.id]) } : c
+      ),
+    }));
+
+    runCloudWrite(async uid => {
+      const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
+      newTxs.forEach(tx => ops.push(b => b.set(doc(db, 'users', uid, 'transactions', sanitizeId(tx.id)), toFirestoreTransaction(tx, uid, true))));
+      newXfers.forEach(x => ops.push(b => b.set(doc(db, 'users', uid, 'transfers', sanitizeId(x.id)), toFirestoreTransfer(x, uid, true))));
+      nextAccts
+        .filter(a => accDelta[a.id])
+        .forEach(a => ops.push(b => b.update(doc(db, 'users', uid, 'accounts', sanitizeId(a.id)), { balance: a.balance, updatedAt: serverTimestamp() })));
+      nextCards
+        .filter(c => cardDelta[c.id])
+        .forEach(c =>
+          ops.push(b => b.update(doc(db, 'users', uid, 'cards', sanitizeId(c.id)), { currentBalance: c.currentBalance, updatedAt: serverTimestamp() }))
+        );
+      for (let i = 0; i < ops.length; i += 400) {
+        const batch = writeBatch(db);
+        ops.slice(i, i + 400).forEach(op => op(batch));
+        await batch.commit().catch(err => handleFirestoreError(err, OperationType.WRITE, `users/${uid}/transactions`));
+      }
+    });
+    return newTxs.length + newXfers.length;
   };
 
   // Savings deposits
@@ -2768,6 +2867,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateAccount,
         deleteAccount,
         transferMoney,
+        importBankItems,
         addDeposit,
         updateDeposit,
         deleteDeposit,

@@ -1,8 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, Upload } from 'lucide-react';
+import { Download, FileInput, FileSpreadsheet, Upload } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { usePlus } from '../context/PlusContext';
 import { ExcelExportModal } from './modals/ExcelExportModal';
+import { BankImportModal } from './modals/BankImportModal';
 import { showToast } from '../utils/toast';
 import { getTodayDateString } from '../utils/formatters';
 
@@ -12,6 +13,7 @@ export const BackupRestoreCard: React.FC = () => {
   const { exportFullBackup, importFullBackup, getRangeForMonth } = usePlus();
   const fileRef = useRef<HTMLInputElement>(null);
   const [excelOpen, setExcelOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   // Danh sách kỳ/tháng: từ tháng hiện tại lùi về tháng có giao dịch cũ nhất
   const monthOptions = useMemo(() => {
@@ -63,7 +65,7 @@ export const BackupRestoreCard: React.FC = () => {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <button type="button" onClick={exportFullBackup} className={btn}>
           <span className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center shrink-0">
             <Download size={18} />
@@ -84,6 +86,16 @@ export const BackupRestoreCard: React.FC = () => {
           </span>
         </button>
 
+        <button type="button" onClick={() => setImportOpen(true)} className={btn}>
+          <span className="w-9 h-9 rounded-xl bg-violet-100 dark:bg-violet-950 text-violet-600 flex items-center justify-center shrink-0">
+            <FileInput size={18} />
+          </span>
+          <span>
+            <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Nhập sao kê ngân hàng (Excel)</span>
+            <span className="block text-[11px] text-slate-400">Techcombank .xlsx · tự lọc trùng</span>
+          </span>
+        </button>
+
         <button type="button" onClick={() => fileRef.current?.click()} className={btn}>
           <span className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center shrink-0">
             <Upload size={18} />
@@ -96,6 +108,7 @@ export const BackupRestoreCard: React.FC = () => {
         <input ref={fileRef} type="file" accept=".json,application/json" onChange={handleFile} className="hidden" />
       </div>
       <ExcelExportModal isOpen={excelOpen} onClose={() => setExcelOpen(false)} monthOptions={monthOptions} />
+      <BankImportModal isOpen={importOpen} onClose={() => setImportOpen(false)} />
     </div>
   );
 };
