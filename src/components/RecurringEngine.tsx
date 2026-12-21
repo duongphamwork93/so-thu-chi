@@ -275,7 +275,7 @@ export const RecurringEngine: React.FC = () => {
   // 1p) MỘT LẦN: thẻ VIB Max bị áp lại mốc đầu kỳ cũ 6.033.834đ (chốt 13/11/2026) sau khi đồng bộ file đã đặt về 0đ
   //     tính từ đầu lịch sử → 53 giao dịch 08/10–13/11 bị bỏ khỏi dư nợ (hụt 958.312đ). Đặt lại mốc 0đ trước giao dịch đầu tiên.
   useEffect(() => {
-    if (!ready || (user && plusCloudState !== 'synced') || plus.vibOpeningFixV1) return;
+    if (!ready || (user && plusCloudState === 'off') || plus.vibOpeningFixV1) return;
     const vib = data.cards.find(c => /vib/i.test(`${c.name} ${c.bank || ''}`) && plus.openings?.[c.id]?.balance === 6_033_834);
     const op = vib ? plus.openings[vib.id] : undefined;
     if (!vib || !op || op.date < '2026-11-01') {
@@ -296,7 +296,7 @@ export const RecurringEngine: React.FC = () => {
   //     (gốc 579.275đ + phí ngoại tệ 4,4% = 25.488đ). Kỳ 19/12/2026: 22,22 USD ~25.919đ/USD →
   //     gốc 575.912đ + phí 25.340đ = 601.252đ (tạm tính chờ sao kê T01/2027). Không đụng 2 dòng 19/11.
   useEffect(() => {
-    if (!ready || (user && plusCloudState !== 'synced') || plus.claudeFxDec2026V1) return;
+    if (!ready || (user && plusCloudState === 'off') || plus.claudeFxDec2026V1) return;
     const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
     const vibIds = new Set(data.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
     const onDay = data.records.filter(
@@ -339,7 +339,7 @@ export const RecurringEngine: React.FC = () => {
   // 1r) MỘT LẦN: 2 đơn Shopee sát ngày chốt 15/12/2026 trên thẻ VIB (ADCBook 14/12 · 105.449đ, LIFE Mi 15/12 · 94.423đ)
   //     ngân hàng chưa hạch toán → không nằm trong sao kê T12 (10.567.154đ) → chuyển sang "Kỳ sao kê sau".
   useEffect(() => {
-    if (!ready || (user && plusCloudState !== 'synced') || plus.vibStmtNextDec2026V1) return;
+    if (!ready || (user && plusCloudState === 'off') || plus.vibStmtNextDec2026V1) return;
     const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
     const vibIds = new Set(data.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
     const targets: [string, number][] = [
@@ -366,7 +366,7 @@ export const RecurringEngine: React.FC = () => {
   //     An toàn: chỉ chạy khi Sổ Plus (chứa mốc đầu kỳ) đã tải xong từ đám mây, và BỎ QUA thẻ có giao dịch
   //     ghi lùi trước mốc sau khi mốc được đặt (mốc có thể đã cũ → tính lại sẽ làm hụt dư nợ).
   useEffect(() => {
-    if (!ready || (user && plusCloudState !== 'synced')) return;
+    if (!ready || (user && plusCloudState === 'off')) return;
     const del = plus.deletedTxIds || {};
     const timer = window.setTimeout(() => {
       data.cards.forEach(c => {
