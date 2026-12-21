@@ -62,7 +62,8 @@ const textOf = (el: Element) =>
     .map(t => t.textContent || '')
     .join('');
 
-export async function readXlsx(file: File): Promise<XlsxSheetData[]> {
+/** opts.skipFormulas: ô có công thức trả về null (không dùng giá trị tính sẵn lưu trong file). */
+export async function readXlsx(file: File, opts?: { skipFormulas?: boolean }): Promise<XlsxSheetData[]> {
   const files = await unzip(await file.arrayBuffer());
   const parser = new DOMParser();
   const xml = (name: string) => {
@@ -100,7 +101,8 @@ export async function readXlsx(file: File): Promise<XlsxSheetData[]> {
         const t = c.getAttribute('t');
         const v = c.getElementsByTagName('v')[0]?.textContent ?? null;
         let val: XlsxValue = null;
-        if (t === 's') val = v !== null ? shared[Number(v)] ?? '' : '';
+        if (opts?.skipFormulas && c.getElementsByTagName('f').length > 0) val = null;
+        else if (t === 's') val = v !== null ? shared[Number(v)] ?? '' : '';
         else if (t === 'inlineStr') val = textOf(c);
         else if (t === 'str' || t === 'b' || t === 'e') val = v;
         else if (v !== null && v !== '') val = Number(v);

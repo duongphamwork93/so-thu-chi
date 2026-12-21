@@ -91,8 +91,8 @@ export const BackupRestoreCard: React.FC = () => {
             <FileInput size={18} />
           </span>
           <span>
-            <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Nhập sao kê ngân hàng (Excel)</span>
-            <span className="block text-[11px] text-slate-400">Techcombank .xlsx · tự lọc trùng</span>
+            <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Nhập dữ liệu / sao kê (Excel)</span>
+            <span className="block text-[11px] text-slate-400">Techcombank, VIB Max &amp; file đồng bộ · tự nhận diện</span>
           </span>
         </button>
 
