@@ -2022,6 +2022,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const oldCard = dataRef.current.cards.find(c => c.id === id);
     if (!oldCard) return;
     const merged = { ...oldCard, ...updates };
+    dataRef.current = { ...dataRef.current, cards: dataRef.current.cards.map(c => (c.id === id ? merged : c)) };
 
     setData(prev => ({
       ...prev,
