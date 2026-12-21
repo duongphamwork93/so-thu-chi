@@ -128,6 +128,7 @@ export function normalizePlus(raw: unknown): PlusData {
     cardLimitsV2Applied: Boolean(raw.cardLimitsV2Applied),
     debtRepaymentExcludedV1: Boolean(raw.debtRepaymentExcludedV1),
     categoryCapsResetV2: Boolean(raw.categoryCapsResetV2),
+    claudeDec2026FixV1: Boolean(raw.claudeDec2026FixV1),
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),
     cardLimitsV3Applied: Boolean(raw.cardLimitsV3Applied),
     checkpoints: normalizeCheckpoints(raw.checkpoints),
