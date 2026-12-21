@@ -88,6 +88,8 @@ export interface PlusData {
   vibOpeningFixV1?: boolean;
   /** Đã tách Claude Pro 19/12/2026 thành gốc USD quy đổi + phí ngoại tệ 4,4% */
   claudeFxDec2026V1?: boolean;
+  /** Đã chuyển 2 đơn Shopee 14–15/12/2026 (VIB chưa hạch toán) sang Kỳ sao kê sau */
+  vibStmtNextDec2026V1?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */
