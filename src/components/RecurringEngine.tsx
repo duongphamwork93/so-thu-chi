@@ -336,6 +336,30 @@ export const RecurringEngine: React.FC = () => {
     );
   }, [ready, user, plusCloudState, plus.claudeFxDec2026V1]);
 
+  // 1r) MỘT LẦN: 2 đơn Shopee sát ngày chốt 15/12/2026 trên thẻ VIB (ADCBook 14/12 · 105.449đ, LIFE Mi 15/12 · 94.423đ)
+  //     ngân hàng chưa hạch toán → không nằm trong sao kê T12 (10.567.154đ) → chuyển sang "Kỳ sao kê sau".
+  useEffect(() => {
+    if (!ready || (user && plusCloudState !== 'synced') || plus.vibStmtNextDec2026V1) return;
+    const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
+    const vibIds = new Set(data.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
+    const targets: [string, number][] = [
+      ['2026-12-14', 105_449],
+      ['2026-12-15', 94_423],
+    ];
+    const ids = targets
+      .map(([d, amt]) =>
+        data.records.find(r => r.accountId && vibIds.has(r.accountId) && r.type === 'out' && r.date === d && Math.round(r.amount) === amt)
+      )
+      .filter(Boolean)
+      .map(r => r!.id);
+    updatePlus(prev => ({
+      vibStmtNextDec2026V1: true,
+      stmtOverrides: { ...prev.stmtOverrides, ...Object.fromEntries(ids.map(id => [id, 'next' as const])) },
+    }));
+    if (ids.length)
+      showToast('success', `Đã chuyển ${ids.length} đơn Shopee 14–15/12 sang Kỳ sao kê sau`, 'VIB chưa hạch toán 2 đơn này → số chốt sao kê T12 khớp app VIB.');
+  }, [ready, user, plusCloudState, plus.vibStmtNextDec2026V1]);
+
   // 1o) Dư nợ thẻ tín dụng = Số dư đầu kỳ + phát sinh sau mốc (gồm chi, hoàn tiền, cashback, khoản trả thẻ từ ví khác).
   //     Bản cũ chặn dư nợ ≥ 0 sau từng thao tác → khi dư nợ đang 0 mà ghi hoàn tiền / cashback thì phần đó bị "nuốt".
   //     Sau khi dữ liệu ổn định vài giây, nếu dư nợ đang lưu lệch so với sổ giao dịch → tự tính lại.
