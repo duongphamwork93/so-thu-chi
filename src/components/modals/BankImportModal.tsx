@@ -3,7 +3,7 @@ import { FileUp } from 'lucide-react';
 import { BankImportItem, useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
 import { guessCategoryByText } from '../../constants/categories';
-import { formatVND } from '../../utils/formatters';
+import { formatVND, shiftMonthString } from '../../utils/formatters';
 import { readSpreadsheetRows } from '../../utils/spreadsheetRead';
 import {
   detectDuplicates,
@@ -25,8 +25,18 @@ interface RowState {
   targetId?: string;
   note: string;
   autoSkip: boolean;
+  /** Khoản "mở mới tiền gửi" → tạo sổ tiết kiệm tương ứng */
+  dep?: { on: boolean; name: string; accNo: string; term: string; rate: string; exists: boolean };
 }
 
+const isDepositOpen = (desc: string) => {
+  const n = norm(desc);
+  return /mo moi tien gui|gui tiet kiem|mo so tiet kiem|tien gui/.test(n) && !/cctg|phat loc/.test(n);
+};
+const depAccNo = (desc: string, ref: string) =>
+  /:\s*(\d{8,})/.exec(desc)?.[1] || /(\d{10,})/.exec(desc)?.[1] || /(\d{10,})/.exec(ref)?.[1] || '';
+
+const stmtBankName = (a?: { bankName?: string; name: string }) => a?.bankName || (a && /tech/i.test(a.name) ? 'Techcombank' : a?.name) || 'Ngân hàng';
 const dmy = (iso?: string) => (iso ? iso.split('-').reverse().join('/') : '—');
 const KIND_LABEL: Record<ImportKind, string> = { out: 'Chi tiêu', in: 'Thu nhập', refund: 'Hoàn tiền', xfer: 'Chuyển khoản' };
 const selCls =
@@ -78,7 +88,24 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
       stmt.lines.map((l, i) => {
         const sg = suggest(l, { accts, accountId, guess: guessCategoryByText });
         const cat = categoryMap[sg.cat] ? sg.cat : sg.kind === 'in' || sg.kind === 'refund' ? 'thu_khac' : 'khac';
+        let dep: RowState['dep'];
+        if (l.debit > 0 && isDepositOpen(l.desc)) {
+          const accNo = depAccNo(l.desc, l.ref);
+          const exists = Boolean(accNo) && data.deps.some(d => !d.closed && (d.accountNumber || '').replace(/\D/g, '') === accNo);
+          // Mặc định kỳ hạn / lãi suất theo sổ gần nhất đang có (sửa lại được)
+          const last = [...data.deps].filter(d => !d.closed).sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))[0];
+          const flexible = /linh hoat/.test(norm(l.desc));
+          dep = {
+            on: !exists,
+            exists,
+            accNo,
+            name: `${stmtBankName(accts.find(a => a.id === accountId))}${flexible ? ' – Rút gốc linh hoạt' : ''}`,
+            term: String(last?.termMonths ?? 6),
+            rate: last ? String(last.interestRate) : '',
+          };
+        }
         return {
+          dep,
           sel: !sg.autoSkip && !dups[i],
           kind: sg.kind,
           cat,
@@ -158,8 +185,24 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
       }
       // Chiều tiền theo sao kê: tiền ra → Chi tiêu; tiền vào → Thu nhập / Hoàn tiền
       const type = l.debit > 0 ? 'out' : r.kind === 'refund' ? 'refund' : 'in';
+      const term = Math.max(0, Math.round(Number(r.dep?.term) || 0));
+      const deposit =
+        r.dep?.on && type === 'out'
+          ? {
+              bank: (r.dep.name || 'Ngân hàng').slice(0, 100),
+              ...(r.dep.accNo ? { accountNumber: r.dep.accNo } : {}),
+              amount,
+              termMonths: term,
+              interestRate: Math.max(0, Number(String(r.dep.rate).replace(',', '.')) || 0),
+              startDate: l.date,
+              maturityDate: shiftMonthString(l.date.slice(0, 7), term || 1) + l.date.slice(7),
+              rollover: 'all' as const,
+              note: l.desc.slice(0, 300),
+            }
+          : undefined;
       return {
         kind: 'tx',
+        deposit,
         tx: {
           type,
           cat: r.cat,
@@ -403,6 +446,59 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
                             placeholder="Ghi chú"
                             aria-label={`Ghi chú dòng ${i + 1}`}
                           />
+                          {r.dep && r.kind === 'out' && (
+                            <div className="col-span-2 p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 space-y-1.5">
+                              {r.dep.exists && (
+                                <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                                  Sổ tiết kiệm số {r.dep.accNo} đã có trong Tài sản — không cần tạo thêm.
+                                </p>
+                              )}
+                              <label className="flex items-center gap-1.5 text-[12px] font-bold text-emerald-800 dark:text-emerald-200 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={r.dep.on}
+                                  onChange={e => update(i, { dep: { ...r.dep!, on: e.target.checked } })}
+                                  aria-label={`Tạo sổ tiết kiệm dòng ${i + 1}`}
+                                />
+                                🏦 Tạo sổ tiết kiệm tương ứng trong Tài sản
+                              </label>
+                              {r.dep.on && (
+                                <div className="grid grid-cols-6 gap-1.5">
+                                  <input
+                                    className={selCls + ' col-span-6 font-normal'}
+                                    value={r.dep.name}
+                                    onChange={e => update(i, { dep: { ...r.dep!, name: e.target.value } })}
+                                    placeholder="Tên sổ / ngân hàng"
+                                    aria-label={`Tên sổ dòng ${i + 1}`}
+                                  />
+                                  <label className="col-span-3 text-[10px] text-slate-500">
+                                    Kỳ hạn (tháng)
+                                    <input
+                                      className={selCls}
+                                      inputMode="numeric"
+                                      value={r.dep.term}
+                                      onChange={e => update(i, { dep: { ...r.dep!, term: e.target.value.replace(/\D/g, '') } })}
+                                      aria-label={`Kỳ hạn dòng ${i + 1}`}
+                                    />
+                                  </label>
+                                  <label className="col-span-3 text-[10px] text-slate-500">
+                                    Lãi suất (%/năm)
+                                    <input
+                                      className={selCls}
+                                      inputMode="decimal"
+                                      value={r.dep.rate}
+                                      onChange={e => update(i, { dep: { ...r.dep!, rate: e.target.value.replace(/[^\d.,]/g, '') } })}
+                                      placeholder="VD: 4,5"
+                                      aria-label={`Lãi suất dòng ${i + 1}`}
+                                    />
+                                  </label>
+                                  <p className="col-span-6 text-[10px] text-slate-500">
+                                    Số sổ {r.dep.accNo || '—'} · gửi ngày {dmy(l.date)} · {formatVND(l.debit)}. Kiểm tra lại kỳ hạn & lãi suất trên app ngân hàng.
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
