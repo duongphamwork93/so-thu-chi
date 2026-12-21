@@ -83,7 +83,13 @@ export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
 
 /** Một dòng nhập từ sao kê ngân hàng */
 export type BankImportItem =
-  | { kind: 'tx'; tx: Omit<Transaction, 'id' | 'createdAt'>; createdAt?: number }
+  | {
+      kind: 'tx';
+      tx: Omit<Transaction, 'id' | 'createdAt'>;
+      createdAt?: number;
+      /** Khoản "mở mới tiền gửi": tạo luôn sổ tiết kiệm tương ứng (tiền đã trừ qua giao dịch, không trừ lần nữa) */
+      deposit?: Omit<SavingsDeposit, 'id'>;
+    }
   | { kind: 'xfer'; fromId: string; toId: string; amount: number; note?: string; date: string; bankRef?: string; createdAt?: number };
 
 export function getInitialDemoData(): StorageData {
@@ -1437,6 +1443,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const isCardId = (id?: string) => Boolean(id && prevSnap.cards.some(c => c.id === id));
     const newTxs: Transaction[] = [];
     const newXfers: any[] = [];
+    const newDeps: SavingsDeposit[] = [];
 
     items.forEach((it, i) => {
       const createdAt = it.createdAt ?? now + i;
@@ -1464,6 +1471,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         createdAt,
       };
       newTxs.push(tx);
+      if (it.deposit) {
+        const r = (t.bankRef || '').trim().replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+        newDeps.push({ ...it.deposit, id: 'dep_' + (r ? `bk_${r}__${rand()}` : now.toString(36) + rand()) });
+      }
       if (!tx.accountId || !countsForBalance(tx.accountId, tx.date, createdAt)) return;
       if (isAcc(tx.accountId)) accDelta[tx.accountId] = (accDelta[tx.accountId] || 0) + (tx.type !== 'out' ? tx.amount : -tx.amount);
       else if (isCardId(tx.accountId)) cardDelta[tx.accountId] = (cardDelta[tx.accountId] || 0) + (tx.type === 'out' ? tx.amount : -tx.amount);
@@ -1479,6 +1490,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...dataRef.current,
       records: [...newTxs, ...dataRef.current.records].sort(byDateDesc),
       xfers: [...newXfers, ...(dataRef.current.xfers || [])],
+      deps: [...dataRef.current.deps, ...newDeps],
       accts: nextAccts,
       cards: nextCards,
     };
@@ -1486,6 +1498,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...prev,
       records: [...newTxs, ...prev.records].sort(byDateDesc),
       xfers: [...newXfers, ...(prev.xfers || [])],
+      deps: [...prev.deps, ...newDeps],
       accts: prev.accts.map(a => (accDelta[a.id] ? { ...a, balance: a.balance + accDelta[a.id] } : a)),
       cards: prev.cards.map(c =>
         cardDelta[c.id] ? { ...c, currentBalance: Math.max(0, c.currentBalance + cardDelta[c.id]) } : c
@@ -1496,6 +1509,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
       newTxs.forEach(tx => ops.push(b => b.set(doc(db, 'users', uid, 'transactions', sanitizeId(tx.id)), toFirestoreTransaction(tx, uid, true))));
       newXfers.forEach(x => ops.push(b => b.set(doc(db, 'users', uid, 'transfers', sanitizeId(x.id)), toFirestoreTransfer(x, uid, true))));
+      newDeps.forEach(d => ops.push(b => b.set(doc(db, 'users', uid, 'deposits', sanitizeId(d.id)), toFirestoreDeposit(d, uid, true))));
       nextAccts
         .filter(a => accDelta[a.id])
         .forEach(a => ops.push(b => b.update(doc(db, 'users', uid, 'accounts', sanitizeId(a.id)), { balance: a.balance, updatedAt: serverTimestamp() })));
