@@ -8,7 +8,7 @@ import { addDays } from '../../utils/period';
 import { showToast } from '../../utils/toast';
 
 /** Lấy mã khoản định kỳ từ mã giao dịch "tx_rec_<recId>_<YYYYMM>". */
-const recIdFromTxId = (txId: string) => txId.replace(/^tx_rec_/, '').replace(/_\d{6}$/, '');
+const recIdFromTxId = (txId: string) => txId.replace(/^tx_rec_/, '').replace(/_\d{6}(_fx)?$/, '');
 
 interface AutoPostedBannerProps {
   onOpenManager: () => void;
@@ -42,7 +42,9 @@ export const AutoPostedBanner: React.FC<AutoPostedBannerProps> = ({ onOpenManage
     if (amt <= 0) return;
     if (amt !== oldAmount) updateTransaction(txId, { amount: amt });
     const recId = recIdFromTxId(txId);
-    if (saveAsDefault && data.recs.some(r => r.id === recId)) updateRecurring(recId, { amount: amt });
+    // Khoản ngoại tệ (gốc + phí tách 2 dòng): không ghi đè số mặc định — sửa tỷ giá trong Khoản định kỳ
+    const isFx = Boolean(plus.recurringFx?.[recId]);
+    if (saveAsDefault && !isFx && data.recs.some(r => r.id === recId)) updateRecurring(recId, { amount: amt });
     showToast('success', `Đã sửa thành ${formatVND(amt)}`, saveAsDefault ? 'Đã lưu làm số tiền mặc định các tháng sau.' : undefined);
     setEditingId(null);
   };
