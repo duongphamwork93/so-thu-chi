@@ -11,6 +11,7 @@ import { StorageData } from '../types/finance';
 import { removeVietnameseAccents } from '../constants/categories';
 import { normalizeOpenings, OpeningMap, setOpeningRegistry } from '../utils/openings';
 import { normalizeFxMap, setRecurringFxRegistry } from '../utils/fx';
+import { decodePlusPayload, encodePlusPayload } from '../utils/plusCodec';
 
 export const PLUS_STORAGE_KEY = 'sothuchi.plus.v1';
 
@@ -265,11 +266,13 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const uid = sanitizeId(user.uid);
     const ref = doc(db, 'users', uid, 'plus', 'main');
     getDoc(ref)
-      .then(snap => {
+      .then(async snap => {
         if (cancelled) return;
         const cloud = snap.exists() ? snap.data() : null;
-        if (cloud && typeof cloud.payload === 'string') {
-          const parsed = normalizePlus(JSON.parse(cloud.payload));
+        const text = cloud && typeof cloud.payload === 'string' ? await decodePlusPayload(cloud.payload) : null;
+        if (cancelled) return;
+        if (text) {
+          const parsed = normalizePlus(JSON.parse(text));
           // Mốc đầu kỳ: gộp theo từng tài khoản/thẻ, giữ mốc đặt SAU CÙNG (setAt) — tránh máy khác còn
           // mốc cũ ghi đè mốc mới (VD: đồng bộ file đã đặt đầu kỳ thẻ về 0 nhưng máy kia đẩy lại 6.033.834đ)
           const local = plusRef.current.openings || {};
@@ -316,14 +319,22 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user || !cloudReadyRef.current || cloudBlockedRef.current) return;
     if (plus.updatedAtMs === 0 || plus.updatedAtMs === lastCloudStampRef.current) return;
     const uid = sanitizeId(user.uid);
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
+      const stamp = plusRef.current.updatedAtMs;
+      // Quy tắc đám mây chỉ nhận tối đa 200.000 ký tự → dữ liệu lớn được nén (gz:)
+      const payload = await encodePlusPayload(JSON.stringify(plusRef.current)).catch(() => null);
+      if (!payload) {
+        setPlusCloudState('blocked');
+        console.warn('Sổ Plus: dữ liệu quá lớn để lưu đám mây, tiếp tục lưu trên máy.');
+        return;
+      }
       setDoc(doc(db, 'users', uid, 'plus', 'main'), {
         ownerId: uid,
-        payload: JSON.stringify(plusRef.current),
-        updatedAtMs: plusRef.current.updatedAtMs,
+        payload,
+        updatedAtMs: stamp,
       })
         .then(() => {
-          lastCloudStampRef.current = plusRef.current.updatedAtMs;
+          lastCloudStampRef.current = stamp;
           setPlusCloudState('synced');
         })
         .catch(err => {
