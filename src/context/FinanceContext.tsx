@@ -246,7 +246,8 @@ interface FinanceContextType {
   deleteAccount: (id: string) => void;
   transferMoney: (fromAccId: string, toAccId: string, amount: number, note?: string) => void;
   /** Nhập nhiều dòng sao kê một lần (giao dịch + chuyển khoản), cập nhật số dư theo mốc đầu kỳ. */
-  importBankItems: (items: BankImportItem[]) => number;
+  /** `out` (tuỳ chọn) nhận lại các giao dịch vừa tạo (có id thật) */
+  importBankItems: (items: BankImportItem[], out?: Transaction[]) => number;
   /** Đồng bộ từ file: xoá các giao dịch cũ, ghi các giao dịch mới (đã có mã), đặt số dư / dư nợ cuối cùng. Lỗi → khôi phục nguyên trạng. */
   /** Đổi danh mục nhiều giao dịch cùng lúc (không đổi số tiền / số dư). */
   setTransactionsCategory: (ids: string[], cat: string) => number;
@@ -1433,7 +1434,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   // Nhập sao kê ngân hàng: ghi một lần, số dư tính gộp (tránh lệch khi gọi addTransaction liên tiếp)
-  const importBankItems = (items: BankImportItem[]): number => {
+  const importBankItems = (items: BankImportItem[], out?: Transaction[]): number => {
     if (items.length === 0) return 0;
     const prevSnap = dataRef.current;
     const now = Date.now();
@@ -1529,6 +1530,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         await batch.commit().catch(err => handleFirestoreError(err, OperationType.WRITE, `users/${uid}/transactions`));
       }
     });
+    out?.push(...newTxs);
     return newTxs.length + newXfers.length;
   };
 
