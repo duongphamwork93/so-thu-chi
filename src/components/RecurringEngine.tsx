@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useFinance, recurringDueDate, isDebtRepayment } from '../context/FinanceContext';
 import { usePlus } from '../context/PlusContext';
 import { removeVietnameseAccents } from '../constants/categories';
+import { derivedBalance } from '../utils/openings';
 import { formatVND, getTodayDateString } from '../utils/formatters';
 import { showToast } from '../utils/toast';
 import { DEFAULT_JARS } from '../utils/jars';
@@ -21,7 +22,7 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring, updateTransaction } = useFinance();
+  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring, updateTransaction, updateCreditCard } = useFinance();
   const { plus, updatePlus, plusCloudState } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -269,6 +270,26 @@ export const RecurringEngine: React.FC = () => {
     }
     updatePlus({ debtRepaymentExcludedV1: true });
   }, [ready, plus.debtRepaymentExcludedV1]);
+
+  // 1o) Dư nợ thẻ tín dụng = Số dư đầu kỳ + phát sinh sau mốc (gồm chi, hoàn tiền, cashback, khoản trả thẻ từ ví khác).
+  //     Bản cũ chặn dư nợ ≥ 0 sau từng thao tác → khi dư nợ đang 0 mà ghi hoàn tiền / cashback thì phần đó bị "nuốt".
+  //     Sau khi dữ liệu ổn định vài giây, nếu dư nợ đang lưu lệch so với sổ giao dịch → tự tính lại.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => {
+      data.cards.forEach(c => {
+        const op = plus.openings?.[c.id];
+        if (!op) return;
+        // Đám mây chỉ cho lưu dư nợ ≥ 0 (thẻ đang dư có → 0)
+        const should = Math.max(0, Math.round(derivedBalance(data, c.id, op, plus.deletedTxIds)));
+        const stored = Math.round(Number(c.currentBalance) || 0);
+        if (should === stored) return;
+        updateCreditCard(c.id, { currentBalance: should });
+        showToast('info', `Đã tính lại dư nợ thẻ ${c.name} theo sổ giao dịch`, `${formatVND(stored)} → ${formatVND(should)}`);
+      });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [ready, data.cards, data.records, plus.openings, plus.deletedTxIds]);
 
   // 1n) MỘT LẦN: khoản Claude Pro 19/12/2026 trên thẻ VIB bị ghi nhầm 579.275đ (số của dòng 19/11 đã khớp sao kê)
   //     → trả về 600.000đ tạm tính, chờ sao kê T01/2027 xác nhận tỷ giá & phí ngoại tệ.
