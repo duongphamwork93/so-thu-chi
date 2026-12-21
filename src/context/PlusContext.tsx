@@ -9,7 +9,7 @@ import { DEFAULT_MONTHLY_INCOME, PaydayPlan, PeriodMode, PlusData, BalanceCheckp
 import { getPeriodRange, PeriodRange } from '../utils/period';
 import { StorageData } from '../types/finance';
 import { removeVietnameseAccents } from '../constants/categories';
-import { normalizeOpenings, setOpeningRegistry } from '../utils/openings';
+import { normalizeOpenings, OpeningMap, setOpeningRegistry } from '../utils/openings';
 
 export const PLUS_STORAGE_KEY = 'sothuchi.plus.v1';
 
@@ -129,6 +129,7 @@ export function normalizePlus(raw: unknown): PlusData {
     debtRepaymentExcludedV1: Boolean(raw.debtRepaymentExcludedV1),
     categoryCapsResetV2: Boolean(raw.categoryCapsResetV2),
     claudeDec2026FixV1: Boolean(raw.claudeDec2026FixV1),
+    vibOpeningFixV1: Boolean(raw.vibOpeningFixV1),
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),
     cardLimitsV3Applied: Boolean(raw.cardLimitsV3Applied),
     checkpoints: normalizeCheckpoints(raw.checkpoints),
@@ -262,9 +263,31 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const cloud = snap.exists() ? snap.data() : null;
         if (cloud && typeof cloud.payload === 'string') {
           const parsed = normalizePlus(JSON.parse(cloud.payload));
+          // Mốc đầu kỳ: gộp theo từng tài khoản/thẻ, giữ mốc đặt SAU CÙNG (setAt) — tránh máy khác còn
+          // mốc cũ ghi đè mốc mới (VD: đồng bộ file đã đặt đầu kỳ thẻ về 0 nhưng máy kia đẩy lại 6.033.834đ)
+          const local = plusRef.current.openings || {};
+          const mergeOps = (base: OpeningMap, other: OpeningMap) => {
+            const out: OpeningMap = { ...base };
+            let changed = false;
+            Object.entries(other).forEach(([id, op]) => {
+              if (!out[id] || (op.setAt || 0) > (out[id].setAt || 0)) {
+                if (!out[id] || out[id].balance !== op.balance || out[id].date !== op.date) changed = true;
+                out[id] = op;
+              }
+            });
+            return { out, changed };
+          };
           if (parsed.updatedAtMs > plusRef.current.updatedAtMs) {
+            const { out, changed } = mergeOps(parsed.openings || {}, local);
             lastCloudStampRef.current = parsed.updatedAtMs;
-            setPlus(parsed);
+            setOpeningRegistry(out);
+            setPlus(changed ? { ...parsed, openings: out, updatedAtMs: Date.now() } : parsed);
+          } else {
+            const { out, changed } = mergeOps(local, parsed.openings || {});
+            if (changed) {
+              setOpeningRegistry(out);
+              setPlus(prev => ({ ...prev, openings: out, updatedAtMs: Date.now() }));
+            }
           }
         }
         cloudReadyRef.current = true;

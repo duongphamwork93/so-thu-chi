@@ -271,15 +271,46 @@ export const RecurringEngine: React.FC = () => {
     updatePlus({ debtRepaymentExcludedV1: true });
   }, [ready, plus.debtRepaymentExcludedV1]);
 
+  // 1p) MỘT LẦN: thẻ VIB Max bị áp lại mốc đầu kỳ cũ 6.033.834đ (chốt 13/11/2026) sau khi đồng bộ file đã đặt về 0đ
+  //     tính từ đầu lịch sử → 53 giao dịch 08/10–13/11 bị bỏ khỏi dư nợ (hụt 958.312đ). Đặt lại mốc 0đ trước giao dịch đầu tiên.
+  useEffect(() => {
+    if (!ready || (user && plusCloudState !== 'synced') || plus.vibOpeningFixV1) return;
+    const vib = data.cards.find(c => /vib/i.test(`${c.name} ${c.bank || ''}`) && plus.openings?.[c.id]?.balance === 6_033_834);
+    const op = vib ? plus.openings[vib.id] : undefined;
+    if (!vib || !op || op.date < '2026-11-01') {
+      updatePlus({ vibOpeningFixV1: true });
+      return;
+    }
+    const first = data.records
+      .filter(r => r.accountId === vib.id && r.date)
+      .reduce((m, r) => (r.date < m ? r.date : m), op.date);
+    const d = new Date(first + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() - 1);
+    const date = d.toISOString().slice(0, 10);
+    updatePlus(prev => ({ vibOpeningFixV1: true, openings: { ...(prev.openings || {}), [vib.id]: { balance: 0, date, setAt: Date.now() } } }));
+    showToast('success', `Đã gỡ mốc đầu kỳ cũ của thẻ ${vib.name}`, `6.033.834 ₫ (chốt ${op.date.split('-').reverse().join('/')}) → 0 ₫ từ ${date.split('-').reverse().join('/')} · dư nợ sẽ tự tính lại`);
+  }, [ready, user, plusCloudState, plus.vibOpeningFixV1, plus.openings, data.cards]);
+
   // 1o) Dư nợ thẻ tín dụng = Số dư đầu kỳ + phát sinh sau mốc (gồm chi, hoàn tiền, cashback, khoản trả thẻ từ ví khác).
   //     Bản cũ chặn dư nợ ≥ 0 sau từng thao tác → khi dư nợ đang 0 mà ghi hoàn tiền / cashback thì phần đó bị "nuốt".
   //     Sau khi dữ liệu ổn định vài giây, nếu dư nợ đang lưu lệch so với sổ giao dịch → tự tính lại.
+  //     An toàn: chỉ chạy khi Sổ Plus (chứa mốc đầu kỳ) đã tải xong từ đám mây, và BỎ QUA thẻ có giao dịch
+  //     ghi lùi trước mốc sau khi mốc được đặt (mốc có thể đã cũ → tính lại sẽ làm hụt dư nợ).
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || (user && plusCloudState !== 'synced')) return;
+    const del = plus.deletedTxIds || {};
     const timer = window.setTimeout(() => {
       data.cards.forEach(c => {
         const op = plus.openings?.[c.id];
         if (!op) return;
+        const backfilled = data.records.some(
+          r =>
+            r.accountId === c.id &&
+            (r.date || '') <= op.date &&
+            (r.createdAt || 0) > (op.setAt || 0) &&
+            !(del[r.id] !== undefined && (r.createdAt || 0) <= del[r.id])
+        );
+        if (backfilled) return;
         // Đám mây chỉ cho lưu dư nợ ≥ 0 (thẻ đang dư có → 0)
         const should = Math.max(0, Math.round(derivedBalance(data, c.id, op, plus.deletedTxIds)));
         const stored = Math.round(Number(c.currentBalance) || 0);
@@ -289,7 +320,7 @@ export const RecurringEngine: React.FC = () => {
       });
     }, 4000);
     return () => window.clearTimeout(timer);
-  }, [ready, data.cards, data.records, plus.openings, plus.deletedTxIds]);
+  }, [ready, user, plusCloudState, data.cards, data.records, plus.openings, plus.deletedTxIds]);
 
   // 1n) MỘT LẦN: khoản Claude Pro 19/12/2026 trên thẻ VIB bị ghi nhầm 579.275đ (số của dòng 19/11 đã khớp sao kê)
   //     → trả về 600.000đ tạm tính, chờ sao kê T01/2027 xác nhận tỷ giá & phí ngoại tệ.

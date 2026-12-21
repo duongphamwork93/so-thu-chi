@@ -85,6 +85,7 @@ export interface PlusData {
   categoryCapsResetV2: boolean;
   /** Đã khôi phục khoản Claude Pro 19/12/2026 về 600.000đ (chờ sao kê T01/2027) */
   claudeDec2026FixV1?: boolean;
+  vibOpeningFixV1?: boolean;
   /** Phương án cân bằng: chi 26tr, tiết kiệm 46% */
   familyPlanV5Applied: boolean;
   /** Trần thẻ VIB 6tr · HSBC 4tr · Tech Visa 3tr */
