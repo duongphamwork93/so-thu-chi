@@ -52,6 +52,7 @@ import { showToast } from '../../utils/toast';
 import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailView';
 import { SavingsDeposit } from '../../types/finance';
 import { getCardCycleSpending, getCardStatementSummary } from '../../utils/creditCardStatement';
+import { notesCardName } from '../../utils/openings';
 
 interface AssetsViewProps {
   onOpenAddAsset: (type: AssetCategoryType) => void;
@@ -814,6 +815,10 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
             .map(card => {
               const usagePct = card.limit > 0 ? Math.round((card.currentBalance / card.limit) * 100) : 0;
               const txCount = data.records.filter(r => r.accountId === card.id).length;
+              // Lần "Thanh toán thẻ" ghi ở ví nguồn (không nằm trong thẻ nhưng có trong file Excel xuất của thẻ)
+              const payCount = data.records.filter(
+                r => r.accountId !== card.id && r.type === 'out' && r.id.startsWith('tx_pay_') && notesCardName(r.note, card.name)
+              ).length;
               const stmt = getCardStatementSummary(card, data.records, undefined, plus.stmtOverrides);
               const selfLimit = plus.cardSelfLimits[card.id] || 0;
               const limitCycle = getCardCycleLimitSpending(card, data.records, plus.stmtOverrides, todayIso());
@@ -856,8 +861,11 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                         <p className="text-xs text-slate-400">
                           Sao kê ngày {card.statementDay} • Hạn trả ngày {card.dueDay}
                           {' · '}
-                          <span className="text-sky-600 dark:text-sky-400 font-semibold">
-                            {txCount} giao dịch ›
+                          <span
+                            className="text-sky-600 dark:text-sky-400 font-semibold"
+                            title={payCount ? `${txCount} giao dịch ghi trên thẻ + ${payCount} lần thanh toán thẻ ghi từ tài khoản khác (file Excel của thẻ có ${txCount + payCount} dòng)` : undefined}
+                          >
+                            {txCount} giao dịch{payCount ? ` + ${payCount} lần trả thẻ` : ''} ›
                           </span>
                         </p>
                       </div>

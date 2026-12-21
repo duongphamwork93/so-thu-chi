@@ -135,11 +135,8 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
       setCardName(assetData.name || '');
       setCardLimitStr(formatCurrencyInput(assetData.limit ?? 0));
       setCardBalStr(formatCurrencyInput(assetData.currentBalance ?? 0));
-      setCardStmtBalStr(
-        assetData.statementBalance !== undefined
-          ? formatCurrencyInput(assetData.statementBalance)
-          : ''
-      );
+      // Để trống: số chốt của app luôn tính từ sổ giao dịch; nhập số ngân hàng rồi bấm đối soát nếu lệch
+      setCardStmtBalStr('');
       setCardStmtDay(String(assetData.statementDay || 15));
       setCardDueDay(String(assetData.dueDay || 5));
       setCardSelfLimitStr(
@@ -224,14 +221,12 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
     } else if (assetType === 'card') {
       const limit = parseCurrencyInput(cardLimitStr);
       if (!cardName.trim() || limit <= 0 || !openDate) return;
-      const trimmedStmt = cardStmtBalStr.trim();
       updateCreditCard(assetData.id, {
         name: cardName.trim(),
         limit,
         ...(openingChanged ? { currentBalance: Math.max(0, Math.round(calc.current)) } : {}),
         statementDay: Number(cardStmtDay) || 15,
         dueDay: Number(cardDueDay) || 5,
-        ...(trimmedStmt !== '' ? { statementBalance: parseCurrencyInput(trimmedStmt) } : {}),
       });
       saveOpening();
       const selfLimit = parseCurrencyInput(cardSelfLimitStr);

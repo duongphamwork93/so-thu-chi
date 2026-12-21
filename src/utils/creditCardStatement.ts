@@ -1,6 +1,7 @@
 import { CreditCard, Transaction } from '../types/finance';
 import { getTodayDateString } from './formatters';
 import { addDays } from './period';
+import { countsAfterOpening, getOpening, notesCardName } from './openings';
 
 export type StatementOverrides = Record<string, 'current' | 'next'>;
 
@@ -141,26 +142,49 @@ export function getStatementDueDate(statementDateStr: string, dueDay: number): s
 }
 
 /**
- * Estimates the exact card balance at the end of latestStatementDate by backing out
- * transactions recorded strictly after latestStatementDate up to todayStr.
+ * Phát sinh của thẻ SAU ngày chốt (kể cả giao dịch ghi trước cho ngày tương lai) — tính thẳng từ sổ giao dịch:
+ * - net: thay đổi dư nợ (chi +, hoàn/thu/trả thẻ −)
+ * - paid: tiền đã trả thẻ (nút "Thanh toán thẻ" ghi ở ví nguồn, hoặc khoản "Trả nợ" ghi thẳng vào thẻ)
+ * Giao dịch nằm trong Số dư đầu kỳ (trước/bằng ngày chốt đầu kỳ) không tính.
+ */
+export function cardActivityAfter(
+  card: Pick<CreditCard, 'id' | 'name'>,
+  records: Transaction[],
+  afterDate: string
+): { net: number; paid: number } {
+  const op = getOpening(card.id);
+  let net = 0;
+  let paid = 0;
+  for (const r of records) {
+    if (!r.date || r.date <= afterDate) continue;
+    const own = r.accountId === card.id;
+    const payFromWallet = !own && r.type === 'out' && r.id.startsWith('tx_pay_') && notesCardName(r.note, card.name);
+    if (!own && !payFromWallet) continue;
+    if (!countsAfterOpening(op, r.date, r.createdAt)) continue;
+    const amt = Number(r.amount) || 0;
+    if (payFromWallet) {
+      net -= amt;
+      paid += amt;
+      continue;
+    }
+    net += r.type === 'out' ? amt : -amt;
+    if (r.type === 'in' && r.cat === 'tra_no') paid += amt;
+  }
+  return { net, paid };
+}
+
+/**
+ * Dư nợ thẻ tại hết ngày chốt sao kê = dư nợ hiện tại − mọi phát sinh sau ngày chốt.
+ * Luôn tính lại từ sổ giao dịch nên tự khớp sau khi thêm / sửa / xoá / đồng bộ file.
  */
 export function computeStatementSnapshot(
   card: CreditCard,
   records: Transaction[],
   latestStatementDate: string,
-  todayStr?: string
+  _todayStr?: string
 ): number {
-  const today = todayStr || getTodayDateString();
-  let postStatementNet = 0;
-
-  for (const r of records) {
-    if (r.accountId !== card.id || !r.date) continue;
-    if (r.date > latestStatementDate && r.date <= today) {
-      postStatementNet += r.type === 'out' ? r.amount : -r.amount;
-    }
-  }
-
-  return Math.max(0, Math.round((card.currentBalance || 0) - postStatementNet));
+  const { net } = cardActivityAfter(card, records, latestStatementDate);
+  return Math.max(0, Math.round((card.currentBalance || 0) - net));
 }
 
 export function formatShortDayMonth(dateStr: string): string {
@@ -211,22 +235,22 @@ export function getCardStatementSummary(
   const isCurrentCycleRecorded =
     card.lastStatementDate === latestStatementDate && card.statementBalance !== undefined;
 
-  const baseStatementBalance = isCurrentCycleRecorded
-    ? Math.max(0, Number(card.statementBalance) || 0)
-    : computeStatementSnapshot(card, records, latestStatementDate, today);
+  // Số chốt & số đã trả luôn tính từ sổ giao dịch (không dùng số lưu sẵn lúc tự chốt — số đó bị "đóng băng"
+  // và không theo kịp khi nhập / sửa / xoá / đồng bộ giao dịch sau ngày chốt).
+  const activity = cardActivityAfter(card, records, latestStatementDate);
+  const baseStatementBalance = Math.max(0, Math.round((card.currentBalance || 0) - activity.net));
   const statementBalance = Math.max(
     0,
     baseStatementBalance + computeOverrideShift(card, records, latestStatementDate, overrides)
   );
 
-  const paidAmount = isCurrentCycleRecorded
-    ? Math.max(0, Number(card.statementPaidAmount) || 0)
-    : 0;
+  const paidAmount = Math.max(0, Math.round(activity.paid));
 
   const unpaidRaw = Math.max(0, statementBalance - paidAmount);
   // Remaining due cannot exceed current total debt on the card
   const remainingDue = Math.min(unpaidRaw, Math.max(0, card.currentBalance || 0));
   const isPaidInFull = statementBalance > 0 && remainingDue === 0;
+  // Luôn khớp: Cần thanh toán theo sao kê + Chi mới kỳ sau = Dư nợ hiện tại
   const postStatementSpending = Math.max(0, (card.currentBalance || 0) - remainingDue);
   const recommendedPaymentAmount =
     remainingDue > 0 ? remainingDue : Math.max(0, card.currentBalance || 0);

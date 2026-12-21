@@ -21,7 +21,7 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring } = useFinance();
+  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring, updateTransaction } = useFinance();
   const { plus, updatePlus, plusCloudState } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -269,6 +269,30 @@ export const RecurringEngine: React.FC = () => {
     }
     updatePlus({ debtRepaymentExcludedV1: true });
   }, [ready, plus.debtRepaymentExcludedV1]);
+
+  // 1n) MỘT LẦN: khoản Claude Pro 19/12/2026 trên thẻ VIB bị ghi nhầm 579.275đ (số của dòng 19/11 đã khớp sao kê)
+  //     → trả về 600.000đ tạm tính, chờ sao kê T01/2027 xác nhận tỷ giá & phí ngoại tệ.
+  //     Không đụng dòng đồng bộ từ file (mã …_bk_…) như "Mua Hàng / ANTHROPIC* CLAUDE SUB" 19/11 & phí ngoại tệ.
+  useEffect(() => {
+    if (!ready || plus.claudeDec2026FixV1) return;
+    const vibIds = new Set(data.cards.filter(c => removeVietnameseAccents(c.name).toLowerCase().includes('vib')).map(c => c.id));
+    const wrong = data.records.filter(
+      r =>
+        r.accountId &&
+        vibIds.has(r.accountId) &&
+        r.type === 'out' &&
+        r.date === '2026-12-19' &&
+        Math.round(r.amount) === 579_275 &&
+        !r.id.includes('_bk_') &&
+        removeVietnameseAccents(`${r.note || ''}`).toLowerCase().includes('claude')
+    );
+    wrong.forEach(r => updateTransaction(r.id, { amount: 600_000 }));
+    data.recs
+      .filter(r => removeVietnameseAccents(r.name).toLowerCase().includes('claude') && Math.round(r.amount) === 579_275)
+      .forEach(r => updateRecurring(r.id, { amount: 600_000 }));
+    updatePlus({ claudeDec2026FixV1: true });
+    if (wrong.length) showToast('info', 'Đã trả khoản Claude Pro 19/12 về 600.000đ', 'Tạm tính — chờ sao kê T01/2027 xác nhận tỷ giá & phí ngoại tệ.');
+  }, [ready, plus.claudeDec2026FixV1]);
 
   // 1k) MỘT LẦN: đặt lại bộ trần chi tiêu chuẩn (tổng 31,2tr = 65% thu nhập, giữ 35% tiết kiệm)
   useEffect(() => {

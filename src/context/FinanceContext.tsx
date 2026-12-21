@@ -30,6 +30,7 @@ import {
 import { formatVND, getCurrentMonthString, getTodayDateString, shiftMonthString } from '../utils/formatters';
 import { findManualPayment } from '../utils/recurringMatch';
 import {
+  cardActivityAfter,
   computeStatementSnapshot,
   getCardStatementSummary,
   getLatestStatementDate,
@@ -1560,11 +1561,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const bal = Math.round(isCardT ? Math.max(0, finalBalance) : finalBalance);
       const byDateDesc = (a: Transaction, b: Transaction) =>
         (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0);
+      // Thẻ: làm mới luôn số chốt sao kê kỳ gần nhất theo sổ giao dịch mới (không giữ số tự chốt cũ)
+      const nextRecords = [...txs, ...snapshot.records.filter(r => !drop.has(r.id))];
+      const tCard = snapshot.cards.find(c => c.id === targetId);
+      const stmtDate = tCard ? getLatestStatementDate(tCard.statementDay, getTodayDateString()) : '';
+      const stmtBal = tCard ? computeStatementSnapshot({ ...tCard, currentBalance: bal }, nextRecords, stmtDate) : 0;
+      const stmtPaid = tCard ? cardActivityAfter(tCard, nextRecords, stmtDate).paid : 0;
+      const cardPatch = { currentBalance: bal, statementBalance: stmtBal, statementPaidAmount: stmtPaid, lastStatementDate: stmtDate };
       const apply = (prev: StorageData): StorageData => ({
         ...prev,
         records: [...txs, ...prev.records.filter(r => !drop.has(r.id))].sort(byDateDesc),
         accts: isAccT ? prev.accts.map(a => (a.id === targetId ? { ...a, balance: bal } : a)) : prev.accts,
-        cards: isCardT ? prev.cards.map(c => (c.id === targetId ? { ...c, currentBalance: bal } : c)) : prev.cards,
+        cards: isCardT ? prev.cards.map(c => (c.id === targetId ? { ...c, ...cardPatch } : c)) : prev.cards,
       });
       dataRef.current = apply(dataRef.current);
       setData(prev => apply(prev));
@@ -1577,7 +1585,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         ops.push(b =>
           b.update(
             doc(db, 'users', uid, isCardT ? 'cards' : 'accounts', sanitizeId(targetId)),
-            isCardT ? { currentBalance: bal, updatedAt: serverTimestamp() } : { balance: bal, updatedAt: serverTimestamp() }
+            isCardT ? { ...cardPatch, updatedAt: serverTimestamp() } : { balance: bal, updatedAt: serverTimestamp() }
           )
         );
         for (let i = 0; i < ops.length; i += 400) {
@@ -2147,7 +2155,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             type: diff > 0 ? 'out' : 'in',
             cat: diff > 0 ? 'phi_chuyen_khoan' : 'hoan_tien',
             amount: Math.abs(diff),
-            date: todayStr,
+            // Thuộc kỳ sao kê vừa chốt → ghi đúng ngày chốt để số chốt (tính từ sổ) khớp ngân hàng
+            date: latestStmtDate,
             note:
               diff > 0
                 ? `Điều chỉnh sao kê ${card.name}: phí/lãi ngân hàng`
