@@ -228,6 +228,7 @@ export function parseSyncWorkbook(sheets: { name: string; rows: string[][] }[]):
 export type SyncStatus =
   | 'new' // THÊM MỚI chưa có
   | 'dupRef' // THÊM MỚI đã có đúng mã đối chiếu → bỏ qua
+  | 'refresh' // THÊM MỚI đã có mã nhưng file mới đổi danh mục / trạng thái / số tiền → cập nhật dòng cũ
   | 'maybeDup' // THÊM MỚI trùng ngày + số tiền (vẫn tick)
   | 'match' // SỬA / XÓA tìm được đúng 1 giao dịch
   | 'synced' // SỬA đã đồng bộ (mã đã gắn & giá trị đã đúng)
@@ -296,7 +297,16 @@ export function planSync(
     const fallback = row.type === 'in' ? 'thu_khac' : 'khac';
     const base = { row, candidates: [] as Transaction[], catKey: found || fallback, catMissing: row.action !== 'delete' && !found };
     if (row.action === 'add') {
-      if (byRef.has(row.ref)) return { ...base, status: 'dupRef' as const, matchTx: byRef.get(row.ref), defaultSel: false };
+      const had = byRef.get(row.ref);
+      if (had) {
+        const differs =
+          (found !== undefined && had.cat !== found) ||
+          Boolean(had.excludeFromReport) !== row.exclude ||
+          Math.round(had.amount) !== row.amount ||
+          had.date !== row.date ||
+          had.type !== row.type;
+        return { ...base, status: differs ? ('refresh' as const) : ('dupRef' as const), matchTx: had, defaultSel: differs };
+      }
       const maybe = alive.find(r => r.date === row.date && sameSide(r, row.type === 'out' ? 0 : row.amount, row.type === 'out' ? row.amount : 0));
       return { ...base, status: maybe ? ('maybeDup' as const) : ('new' as const), maybeTx: maybe, defaultSel: true };
     }
@@ -389,6 +399,8 @@ export interface SyncChanges {
   edited: string[];
   deleted: string[];
   added: number;
+  /** Dòng đã có được cập nhật theo file mới (danh mục / trạng thái…) */
+  updated: number;
   skippedDup: number;
   /** Dư nợ (số dư) tính đến hết một ngày + số dòng phát sinh */
   at: (date: string) => { balance: number; count: number };
@@ -409,6 +421,7 @@ export function buildSyncChanges(
   const edited: string[] = [];
   const deletedCodes: string[] = [];
   let added = 0;
+  let updated = 0;
   let skippedDup = 0;
   const newOpening: OpeningBalance | undefined =
     sel.opening && file.opening
@@ -431,6 +444,25 @@ export function buildSyncChanges(
     const cat = sel.cats[i] || p.catKey;
     if (r.action === 'add') {
       if (p.status === 'dupRef') return;
+      if (p.status === 'refresh' && p.matchTx) {
+        // Giữ ghi chú hiện có (có thể bạn đã sửa), cập nhật phần còn lại theo file
+        const { id: _oid, createdAt: oc, ...keep } = p.matchTx;
+        removeIds.push(p.matchTx.id);
+        txs.push({
+          ...keep,
+          id: mkId(r.type, r.ref),
+          type: r.type,
+          cat,
+          amount: r.amount,
+          date: r.date,
+          accountId: targetId,
+          excludeFromReport: r.exclude,
+          bankRef: r.ref,
+          createdAt: oc ?? ctx.now + k++,
+        });
+        updated++;
+        return;
+      }
       const note = sel.pendingTag && r.pending && !r.note.includes(sel.pendingTag) ? `${r.note} ${sel.pendingTag}` : r.note;
       // Dòng đúng ngày chốt: ghi thời điểm trước mốc để luôn "đã gói trong số đầu kỳ"
       const createdAt = effOp.setAt && r.date === effOp.date ? effOp.setAt - 1000 + k : ctx.now + k;
@@ -494,5 +526,5 @@ export function buildSyncChanges(
     });
     return { balance, count };
   };
-  return { removeIds, txs, newOpening, finalBalance, edited, deleted: deletedCodes, added, skippedDup, at };
+  return { removeIds, txs, newOpening, finalBalance, edited, deleted: deletedCodes, added, updated, skippedDup, at };
 }

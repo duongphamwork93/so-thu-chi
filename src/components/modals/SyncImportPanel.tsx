@@ -19,6 +19,7 @@ interface Summary {
   edited: string[];
   deleted: string[];
   added: number;
+  updated: number;
   skippedDup: number;
   balance: number;
   isCard: boolean;
@@ -120,6 +121,7 @@ export const SyncImportPanel: React.FC<{ file: SyncFile; fileName: string; onDon
           • Đã xóa {summary.deleted.length} dòng{summary.deleted.length ? `: ${summary.deleted.join(', ')}` : ''}
         </p>
         <p>• Đã thêm {summary.added} dòng mới</p>
+        {summary.updated > 0 && <p>• Đã cập nhật {summary.updated} dòng có sẵn theo file mới (danh mục / trạng thái)</p>}
         <p>• Bỏ qua {summary.skippedDup} dòng đã có (trùng mã đối chiếu)</p>
         <p className="font-bold">
           • {summary.isCard ? 'Dư nợ' : 'Số dư'} mới: <span className="money-mask">{formatVND(summary.balance)}</span>
@@ -154,7 +156,8 @@ export const SyncImportPanel: React.FC<{ file: SyncFile; fileName: string; onDon
       : '';
   const catWarn = plan ? plan.rows.filter((p, i) => sel.rows[i] && p.catMissing && !sel.cats[i]).length : 0;
   const dupWarn = plan ? plan.rows.filter((p, i) => sel.rows[i] && (p.status === 'maybeDup' || p.twin)).length : 0;
-  const selAdds = adds.filter(x => sel.rows[x.i]);
+  const selAdds = adds.filter(x => sel.rows[x.i] && x.p.status !== 'refresh');
+  const nRefresh = adds.filter(x => sel.rows[x.i] && x.p.status === 'refresh').length;
   const sumC = selAdds.reduce((s, x) => s + x.p.row.credit, 0);
   const sumN = selAdds.reduce((s, x) => s + x.p.row.debit, 0);
   const atCut = changes && cutoff ? changes.at(cutoff) : null;
@@ -179,13 +182,14 @@ export const SyncImportPanel: React.FC<{ file: SyncFile; fileName: string; onDon
         edited: changes.edited,
         deleted: changes.deleted,
         added: changes.added,
+        updated: changes.updated,
         skippedDup: changes.skippedDup,
         balance: target.isCard ? Math.max(0, changes.finalBalance) : changes.finalBalance,
         isCard: target.isCard,
         target: target.name,
       };
       setSummary(res);
-      showToast('success', 'Đã đồng bộ dữ liệu', `${target.name}: sửa ${res.edited.length}, xóa ${res.deleted.length}, thêm ${res.added}`);
+      showToast('success', 'Đã đồng bộ dữ liệu', `${target.name}: sửa ${res.edited.length}, xóa ${res.deleted.length}, thêm ${res.added}${res.updated ? `, cập nhật ${res.updated}` : ''}`);
     } catch (e: any) {
       updatePlus({ openings: prevOpenings });
       showToast('danger', 'Đồng bộ thất bại — đã khôi phục như cũ', e?.message || '');
@@ -481,6 +485,16 @@ export const SyncImportPanel: React.FC<{ file: SyncFile; fileName: string; onDon
                         <span className="flex flex-wrap gap-1 mt-0.5">
                           <span className={`${badge} ${r.pending ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{r.period}</span>
                           {r.exclude && <span className={`${badge} bg-slate-200 text-slate-600`}>Loại trừ khỏi báo cáo</span>}
+                          {p.status === 'refresh' && p.matchTx && (
+                            <span className={`${badge} bg-sky-100 text-sky-800`}>
+                              Đã có · sẽ CẬP NHẬT
+                              {p.matchTx.cat !== (sel.cats[i] || p.catKey) &&
+                                ` danh mục “${categoryMap[p.matchTx.cat]?.name || p.matchTx.cat}” → “${categoryMap[sel.cats[i] || p.catKey]?.name || r.catName}”`}
+                              {Boolean(p.matchTx.excludeFromReport) !== r.exclude && ` · ${r.exclude ? 'Loại trừ' : 'Tính vào ngân sách'}`}
+                              {Math.round(p.matchTx.amount) !== r.amount && ` · ${formatVND(p.matchTx.amount)} → ${formatVND(r.amount)}`}
+                              {p.matchTx.date !== r.date && ` · ngày ${dmy(p.matchTx.date)} → ${dmy(r.date)}`}
+                            </span>
+                          )}
                           {p.status === 'dupRef' && <span className={`${badge} bg-green-100 text-green-700`}>Đã có (trùng mã đối chiếu) — bỏ qua</span>}
                           {p.status === 'maybeDup' && (
                             <span className={`${badge} bg-amber-100 text-amber-700`}>Nghi trùng ngày/tiền: “{(p.maybeTx?.note || '').slice(0, 40)}” — vẫn giữ tick</span>
@@ -515,6 +529,7 @@ export const SyncImportPanel: React.FC<{ file: SyncFile; fileName: string; onDon
           <div className="sticky bottom-0 -mx-1 px-1 pt-1.5 pb-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur space-y-1.5" aria-label="Tổng kết đồng bộ">
             <div className="px-2 text-[10.5px] tabular-nums leading-snug text-slate-600 dark:text-slate-300">
               <p>
+                {nRefresh > 0 && <b className="text-sky-700">Cập nhật {nRefresh} dòng có sẵn · </b>}
                 Thêm {selAdds.length} · <span className="money-mask text-green-700">Có {formatVND(sumC)}</span> · <span className="money-mask text-rose-700">Nợ {formatVND(sumN)}</span>
                 {catWarn > 0 && <span className="text-amber-700 font-bold"> · {catWarn} thiếu danh mục</span>}
                 {dupWarn > 0 && <span className="text-amber-700 font-bold"> · {dupWarn} nghi trùng</span>}
