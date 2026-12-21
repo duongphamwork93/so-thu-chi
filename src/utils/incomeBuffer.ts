@@ -129,7 +129,8 @@ export function computeIncomeBuffer(params: {
         const autoTx = data.records.find(t => t.id === recTxId(r.id, monthKey));
         const paid = autoTx || findManualPayment(r, monthKey, data.records); // tự ghi, hoặc bạn đã tự chuyển khoản
         if (paid) {
-          paidItems.push({ label: r.name, amount: paid.amount, paidDate: paid.date });
+          const fee = autoTx ? data.records.find(t => t.id === `${autoTx.id}_fx`)?.amount || 0 : 0;
+          paidItems.push({ label: r.name, amount: paid.amount + fee, paidDate: paid.date });
           continue;
         }
         if (existing.has(recTxId(r.id, monthKey))) continue;

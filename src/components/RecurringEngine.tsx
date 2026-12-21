@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useFinance, recurringDueDate, isDebtRepayment } from '../context/FinanceContext';
 import { usePlus } from '../context/PlusContext';
 import { removeVietnameseAccents } from '../constants/categories';
+import { computeFx, DEFAULT_FX_FEE_RATE } from '../utils/fx';
 import { derivedBalance } from '../utils/openings';
 import { formatVND, getTodayDateString } from '../utils/formatters';
 import { showToast } from '../utils/toast';
@@ -22,7 +23,7 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring, updateTransaction, updateCreditCard } = useFinance();
+  const { data, syncStatus, addTransaction, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring, updateTransaction, updateCreditCard } = useFinance();
   const { plus, updatePlus, plusCloudState } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -290,6 +291,50 @@ export const RecurringEngine: React.FC = () => {
     updatePlus(prev => ({ vibOpeningFixV1: true, openings: { ...(prev.openings || {}), [vib.id]: { balance: 0, date, setAt: Date.now() } } }));
     showToast('success', `Đã gỡ mốc đầu kỳ cũ của thẻ ${vib.name}`, `6.033.834 ₫ (chốt ${op.date.split('-').reverse().join('/')}) → 0 ₫ từ ${date.split('-').reverse().join('/')} · dư nợ sẽ tự tính lại`);
   }, [ready, user, plusCloudState, plus.vibOpeningFixV1, plus.openings, data.cards]);
+
+  // 1q) MỘT LẦN: Claude Pro / ANTHROPIC* CLAUDE SUB trên thẻ VIB tính theo USD như sao kê 19/11/2026
+  //     (gốc 579.275đ + phí ngoại tệ 4,4% = 25.488đ). Kỳ 19/12/2026: 22,22 USD ~25.919đ/USD →
+  //     gốc 575.912đ + phí 25.340đ = 601.252đ (tạm tính chờ sao kê T01/2027). Không đụng 2 dòng 19/11.
+  useEffect(() => {
+    if (!ready || (user && plusCloudState !== 'synced') || plus.claudeFxDec2026V1) return;
+    const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
+    const vibIds = new Set(data.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
+    const onDay = data.records.filter(
+      r => r.accountId && vibIds.has(r.accountId) && r.type === 'out' && r.date === '2026-12-19' && !(plus.deletedTxIds || {})[r.id]
+    );
+    const isFee = (r: { note?: string }) => /phi giao dich ngoai te|ngoai te/.test(plain(r.note));
+    const main = onDay.find(r => !isFee(r) && /claude|anthropic/.test(plain(r.note)));
+    const fee = onDay.find(r => isFee(r));
+    // Tỷ giá suy từ chênh lệch dư nợ trên app VIB: 575.912 / 22,22 ≈ 25.918,64đ/USD (≈ 25.919)
+    const FX = { amountUsd: 22.22, exchangeRate: 25_918.64, fxFeeRate: DEFAULT_FX_FEE_RATE };
+    const BASE = 575_912;
+    const FEE = Math.round(BASE * FX.fxFeeRate); // 25.340
+    const claudeRecs = data.recs.filter(r => r.type === 'out' && /claude|anthropic/.test(plain(r.name)));
+    updatePlus(prev => {
+      const next = { ...(prev.recurringFx || {}) };
+      claudeRecs.forEach(r => (next[r.id] = FX));
+      return { claudeFxDec2026V1: true, recurringFx: next, fxLastRate: FX.exchangeRate };
+    });
+    const total = computeFx(FX.amountUsd, FX.exchangeRate, FX.fxFeeRate).totalVnd;
+    claudeRecs.forEach(r => r.amount !== total && updateRecurring(r.id, { amount: total }));
+    if (!main) return;
+    updateTransaction(main.id, {
+      amount: BASE,
+      cat: 'thue_bao',
+      note: 'Mua Hàng / ANTHROPIC* CLAUDE SUB (-22.22 USD, tạm tính) – tạm tính chờ sao kê T01/2027',
+    });
+    const feeNote = 'Phí Giao Dịch Ngoại Tệ (4,4% tạm tính - Claude Pro T12) – tạm tính chờ sao kê T01/2027';
+    // Ghi dòng phí sau khi dòng gốc đã cập nhật xong (tránh tính số dư thẻ trên bản cũ)
+    window.setTimeout(() => {
+      if (fee) updateTransaction(fee.id, { amount: FEE, cat: 'thue_bao', note: feeNote });
+      else addTransaction({ type: 'out', cat: 'thue_bao', amount: FEE, date: '2026-12-19', note: feeNote, accountId: main.accountId });
+    }, 1200);
+    showToast(
+      'success',
+      'Đã tách Claude Pro 19/12 theo USD',
+      `22,22 USD × ~25.919 = ${formatVND(BASE)} + phí ngoại tệ 4,4% ${formatVND(FEE)} = ${formatVND(BASE + FEE)} (tạm tính chờ sao kê T01/2027)`
+    );
+  }, [ready, user, plusCloudState, plus.claudeFxDec2026V1]);
 
   // 1o) Dư nợ thẻ tín dụng = Số dư đầu kỳ + phát sinh sau mốc (gồm chi, hoàn tiền, cashback, khoản trả thẻ từ ví khác).
   //     Bản cũ chặn dư nợ ≥ 0 sau từng thao tác → khi dư nợ đang 0 mà ghi hoàn tiền / cashback thì phần đó bị "nuốt".

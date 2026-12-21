@@ -10,6 +10,7 @@ import { getPeriodRange, PeriodRange } from '../utils/period';
 import { StorageData } from '../types/finance';
 import { removeVietnameseAccents } from '../constants/categories';
 import { normalizeOpenings, OpeningMap, setOpeningRegistry } from '../utils/openings';
+import { normalizeFxMap, setRecurringFxRegistry } from '../utils/fx';
 
 export const PLUS_STORAGE_KEY = 'sothuchi.plus.v1';
 
@@ -47,6 +48,7 @@ export function getDefaultPlus(): PlusData {
     cardLimitsV3Applied: false,
     checkpoints: [],
     openings: {},
+    recurringFx: {},
     deletedTxIds: {},
     draftCleanupV1Applied: false,
     manualPrices: {},
@@ -130,6 +132,9 @@ export function normalizePlus(raw: unknown): PlusData {
     categoryCapsResetV2: Boolean(raw.categoryCapsResetV2),
     claudeDec2026FixV1: Boolean(raw.claudeDec2026FixV1),
     vibOpeningFixV1: Boolean(raw.vibOpeningFixV1),
+    claudeFxDec2026V1: Boolean(raw.claudeFxDec2026V1),
+    recurringFx: normalizeFxMap(raw.recurringFx),
+    fxLastRate: Number(raw.fxLastRate) > 0 ? Number(raw.fxLastRate) : undefined,
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),
     cardLimitsV3Applied: Boolean(raw.cardLimitsV3Applied),
     checkpoints: normalizeCheckpoints(raw.checkpoints),
@@ -230,6 +235,7 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const cloudBlockedRef = useRef(false);
   // FinanceContext cần biết mốc đầu kỳ để không cộng/trừ số dư cho giao dịch cũ hơn mốc
   setOpeningRegistry(plus.openings);
+  setRecurringFxRegistry(plus.recurringFx);
 
   useEffect(() => {
     try {

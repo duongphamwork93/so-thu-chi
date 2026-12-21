@@ -8,6 +8,8 @@ import { classifyJar, JAR_META } from '../../utils/jars';
 import { formatVND, getTodayDateString } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
 import { showToast } from '../../utils/toast';
+import { usePlus } from '../../context/PlusContext';
+import { computeFx, DEFAULT_FX_FEE_RATE, DEFAULT_USD_RATE, fmtPct, fmtRate, fmtUsd, parseRate, parseUsd } from '../../utils/fx';
 
 interface RecurringManagerModalProps {
   isOpen: boolean;
@@ -24,6 +26,11 @@ interface Draft {
   cat: string;
   active: boolean;
   postThisMonth: boolean;
+  /** Khoản tính bằng USD: Gốc = USD × tỷ giá, Phí ngoại tệ = Gốc × % phí */
+  fxOn: boolean;
+  usdStr: string;
+  rateStr: string;
+  feePctStr: string;
 }
 
 const shortDate = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
@@ -40,6 +47,12 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
     postRecurring,
   } = useFinance();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const { plus, updatePlus } = usePlus();
+  const fxDefaults = { fxOn: false, usdStr: '', rateStr: fmtRate(plus.fxLastRate || DEFAULT_USD_RATE), feePctStr: '4,4' };
+  const pctOf = (s: string) => (Number((s || '').replace(',', '.')) || 0) / 100;
+  const draftFx = draft?.fxOn
+    ? computeFx(parseUsd(draft.usdStr), parseRate(draft.rateStr), pctOf(draft.feePctStr))
+    : null;
 
   const todayStr = getTodayDateString();
   const monthKey = todayStr.slice(0, 7);
@@ -81,10 +94,21 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
       cat: 'giai_tri',
       active: true,
       postThisMonth: false,
+      ...fxDefaults,
     });
 
-  const openEdit = (rec: RecurringItem) =>
+  const openEdit = (rec: RecurringItem) => {
+    const fx = plus.recurringFx?.[rec.id];
     setDraft({
+      ...fxDefaults,
+      ...(fx
+        ? {
+            fxOn: true,
+            usdStr: fmtUsd(fx.amountUsd),
+            rateStr: fmtRate(fx.exchangeRate),
+            feePctStr: String(+(fx.fxFeeRate * 100).toFixed(2)).replace('.', ','),
+          }
+        : {}),
       id: rec.id,
       type: rec.type,
       name: rec.name,
@@ -95,10 +119,20 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
       active: rec.autoRecord !== false,
       postThisMonth: false,
     });
+  };
 
   const saveDraft = () => {
     if (!draft) return;
-    const amount = parseCurrencyInput(draft.amountStr);
+    const fxCfg =
+      draft.fxOn && draft.type === 'out'
+        ? { amountUsd: parseUsd(draft.usdStr), exchangeRate: parseRate(draft.rateStr), fxFeeRate: pctOf(draft.feePctStr) }
+        : null;
+    if (fxCfg && !(fxCfg.amountUsd > 0 && fxCfg.exchangeRate > 0)) {
+      showToast('warning', 'Thiếu số USD hoặc tỷ giá', 'Nhập số tiền USD và tỷ giá VND/USD.');
+      return;
+    }
+    // Khoản ngoại tệ: số mặc định = Tổng thực trả (gốc + phí) để dự báo chi tiêu đúng
+    const amount = fxCfg ? computeFx(fxCfg.amountUsd, fxCfg.exchangeRate, fxCfg.fxFeeRate).totalVnd : parseCurrencyInput(draft.amountStr);
     const day = Math.min(31, Math.max(1, Number(draft.day) || 1));
     if (!draft.name.trim() || amount <= 0) {
       showToast('warning', 'Thiếu thông tin', 'Nhập tên khoản và số tiền lớn hơn 0.');
@@ -116,15 +150,24 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
     };
     const dueThisMonth = recurringDueDate(day, monthKey) <= todayStr;
 
+    const saveFx = (id: string) =>
+      updatePlus(prev => {
+        const next = { ...(prev.recurringFx || {}) };
+        if (fxCfg) next[id] = fxCfg;
+        else delete next[id];
+        return { recurringFx: next, ...(fxCfg ? { fxLastRate: fxCfg.exchangeRate } : {}) };
+      });
     if (draft.id) {
       updateRecurring(draft.id, payload);
-      showToast('success', `Đã lưu "${payload.name}"`);
+      if (fxCfg || plus.recurringFx?.[draft.id]) saveFx(draft.id);
+      showToast('success', `Đã lưu "${payload.name}"`, fxCfg ? `Mỗi kỳ ghi 2 dòng: gốc ${formatVND(computeFx(fxCfg.amountUsd, fxCfg.exchangeRate, fxCfg.fxFeeRate).baseVnd)} + phí ngoại tệ ${fmtPct(fxCfg.fxFeeRate)}` : undefined);
     } else {
-      addRecurring({
+      const created = addRecurring({
         ...payload,
         // Ngày trừ tháng này đã qua mà không chọn "ghi luôn" → bắt đầu tự ghi từ tháng sau
         lastRecorded: dueThisMonth && !draft.postThisMonth ? monthKey : undefined,
       });
+      if (fxCfg) saveFx(created.id);
       showToast(
         'success',
         `Đã thêm "${payload.name}"`,
@@ -223,6 +266,15 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
                     <CategoryIcon catKey={rec.cat} size="md" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{rec.name}</p>
+                      {plus.recurringFx?.[rec.id] && (() => {
+                        const f = plus.recurringFx[rec.id];
+                        const c = computeFx(f.amountUsd, f.exchangeRate, f.fxFeeRate);
+                        return (
+                          <p className="text-[11px] text-violet-700 dark:text-violet-300 font-semibold truncate">
+                            💱 {fmtUsd(f.amountUsd)} USD × {fmtRate(f.exchangeRate)} = {formatVND(c.baseVnd)} + phí {fmtPct(f.fxFeeRate)} {formatVND(c.fxFeeVnd)}
+                          </p>
+                        );
+                      })()}
                       <p className="text-[11px] text-slate-500 truncate">
                         Ngày {rec.dayOfMonth} · {sourceName(rec.accountId)} · {categoryMap[rec.cat]?.shortName || rec.cat} ·{' '}
                         <strong>{jarLabel(rec.type, rec.cat)}</strong>
@@ -339,11 +391,12 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className={labelClass}>Số tiền mặc định (₫)</label>
+              <label className={labelClass}>{draft.fxOn ? 'Tổng thực trả (tự tính)' : 'Số tiền mặc định (₫)'}</label>
               <input
                 className={inputClass}
                 inputMode="numeric"
-                value={draft.amountStr}
+                readOnly={draft.fxOn}
+                value={draftFx ? formatCurrencyInput(draftFx.totalVnd) : draft.amountStr}
                 onChange={e => setDraft({ ...draft, amountStr: formatCurrencyInput(e.target.value) })}
                 placeholder="600.000"
               />
@@ -359,6 +412,58 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
               </select>
             </div>
           </div>
+
+          {draft.type === 'out' && (
+            <div className="p-3 rounded-2xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 space-y-2">
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">💱 Khoản trả bằng ngoại tệ (USD)</span>
+                <input
+                  type="checkbox"
+                  className="w-5 h-5 accent-violet-600"
+                  checked={draft.fxOn}
+                  onChange={e => setDraft({ ...draft, fxOn: e.target.checked })}
+                  aria-label="Khoản ngoại tệ"
+                />
+              </label>
+              {draft.fxOn && (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className={labelClass}>Số USD</label>
+                      <input className={inputClass} inputMode="decimal" value={draft.usdStr} onChange={e => setDraft({ ...draft, usdStr: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="22,22" aria-label="Số USD" />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Tỷ giá (đ/USD)</label>
+                      <input className={inputClass} inputMode="numeric" value={draft.rateStr} onChange={e => setDraft({ ...draft, rateStr: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="25.919" aria-label="Tỷ giá" />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Phí ngoại tệ %</label>
+                      <input className={inputClass} inputMode="decimal" value={draft.feePctStr} onChange={e => setDraft({ ...draft, feePctStr: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="4,4" aria-label="Phí ngoại tệ phần trăm" />
+                    </div>
+                  </div>
+                  {draftFx && (
+                    <div className="grid grid-cols-3 gap-1 text-center text-[11px]" aria-label="Xem trước quy đổi">
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900">
+                        <p className="text-slate-500">Gốc VND</p>
+                        <p className="font-extrabold tabular-nums">{formatVND(draftFx.baseVnd)}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900">
+                        <p className="text-slate-500">+ Phí {fmtPct(pctOf(draft.feePctStr))}</p>
+                        <p className="font-extrabold tabular-nums">{formatVND(draftFx.fxFeeVnd)}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-violet-600 text-white">
+                        <p className="opacity-80">= Tổng thực trả</p>
+                        <p className="font-extrabold tabular-nums">{formatVND(draftFx.totalVnd)}</p>
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-[10px] text-slate-500">
+                    Mỗi kỳ app tự ghi 2 dòng giống sao kê: “{draft.name || 'Tên khoản'} (-USD, tạm tính)” và “Phí Giao Dịch Ngoại Tệ”. Khi có sao kê, sửa số tiền 2 dòng đó cho khớp ngân hàng; sửa tỷ giá ở đây cho các kỳ sau.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
 
           <div>
             <label className={labelClass}>Nguồn tiền {draft.type === 'out' ? 'bị trừ' : 'nhận'}</label>

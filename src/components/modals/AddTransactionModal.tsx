@@ -40,6 +40,7 @@ import { getCardCycleLimitSpending, selfLimitLevel } from '../../utils/cardSelfL
 import { parseQuickText } from '../../utils/quickParse';
 import { evaluateSpendNotices } from '../../utils/spendGuard';
 import { showToast } from '../../utils/toast';
+import { computeFx, DEFAULT_FX_FEE_RATE, DEFAULT_USD_RATE, fmtPct, fmtRate, fmtUsd, parseRate, parseUsd } from '../../utils/fx';
 
 interface AddTransactionModalProps {
   isOpen: boolean;
@@ -66,8 +67,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   initialMode = 'receipt',
   initialFiles,
 }) => {
-  const { addTransaction, updateSettings, data, allExpenseCategories, allIncomeCategories, categoryMap } = useFinance();
-  const { plus } = usePlus();
+  const { addTransaction, importBankItems, updateSettings, data, allExpenseCategories, allIncomeCategories, categoryMap } = useFinance();
+  const { plus, updatePlus } = usePlus();
+  // Khoản trả bằng USD: Gốc = USD × tỷ giá, Phí ngoại tệ = Gốc × % phí → ghi 2 dòng
+  const [fxOn, setFxOn] = useState(false);
+  const [usdStr, setUsdStr] = useState('');
+  const [fxRateStr, setFxRateStr] = useState('');
+  const [fxFeeStr, setFxFeeStr] = useState(String(DEFAULT_FX_FEE_RATE * 100).replace('.', ','));
 
   const [entryMode, setEntryMode] = useState<'manual' | 'receipt'>(initialMode);
   const [type, setType] = useState<TxType>(initialType);
@@ -132,6 +138,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setType(initialType);
     setSelectedCat(initialType === 'out' ? 'an_uong' : 'luong');
     setAmountStr('');
+    setFxOn(false);
+    setUsdStr('');
     setNote('');
     setBeneficiary('family');
     setTripName('');
@@ -232,7 +240,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     [data?.settings?.savedContacts]
   );
 
-  const currentAmountNum = parseCurrencyInput(amountStr) || parseVietnameseMoneyText(amountStr);
+  const fxRate = parseRate(fxRateStr) || plus.fxLastRate || DEFAULT_USD_RATE;
+  const fxFeeRate = (Number(fxFeeStr.replace(',', '.')) || 0) / 100;
+  const fxCalc = fxOn && type === 'out' ? computeFx(parseUsd(usdStr), fxRate, fxFeeRate) : null;
+  const currentAmountNum = fxCalc ? fxCalc.totalVnd : parseCurrencyInput(amountStr) || parseVietnameseMoneyText(amountStr);
   const guardrail = useBudgetGuardrail({ type: type === 'in' ? 'in' : 'out', cat: selectedCat, amount: type === 'refund' ? 0 : currentAmountNum, date });
 
   if (!isOpen || typeof document === 'undefined' || !document.body) return null;
@@ -352,7 +363,18 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       categoryMap,
       todayStr: getTodayDateString(),
     });
-    addTransaction(newTx);
+    if (fxCalc && fxCalc.baseVnd > 0) {
+      const usdNote = `-${fmtUsd(parseUsd(usdStr))} USD, tạm tính ~${fmtRate(fxRate)}đ/USD`;
+      const label = note.trim() || 'Khoản ngoại tệ';
+      importBankItems([
+        { kind: 'tx', tx: { ...newTx, amount: fxCalc.baseVnd, note: `${label} (${usdNote})` } },
+        ...(fxCalc.fxFeeVnd > 0
+          ? [{ kind: 'tx' as const, tx: { ...newTx, amount: fxCalc.fxFeeVnd, note: `Phí Giao Dịch Ngoại Tệ (${fmtPct(fxFeeRate)} tạm tính - ${label})` } }]
+          : []),
+      ]);
+      updatePlus({ fxLastRate: fxRate });
+      showToast('success', `Đã ghi ${formatVND(fxCalc.totalVnd)}`, `Gốc ${formatVND(fxCalc.baseVnd)} + phí ngoại tệ ${formatVND(fxCalc.fxFeeVnd)} · sửa lại khi có sao kê`);
+    } else addTransaction(newTx);
     notices.forEach(n => showToast(n.tone, n.title, n.message));
 
     // Save newly typed trip or contact into settings for 1-tap reuse
@@ -573,17 +595,57 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 type="text"
                 inputMode="numeric"
                 autoFocus
-                value={amountStr}
+                value={fxCalc ? formatCurrencyInput(fxCalc.totalVnd) : amountStr}
+                readOnly={Boolean(fxCalc)}
                 onChange={e => setAmountStr(formatCurrencyInput(e.target.value))}
                 placeholder="0"
                 className="w-full text-center text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white bg-transparent border-0 border-b-2 border-slate-200 dark:border-slate-700 focus:border-emerald-500 dark:focus:border-emerald-400 focus:outline-none pb-1 tabular-nums"
               />
               <span className="text-2xl font-bold text-slate-400">₫</span>
             </div>
-            {currentAmountNum > 0 && (
+            {currentAmountNum > 0 && !fxCalc && (
               <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 mt-1">
                 = {formatVND(currentAmountNum)}
               </p>
+            )}
+            {type === 'out' && (
+              <div className="mt-2 text-left">
+                <button
+                  type="button"
+                  onClick={() => setFxOn(v => !v)}
+                  aria-pressed={fxOn}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
+                    fxOn ? 'bg-violet-600 text-white border-violet-600' : 'bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800'
+                  }`}
+                >
+                  💱 Trả bằng USD (+ phí ngoại tệ)
+                </button>
+                {fxOn && (
+                  <div className="mt-2 p-2.5 rounded-2xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 space-y-2">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <label className="text-[10px] font-semibold text-slate-500">
+                        Số USD
+                        <input inputMode="decimal" value={usdStr} onChange={e => setUsdStr(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="22,22" aria-label="Số USD" className="mt-0.5 w-full min-h-[36px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-bold text-slate-900 dark:text-white" />
+                      </label>
+                      <label className="text-[10px] font-semibold text-slate-500">
+                        Tỷ giá đ/USD
+                        <input inputMode="numeric" value={fxRateStr} onChange={e => setFxRateStr(e.target.value.replace(/[^\d.,]/g, ''))} placeholder={fmtRate(plus.fxLastRate || DEFAULT_USD_RATE)} aria-label="Tỷ giá" className="mt-0.5 w-full min-h-[36px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-bold text-slate-900 dark:text-white" />
+                      </label>
+                      <label className="text-[10px] font-semibold text-slate-500">
+                        Phí %
+                        <input inputMode="decimal" value={fxFeeStr} onChange={e => setFxFeeStr(e.target.value.replace(/[^\d.,]/g, ''))} aria-label="Phí ngoại tệ phần trăm" className="mt-0.5 w-full min-h-[36px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-bold text-slate-900 dark:text-white" />
+                      </label>
+                    </div>
+                    {fxCalc && fxCalc.baseVnd > 0 && (
+                      <p className="text-[11px] text-slate-700 dark:text-slate-200 text-center" aria-label="Xem trước quy đổi">
+                        Gốc <b className="tabular-nums">{formatVND(fxCalc.baseVnd)}</b> + Phí {fmtPct(fxFeeRate)} <b className="tabular-nums">{formatVND(fxCalc.fxFeeVnd)}</b> ={' '}
+                        <b className="text-violet-700 dark:text-violet-300 tabular-nums">{formatVND(fxCalc.totalVnd)}</b>
+                      </p>
+                    )}
+                    <p className="text-[10px] text-slate-500">Ghi 2 dòng như sao kê (gốc + phí). Có sao kê thì sửa lại số tiền từng dòng.</p>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

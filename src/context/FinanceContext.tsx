@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { computeFx, fmtPct, fmtRate, fmtUsd, getRecurringFx } from '../utils/fx';
 import { countsForBalance } from '../utils/openings';
 import {
   collection,
@@ -292,7 +293,7 @@ interface FinanceContextType {
   contributeGoal: (goalId: string, amount: number, accountId?: string, note?: string) => void;
 
   // Recurring
-  addRecurring: (rec: Omit<RecurringItem, 'id'>) => void;
+  addRecurring: (rec: Omit<RecurringItem, 'id'>) => RecurringItem;
   updateRecurring: (id: string, updates: Partial<RecurringItem>) => void;
   deleteRecurring: (id: string) => void;
   recordRecurringNow: (recId: string) => void;
@@ -2496,7 +2497,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   // Recurring
-  const addRecurring = (rec: Omit<RecurringItem, 'id'>) => {
+  const addRecurring = (rec: Omit<RecurringItem, 'id'>): RecurringItem => {
     const newRec: RecurringItem = {
       ...rec,
       id: 'rec_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -2510,6 +2511,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         toFirestoreRecurring(newRec, uid, true)
       ).catch(err => handleFirestoreError(err, OperationType.CREATE, `users/${uid}/recurrings/${rid}`));
     });
+    return newRec;
   };
 
   const updateRecurring = (id: string, updates: Partial<RecurringItem>) => {
@@ -2566,9 +2568,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (due.length === 0) return [];
 
     const now = Date.now();
-    const newTxs: Transaction[] = due.map((rec, i) => {
+    const newTxs: Transaction[] = due.flatMap((rec, i) => {
       const dueDate = recurringDueDate(rec.dayOfMonth, monthKey);
-      return {
+      const base: Transaction = {
         id: recurringTxId(rec.id, monthKey),
         type: rec.type,
         cat: rec.cat,
@@ -2576,8 +2578,26 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         date: dueDate <= todayStr ? dueDate : todayStr,
         note: rec.name,
         accountId: rec.accountId,
-        createdAt: now + i,
+        createdAt: now + i * 2,
       };
+      // Khoản ngoại tệ: tách 2 dòng như sao kê ngân hàng — gốc quy đổi + phí giao dịch ngoại tệ (tạm tính)
+      const fx = rec.type === 'out' ? getRecurringFx(rec.id) : undefined;
+      if (!fx) return [base];
+      const { baseVnd, fxFeeVnd } = computeFx(fx.amountUsd, fx.exchangeRate, fx.fxFeeRate);
+      if (!(baseVnd > 0)) return [base];
+      const mm = `T${monthKey.slice(5, 7)}`;
+      const out: Transaction[] = [
+        { ...base, amount: baseVnd, note: `${rec.name} (-${fmtUsd(fx.amountUsd)} USD, tạm tính ~${fmtRate(fx.exchangeRate)}đ/USD)` },
+      ];
+      if (fxFeeVnd > 0)
+        out.push({
+          ...base,
+          id: `${base.id}_fx`,
+          amount: fxFeeVnd,
+          note: `Phí Giao Dịch Ngoại Tệ (${fmtPct(fx.fxFeeRate)} tạm tính - ${rec.name} ${mm})`,
+          createdAt: (base.createdAt || now) + 1,
+        });
+      return out;
     });
 
     const accts = new Map(snap.accts.map(a => [a.id, { ...a }]));
