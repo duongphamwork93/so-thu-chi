@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Check, HandCoins, PencilLine, Tags } from 'lucide-react';
+import { Check, HandCoins, PencilLine, Tags, Users } from 'lucide-react';
+import { PersonReceivePanel } from './PersonReceivePanel';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
 import { getPendingLoans, PendingLoan } from '../../utils/loans';
@@ -17,6 +18,7 @@ export const PendingLoansCard: React.FC = () => {
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [newCat, setNewCat] = useState('mua_sam');
   const [withRefunds, setWithRefunds] = useState(true);
+  const [groupPerson, setGroupPerson] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ txId: string; person: string; note: string } | null>(null);
   const { plus, updatePlus } = usePlus();
   const todayStr = getTodayDateString();
@@ -43,6 +45,18 @@ export const PendingLoansCard: React.FC = () => {
   const total = loans.reduce((s, l) => s + l.amount, 0);
 
   const GENERIC = /^(chưa ghi tên|người thân|nguoi than|gia đình|khác)$/i;
+  // Gộp theo người (cùng tên, không phân biệt hoa/thường) — để nhận 1 lần chuyển khoản cho nhiều khoản
+  const keyOf = (p: string) => p.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const people: { key: string; name: string; loans: PendingLoan[]; sum: number }[] = [];
+  loans.forEach(l => {
+    if (GENERIC.test(l.person)) return;
+    const k = keyOf(l.person);
+    let g = people.find(x => x.key === k);
+    if (!g) people.push((g = { key: k, name: l.person, loans: [], sum: 0 }));
+    g.loans.push(l);
+    g.sum += l.amount;
+  });
+  const activeGroup = groupPerson ? people.find(g => g.key === groupPerson) : undefined;
   const startEdit = (l: PendingLoan) => {
     const tx = data.records.find(r => r.id === l.txId);
     setEditing({ txId: l.txId, person: GENERIC.test(l.person) ? '' : l.person, note: tx?.note || l.item || '' });
@@ -87,6 +101,40 @@ export const PendingLoansCard: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {!fixMode && people.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
+            <Users size={13} /> Người đó chuyển gộp 1 lần? Bấm tên để nhận tiền gộp:
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {people.map(g => (
+              <button
+                key={g.key}
+                type="button"
+                onClick={() => setGroupPerson(v => (v === g.key ? null : g.key))}
+                aria-pressed={groupPerson === g.key}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer active:scale-95 transition-all ${
+                  groupPerson === g.key
+                    ? 'bg-green-600 text-white border-green-600'
+                    : 'bg-white dark:bg-slate-900 text-green-700 dark:text-green-300 border-green-300 dark:border-green-800'
+                }`}
+              >
+                {g.name} · {g.loans.length} khoản · <span className="money-mask">{formatVND(g.sum)}</span>
+              </button>
+            ))}
+          </div>
+          {activeGroup && (
+            <PersonReceivePanel
+              key={activeGroup.key + activeGroup.loans.length}
+              person={activeGroup.name}
+              loans={activeGroup.loans}
+              defaultAccountId={receiveAccountId || ''}
+              onClose={() => setGroupPerson(null)}
+            />
+          )}
+        </div>
+      )}
 
       <button
         type="button"
