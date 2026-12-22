@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { countsAsIncome, countsAsSpending, savingsAmount } from '../../utils/reportScope';
 import {
   PieChart as PieIcon,
   ChevronLeft,
@@ -106,13 +107,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const expenseTransactions = useMemo(
     () =>
       monthTransactions
-        .filter(r => r.type === 'out' || r.type === 'refund')
+        .filter(r => countsAsSpending(r, categoryMap))
         .map(r => (r.type === 'refund' ? { ...r, type: 'out' as const, amount: -r.amount } : r)),
-    [monthTransactions]
+    [monthTransactions, categoryMap]
   );
   const incomeTransactions = useMemo(
-    () => monthTransactions.filter(r => r.type === 'in'),
+    () => monthTransactions.filter(r => countsAsIncome(r)),
     [monthTransactions]
+  );
+  // Tiền để dành trong kỳ (gửi tiết kiệm, mua vàng, đầu tư) — tách riêng khỏi chi tiêu
+  const savedThisPeriod = useMemo(
+    () => monthTransactions.reduce((s, r) => s + savingsAmount(r, categoryMap), 0),
+    [monthTransactions, categoryMap]
   );
 
   const totalExpense = useMemo(
@@ -899,6 +905,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 {formatVND(currentTotal)}
               </span>
             </div>
+            {reportType === 'out' && savedThisPeriod !== 0 && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-1">
+                🐷 Để dành trong tháng (gửi tiết kiệm, mua vàng, đầu tư):{' '}
+                <b className="money-mask text-green-700 dark:text-green-400">{formatVND(savedThisPeriod)}</b> — là tài sản, không tính vào chi tiêu.
+              </p>
+            )}
 
             {currentTotal === 0 ? (
               <div className="py-12 text-center space-y-3">

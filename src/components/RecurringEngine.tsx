@@ -360,6 +360,19 @@ export const RecurringEngine: React.FC = () => {
       showToast('success', `Đã chuyển ${ids.length} đơn Shopee 14–15/12 sang Kỳ sao kê sau`, 'VIB chưa hạch toán 2 đơn này → số chốt sao kê T12 khớp app VIB.');
   }, [ready, user, plusCloudState, plus.vibStmtNextDec2026V1]);
 
+  // 1s) MỘT LẦN: "Học can thiệp" (con) là chi GIÁO DỤC → hũ EDUC. Bỏ gán tay hũ NEC cũ nếu có.
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.categoryEducFixV1) return;
+    const ov = plus.categoryOverrides?.con_hoc_can_thiep;
+    updatePlus(prev => {
+      const cur = prev.categoryOverrides?.con_hoc_can_thiep;
+      if (!cur || cur.jar !== 'nec') return { categoryEducFixV1: true };
+      const { jar: _drop, ...rest } = cur;
+      return { categoryEducFixV1: true, categoryOverrides: { ...prev.categoryOverrides, con_hoc_can_thiep: rest } };
+    });
+    if (ov?.jar === 'nec') showToast('success', 'Học can thiệp → hũ EDUC (Giáo dục)', 'Đã bỏ gán hũ NEC cũ cho danh mục này.');
+  }, [ready, user, plusCloudState, plus.categoryEducFixV1]);
+
   // 1o) Dư nợ thẻ tín dụng = Số dư đầu kỳ + phát sinh sau mốc (gồm chi, hoàn tiền, cashback, khoản trả thẻ từ ví khác).
   //     Bản cũ chặn dư nợ ≥ 0 sau từng thao tác → khi dư nợ đang 0 mà ghi hoàn tiền / cashback thì phần đó bị "nuốt".
   //     Sau khi dữ liệu ổn định vài giây, nếu dư nợ đang lưu lệch so với sổ giao dịch → tự tính lại.

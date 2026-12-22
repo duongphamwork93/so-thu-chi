@@ -1,3 +1,4 @@
+import { countsAsIncome, countsAsSpending } from './reportScope';
 import { CategoryInfo, removeVietnameseAccents } from '../constants/categories';
 import { JarTargets, StorageData, Transaction } from '../types/finance';
 import { PlusData } from '../types/plus';
@@ -7,6 +8,9 @@ import { getCardStatementSummary } from './creditCardStatement';
 import { calculateDepositAccrued } from './formatters';
 import { computeIncomeBuffer, IncomeBufferStatus } from './incomeBuffer';
 import { getPendingLoans } from './loans';
+
+/** Chi +, hoàn tiền − (trừ ngược) */
+const spendAmountSigned = (t: { type: string; amount: number }) => (t.type === 'refund' ? -t.amount : t.amount);
 
 /**
  * Ảnh chụp số liệu cứng cho "Kiểm toán Tài chính Cá nhân".
@@ -124,11 +128,14 @@ export function buildAuditSnapshot(params: {
   let income = 0;
   let expense = 0;
   let neutral = 0;
+  // Chuẩn báo cáo chung (reportScope): gửi tiết kiệm / đầu tư / cho vay & thu hồi nợ / đi vay → Trung tính
   periodTx.forEach(t => {
     if (t.excludeFromReport) return;
-    if (t.type === 'in') income += t.amount;
-    else if (classifyJar(t, categoryMap) === null) neutral += t.amount;
-    else expense += t.amount;
+    if (t.type === 'in') {
+      if (countsAsIncome(t)) income += t.amount;
+      else neutral += t.amount;
+    } else if (countsAsSpending(t, categoryMap) && classifyJar(t, categoryMap) !== null) expense += spendAmountSigned(t);
+    else neutral += spendAmountSigned(t);
   });
 
   // 4) Khoản treo: cho vay / mua hộ chưa thấy thu nợ
