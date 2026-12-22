@@ -3,7 +3,8 @@ import { Check, HandCoins, PencilLine, Tags, Users } from 'lucide-react';
 import { PersonReceivePanel } from './PersonReceivePanel';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
-import { getPendingLoans, PendingLoan } from '../../utils/loans';
+import { getPendingLoans, markLoanReceivedNote, PendingLoan } from '../../utils/loans';
+import { SPLIT_SEP } from '../../utils/txSplits';
 import { defaultBufferAccountId } from '../../utils/incomeBuffer';
 import { formatVND, getTodayDateString } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
@@ -58,13 +59,29 @@ export const PendingLoansCard: React.FC<{ pastNote?: string }> = ({ pastNote }) 
   });
   const activeGroup = groupPerson ? people.find(g => g.key === groupPerson) : undefined;
   const startEdit = (l: PendingLoan) => {
+    const [base, itemId] = l.txId.split(SPLIT_SEP);
+    // Món trong đơn gộp: tên món nằm trong danh sách tách món, không phải ghi chú của giao dịch gốc
+    const itemName = itemId ? plus.txSplits?.[base]?.find(it => it.id === itemId)?.name : undefined;
     const tx = data.records.find(r => r.id === l.txId);
-    setEditing({ txId: l.txId, person: GENERIC.test(l.person) ? '' : l.person, note: tx?.note || l.item || '' });
+    setEditing({ txId: l.txId, person: GENERIC.test(l.person) ? '' : l.person, note: itemName ?? tx?.note ?? l.item ?? '' });
   };
   const saveEdit = () => {
     if (!editing) return;
     const person = editing.person.trim();
-    updateTransaction(editing.txId, { counterparty: person || undefined, note: editing.note.trim() || undefined });
+    const [base, itemId] = editing.txId.split(SPLIT_SEP);
+    if (itemId) {
+      // Món trong đơn gộp → đổi tên món & người nhờ ngay trong danh sách tách món
+      updatePlus(prev => ({
+        txSplits: {
+          ...prev.txSplits,
+          [base]: (prev.txSplits?.[base] || []).map(it => {
+            if (it.id !== itemId) return it;
+            const { counterparty: _old, ...rest } = it;
+            return { ...rest, name: editing.note.trim() || it.name, ...(person ? { counterparty: person } : {}) };
+          }),
+        },
+      }));
+    } else updateTransaction(editing.txId, { counterparty: person || undefined, note: editing.note.trim() || undefined });
     showToast('success', person ? `Đã gắn tên: ${person}` : 'Đã cập nhật ghi chú');
     setEditing(null);
   };
@@ -82,6 +99,8 @@ export const PendingLoansCard: React.FC<{ pastNote?: string }> = ({ pastNote }) 
       excludeFromReport: true,
     });
     updatePlus(prev => ({ loanSettled: { ...prev.loanSettled, [l.txId]: tx.id } }));
+    // Ghi luôn vào khoản mua hộ: "✓ Đã nhận tiền hoàn dd/mm" → nhìn là biết, tránh ghi thu lặp
+    markLoanReceivedNote(l.txId, todayStr, data.records, updateTransaction, updatePlus);
     showToast('success', `Đã nhận ${formatVND(l.amount)} từ ${l.person}`, `Cộng vào ${receiveName} · không tính là thu nhập.`);
   };
 

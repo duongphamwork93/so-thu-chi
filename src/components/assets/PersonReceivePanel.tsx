@@ -3,7 +3,7 @@ import { Check, X } from 'lucide-react';
 import { Transaction } from '../../types/finance';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
-import { PendingLoan } from '../../utils/loans';
+import { markLoanReceivedNote, PendingLoan } from '../../utils/loans';
 import { formatVND, getTodayDateString } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
 
@@ -24,7 +24,7 @@ export const PersonReceivePanel: React.FC<{
   defaultAccountId: string;
   onClose: () => void;
 }> = ({ person, loans, defaultAccountId, onClose }) => {
-  const { data, importBankItems } = useFinance();
+  const { data, importBankItems, updateTransaction } = useFinance();
   const { updatePlus } = usePlus();
   const [picked, setPicked] = useState<Record<string, boolean>>(() => Object.fromEntries(loans.map(l => [l.txId, true])));
   const chosen = loans.filter(l => picked[l.txId]);
@@ -102,6 +102,7 @@ export const PersonReceivePanel: React.FC<{
         ...(extraTx ? { [`extra_${extraTx.id}`]: extraTx.id } : {}),
       },
     }));
+    chosen.forEach(l => markLoanReceivedNote(l.txId, date, data.records, updateTransaction, updatePlus));
     const accName = data.accts.find(a => a.id === accountId)?.name || 'ví';
     showToast(
       'success',

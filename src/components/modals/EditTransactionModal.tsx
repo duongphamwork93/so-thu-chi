@@ -26,6 +26,7 @@ import { getBeneficiaries } from '../../constants/beneficiaries';
 import { CreateDepositFromTx } from '../CreateDepositFromTx';
 import { SplitItemsEditor } from './SplitItemsEditor';
 import { RefundTargetPicker } from './RefundTargetPicker';
+import { LoanLinksPanel } from './LoanLinksPanel';
 import { baseTxId } from '../../utils/txSplits';
 
 interface EditTransactionModalProps {
@@ -214,6 +215,8 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-4">
+          {transaction && <LoanLinksPanel txId={transaction.id} />}
+
           {/* Type Toggle */}
           <div className="grid grid-cols-3 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1">
             <button
