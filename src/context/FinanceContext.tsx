@@ -2329,12 +2329,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ? {
           id: 'tx_debt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
           type: isLend ? 'in' : 'out',
-          cat: isLend ? 'thu_khac' : 'tra_no',
+          // Thu hồi tiền cho vay / trả nợ gốc: chỉ là dòng tiền, không phải thu nhập hay chi tiêu
+          cat: isLend ? 'thu_no' : 'tra_no',
           amount,
           date: getTodayDateString(),
           note: isLend ? `Thu hồi nợ từ ${debt.targetName}` : `Trả nợ cho ${debt.targetName}`,
           accountId,
           createdAt: Date.now(),
+          excludeFromReport: true,
         }
       : null;
 
