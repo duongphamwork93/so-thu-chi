@@ -24,6 +24,8 @@ import {
   Upload,
   Camera,
 } from 'lucide-react';
+import BankBadge from '../ui/BankBadge';
+import { detectBankBrand } from '../../utils/bankBrand';
 import confetti from 'canvas-confetti';
 import { usePlus } from '../../context/PlusContext';
 import { CashbackModal } from '../modals/CashbackModal';
@@ -452,12 +454,18 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                   title="Chạm để xem chi tiết các giao dịch của tài khoản này"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-white shrink-0 shadow-sm"
-                      style={{ backgroundColor: acc.color || '#10B981' }}
-                    >
-                      <Wallet size={20} />
-                    </div>
+                    <BankBadge
+                      brand={acc.type === 'cash' ? null : detectBankBrand(acc.bankName, acc.name)}
+                      size={44}
+                      fallback={
+                        <div
+                          className="w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-white shrink-0 shadow-sm"
+                          style={{ backgroundColor: acc.color || '#10B981' }}
+                        >
+                          <Wallet size={20} />
+                        </div>
+                      }
+                    />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <p className="font-bold text-slate-900 dark:text-white text-sm truncate">
@@ -567,9 +575,16 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center font-bold">
-                          <PiggyBank size={18} />
-                        </div>
+                        <BankBadge
+                          brand={detectBankBrand(dep.bank)}
+                          size={36}
+                          className="!rounded-xl"
+                          fallback={
+                            <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center font-bold">
+                              <PiggyBank size={18} />
+                            </div>
+                          }
+                        />
                         <div>
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white">
                             {dep.bank} ({dep.termMonths} tháng)
@@ -863,9 +878,14 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-slate-800 to-slate-950 text-white flex items-center justify-center font-bold shadow-sm shrink-0">
-                        <CardIcon size={20} />
-                      </div>
+                      <BankBadge
+                        brand={detectBankBrand(card.bank, card.name)}
+                        fallback={
+                          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-slate-800 to-slate-950 text-white flex items-center justify-center font-bold shadow-sm shrink-0">
+                            <CardIcon size={20} />
+                          </div>
+                        }
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white">{card.name}</h4>
