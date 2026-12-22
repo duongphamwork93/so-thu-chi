@@ -94,6 +94,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'caps' | 'jars' | 'cards'>('caps');
+  // Khung "Cần chú ý ngay" mặc định thu gọn cho trang Tổng quan ngắn
+  const [alertOpen, setAlertOpen] = useState(false);
   const [showFinDetail, setShowFinDetail] = useState(false);
   const detailRef = useRef<HTMLDivElement>(null);
   const goDetail = (t: 'caps' | 'jars' | 'cards') => {
@@ -407,6 +409,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const alertCount = alertTasks.length + alertCaps.length;
   const alertCapsOver = alertCaps.filter(c => c.pct >= 100).length;
   const ALERT_CAPS_SHOWN = 4;
+  const ALERT_TASKS_COLLAPSED = 2;
 
   const openSpecificReport = (mode: ReportMode, type: 'out' | 'in' = 'out') => {
     setReportModeIntent(mode);
@@ -633,51 +636,107 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {/* ========== TẦNG 2 — CẦN CHÚ Ý NGAY (tự ẩn khi không có) ========== */}
           {alertCount > 0 && (
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/60 overflow-hidden">
-              <p className="px-3 pt-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAlertOpen(o => !o)}
+                className="w-full px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5 cursor-pointer"
+                aria-expanded={alertOpen}
+              >
                 <AlertTriangle size={13} /> Cần chú ý ngay
-                <span className="ml-auto normal-case tracking-normal font-bold text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                  {alertCount} mục
+                <span className="normal-case tracking-normal font-bold text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                  {alertCount}
                 </span>
-              </p>
+                <span className="ml-auto flex items-center gap-0.5 normal-case tracking-normal text-[12px] font-bold text-slate-500 dark:text-slate-400">
+                  {alertOpen ? 'Thu gọn' : 'Xem hết'}
+                  <ChevronRight size={14} className={`transition-transform ${alertOpen ? '-rotate-90' : 'rotate-90'}`} />
+                </span>
+              </button>
 
               {alertTasks.length > 0 && (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
-                  {alertTasks.map(t => {
+                  {(alertOpen ? alertTasks : alertTasks.slice(0, ALERT_TASKS_COLLAPSED)).map(t => {
                     const Icon = t.kind === 'card' ? CreditCard : t.kind === 'dep' ? PiggyBank : t.kind === 'debt' ? HandCoins : Repeat;
+                    const toneText = t.tone === 'red' ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300';
                     return (
                       <button
                         key={t.key}
                         type="button"
                         onClick={t.onClick}
-                        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 transition-colors"
+                        className={`w-full flex items-center gap-2.5 px-3 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 transition-colors ${
+                          alertOpen ? 'py-2.5' : 'py-2'
+                        }`}
                       >
                         <span
-                          className={`shrink-0 w-8 h-8 rounded-xl flex items-center justify-center ${
+                          className={`shrink-0 rounded-lg flex items-center justify-center ${alertOpen ? 'w-8 h-8' : 'w-6 h-6'} ${
                             t.tone === 'red'
                               ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300'
                               : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
                           }`}
                         >
-                          <Icon size={16} />
+                          <Icon size={alertOpen ? 16 : 13} />
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate">{t.title}</span>
-                          <span
-                            className={`block text-[11.5px] font-semibold leading-snug money-mask ${
-                              t.tone === 'red' ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'
-                            }`}
-                          >
-                            {t.meta}
+                        {alertOpen ? (
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate">{t.title}</span>
+                            <span className={`block text-[11.5px] font-semibold leading-snug money-mask ${toneText}`}>{t.meta}</span>
                           </span>
-                        </span>
-                        <ChevronRight size={16} className="shrink-0 text-slate-300 dark:text-slate-600" />
+                        ) : (
+                          <span className="min-w-0 flex-1 flex items-baseline gap-2">
+                            <span className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 truncate">{t.title}</span>
+                            <span className={`ml-auto shrink-0 text-[11.5px] font-semibold money-mask ${toneText}`}>
+                              {t.meta.split(' · ')[t.kind === 'card' ? 2 : t.kind === 'dep' ? 0 : 1] || t.meta.split(' · ')[0]}
+                            </span>
+                          </span>
+                        )}
+                        <ChevronRight size={15} className="shrink-0 text-slate-300 dark:text-slate-600" />
                       </button>
                     );
                   })}
                 </div>
               )}
 
-              {alertCaps.length > 0 && (
+              {alertCaps.length > 0 && !alertOpen && (
+                <button
+                  type="button"
+                  onClick={() => goDetail('caps')}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 border-t border-slate-100 dark:border-slate-800 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                >
+                  <span
+                    className={`shrink-0 w-6 h-6 rounded-lg flex items-center justify-center ${
+                      alertCapsOver > 0
+                        ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300'
+                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                    }`}
+                  >
+                    <PieChart size={13} />
+                  </span>
+                  <span className="min-w-0 flex-1 flex items-baseline gap-2">
+                    <span className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {alertCapsOver > 0 ? `${alertCapsOver} nhóm vượt trần` : `${alertCaps.length} nhóm sắp chạm trần`}
+                    </span>
+                    <span
+                      className={`ml-auto shrink-0 text-[11.5px] font-semibold ${
+                        alertCaps[0].pct >= 100 ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      cao nhất {alertCaps[0].pct}%
+                    </span>
+                  </span>
+                  <ChevronRight size={15} className="shrink-0 text-slate-300 dark:text-slate-600" />
+                </button>
+              )}
+
+              {!alertOpen && alertTasks.length > ALERT_TASKS_COLLAPSED && (
+                <button
+                  type="button"
+                  onClick={() => setAlertOpen(true)}
+                  className="w-full py-1.5 border-t border-slate-100 dark:border-slate-800 text-[12px] font-bold text-slate-500 dark:text-slate-400 cursor-pointer"
+                >
+                  + {alertTasks.length - ALERT_TASKS_COLLAPSED} việc khác
+                </button>
+              )}
+
+              {alertCaps.length > 0 && alertOpen && (
                 <div className="border-t border-slate-100 dark:border-slate-800 px-3 pt-2.5 pb-2">
                   <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
                     {alertCapsOver > 0
