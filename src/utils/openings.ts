@@ -163,3 +163,22 @@ export function currentFromOpening(
   const other = oldOp ? stored - (oldOp.balance + sumAfterOpening(eff, oldOp)) : 0;
   return { current: newOp.balance + sumAfterOpening(eff, newOp) + other, other };
 }
+
+/**
+ * Ảnh chụp dữ liệu tại cuối ngày `refDate` (để xem lại tháng trước ở trang Tài sản):
+ * số dư tài khoản & dư nợ thẻ = hiện tại − các phát sinh sau ngày đó; giao dịch/chuyển khoản/sổ tiết kiệm mở sau ngày đó bị ẩn.
+ */
+export function snapshotAt(data: StorageData, refDate: string, deleted?: Record<string, number>): StorageData {
+  const after = (id: string) =>
+    balanceEffects(data, id, deleted)
+      .filter(e => e.date && e.date > refDate && countsAfterOpening(getOpening(id), e.date, e.createdAt))
+      .reduce((s, e) => s + e.delta, 0);
+  return {
+    ...data,
+    accts: data.accts.map(a => ({ ...a, balance: Math.round((a.balance || 0) - after(a.id)) })),
+    cards: data.cards.map(c => ({ ...c, currentBalance: Math.max(0, Math.round((c.currentBalance || 0) - after(c.id))) })),
+    records: data.records.filter(r => !r.date || r.date <= refDate),
+    xfers: (data.xfers || []).filter((x: any) => !x?.date || x.date <= refDate),
+    deps: (data.deps || []).filter(d => !d.startDate || d.startDate <= refDate),
+  };
+}
