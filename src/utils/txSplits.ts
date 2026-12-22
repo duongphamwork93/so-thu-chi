@@ -136,6 +136,7 @@ export function expandReportRecords(records: Transaction[], plus: SplitPlus): Tr
         cat: it.cat,
         beneficiary: (it.beneficiary as Transaction['beneficiary']) || r.beneficiary,
         note: it.name,
+        ...(it.counterparty ? { counterparty: it.counterparty } : {}),
       });
     });
     const rest = r.amount - used - (cut[r.id] || 0);
