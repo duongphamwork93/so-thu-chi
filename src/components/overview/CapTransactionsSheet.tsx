@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useReportRecords } from '../../hooks/useReportRecords';
 import { useFinance } from '../../context/FinanceContext';
 import { CategoryCap } from '../../types/plus';
 import { capGroupOf } from '../../utils/categoryCaps';
@@ -21,13 +22,14 @@ export const CapTransactionsSheet: React.FC<{
   onClose: () => void;
 }> = ({ cap, caps, start, end, periodLabel, onClose }) => {
   const { data, categoryMap } = useFinance();
+  const reportRecords = useReportRecords();
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [sort, setSort] = useState<'date' | 'amount'>('date');
 
   const rows = useMemo(() => {
     if (!cap) return [];
-    const neutral = capNeutralIds(data.records);
-    const list = data.records.filter(
+    const neutral = capNeutralIds(reportRecords);
+    const list = reportRecords.filter(
       r => r.date && r.date >= start && r.date <= end && !neutral.has(r.id) && capGroupOf(r, caps, categoryMap) === cap.id
     );
     return list.sort((a, b) =>
@@ -35,7 +37,7 @@ export const CapTransactionsSheet: React.FC<{
         ? spendAmount(b) - spendAmount(a)
         : b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)
     );
-  }, [cap, caps, data.records, categoryMap, start, end, sort]);
+  }, [cap, caps, reportRecords, categoryMap, start, end, sort]);
 
   const total = rows.reduce((s, r) => s + spendAmount(r), 0);
   const refunds = rows.filter(r => r.type === 'refund');

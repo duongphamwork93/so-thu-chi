@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useReportRecords } from '../../hooks/useReportRecords';
 import { Check, ChevronDown, Gauge, Pencil, Sparkles, X } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
@@ -22,6 +23,7 @@ const TXT: Record<string, string> = { ok: 'text-green-600 dark:text-green-400', 
 export const CategoryCapsCard: React.FC = () => {
   const { data, categoryMap } = useFinance();
   const { plus, updatePlus, periodRange, getRangeForMonth } = usePlus();
+  const reportRecords = useReportRecords();
   const caps = plus.categoryCaps;
   const [editId, setEditId] = useState<string | null>(null);
   const [editVal, setEditVal] = useState('');
@@ -31,8 +33,8 @@ export const CategoryCapsCard: React.FC = () => {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ flex: true, ess: false });
 
   const spent = useMemo(
-    () => spendingByCap(caps, data.records, categoryMap, periodRange.start, periodRange.end),
-    [caps, data.records, categoryMap, periodRange.start, periodRange.end]
+    () => spendingByCap(caps, reportRecords, categoryMap, periodRange.start, periodRange.end),
+    [caps, reportRecords, categoryMap, periodRange.start, periodRange.end]
   );
 
   // Gợi ý tối ưu dựa trên tháng liền trước (theo ngày hôm nay)
@@ -40,8 +42,8 @@ export const CategoryCapsCard: React.FC = () => {
   const prevKey = prevMonthKey(thisMonth);
   const prevRange = getRangeForMonth(prevKey);
   const prevSpent = useMemo(
-    () => spendingByCap(caps, data.records, categoryMap, prevRange.start, prevRange.end),
-    [caps, data.records, categoryMap, prevRange.start, prevRange.end]
+    () => spendingByCap(caps, reportRecords, categoryMap, prevRange.start, prevRange.end),
+    [caps, reportRecords, categoryMap, prevRange.start, prevRange.end]
   );
   const prevHasData = Object.values(prevSpent).some(v => v > 0);
   const income = plus.monthlyIncome || 48_000_000;

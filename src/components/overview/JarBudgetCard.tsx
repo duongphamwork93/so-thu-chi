@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useReportRecords } from '../../hooks/useReportRecords';
 import { Gauge, HandCoins, Layers, PiggyBank, SlidersHorizontal } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
@@ -16,6 +17,7 @@ interface JarBudgetCardProps {
 export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport }) => {
   const { data, categoryMap } = useFinance();
   const { plus, periodRange, paydayPlans } = usePlus();
+  const reportRecords = useReportRecords();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPaydayOpen, setIsPaydayOpen] = useState(false);
 
@@ -23,7 +25,7 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
   const jars = useMemo(
     () =>
       computeJarStatuses({
-        records: data.records,
+        records: reportRecords,
         range: periodRange,
         todayStr,
         jarTargets: data.settings.jarTargets || DEFAULT_JARS,
@@ -31,7 +33,7 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
         categoryMap,
         cashbackToNec: plus.cashbackToNec,
       }),
-    [data.records, periodRange, todayStr, data.settings.jarTargets, plus.monthlyIncome, categoryMap, plus.cashbackToNec]
+    [reportRecords, periodRange, todayStr, data.settings.jarTargets, plus.monthlyIncome, categoryMap, plus.cashbackToNec]
   );
 
   // Kỳ lương vừa diễn ra trong 5 ngày gần đây mà còn khoản chưa tick → nhắc nhở

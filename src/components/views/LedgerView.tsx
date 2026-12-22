@@ -1,4 +1,6 @@
 import { spendAmount } from '../../utils/txKind';
+import { BundleDetails, buildBundleIndex } from '../BundleDetails';
+import { baseTxId, expandReportRecords, refundTargetLabel, resolveRefundTargets } from '../../utils/txSplits';
 import { countsAsIncome, reportSpend } from '../../utils/reportScope';
 import React, { useMemo, useState } from 'react';
 import {
@@ -42,7 +44,22 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
     allExpenseCategories,
     allIncomeCategories,
   } = useFinance();
-  const { isInPeriod } = usePlus();
+  const { isInPeriod, plus } = usePlus();
+  // Hoàn tiền ↔ khoản chi / món được hoàn: gộp vào dòng gốc, không hiện dòng hoàn riêng
+  const refundTargets = useMemo(() => resolveRefundTargets(data.records, plus), [data.records, plus.txSplits, plus.refundLinks]);
+  const bundleIndex = useMemo(() => buildBundleIndex(data.records, refundTargets), [data.records, refundTargets]);
+  // Chi tiêu / thu nhập theo từng dòng gốc sau khi tách món & trừ hoàn tiền (món mua hộ, món huỷ không tính)
+  const reportByBase = useMemo(() => {
+    const m = new Map<string, { spend: number; income: number }>();
+    expandReportRecords(data.records, plus).forEach(r => {
+      const k = baseTxId(r.id);
+      const e = m.get(k) || { spend: 0, income: 0 };
+      e.spend += reportSpend(r, categoryMap);
+      if (countsAsIncome(r)) e.income += r.amount;
+      m.set(k, e);
+    });
+    return m;
+  }, [data.records, plus.txSplits, plus.refundLinks, categoryMap]);
 
   const [typeFilter, setTypeFilter] = useState<'all' | 'out' | 'in'>('all');
   const [selectedCat, setSelectedCat] = useState<string>('all');
@@ -93,9 +110,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
   // Aggregate totals for the filtered results
   // Tổng chi/thu không tính khoản "Không tính báo cáo" (trả nợ thẻ, chi từ quỹ…) để không tính trùng
   // Gửi tiết kiệm / đầu tư / cho vay không phải chi tiêu; thu hồi mua hộ / đi vay không phải thu nhập
-  const totalFilteredOut = filteredRecords.reduce((sum, r) => sum + reportSpend(r, categoryMap), 0); // hoàn tiền trừ ngược
+  const totalFilteredOut = filteredRecords.reduce((sum, r) => sum + (reportByBase.get(r.id)?.spend || 0), 0); // hoàn tiền trừ ngược
 
-  const totalFilteredIn = filteredRecords.filter(r => countsAsIncome(r)).reduce((sum, r) => sum + r.amount, 0);
+  const totalFilteredIn = filteredRecords.reduce((sum, r) => sum + (reportByBase.get(r.id)?.income || 0), 0);
 
   const beneficiariesMap = useMemo(() => {
     return Object.fromEntries(
@@ -343,8 +360,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
         <div className="space-y-4">
           {groupedByDate.map(([dateStr, items]) => {
             const { dayNum, dayLabel, monthYear } = getDayDetails(dateStr);
-            const dayExpense = items.reduce((sum, i) => sum + reportSpend(i, categoryMap), 0);
-            const dayIncome = items.filter(i => countsAsIncome(i)).reduce((sum, i) => sum + i.amount, 0);
+            const dayExpense = items.reduce((sum, i) => sum + (reportByBase.get(i.id)?.spend || 0), 0);
+            const dayIncome = items.reduce((sum, i) => sum + (reportByBase.get(i.id)?.income || 0), 0);
 
             return (
               <div
@@ -386,7 +403,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
 
                 {/* Sub-transactions for this day */}
                 <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {items.map(tx => {
+                  {items
+                    // Hoàn tiền đã gộp vào dòng mua gốc (đang hiển thị) → không hiện dòng riêng
+                    .filter(tx => !(tx.type === 'refund' && refundTargets.has(tx.id) && filteredRecords.some(o => o.id === refundTargets.get(tx.id)!.txId)))
+                    .map(tx => {
                     const cat = categoryMap[tx.cat] || { name: 'Khác' };
                     const isExpense = tx.type === 'out';
                     const linkedAccount = data.accts.find(a => a.id === tx.accountId);
@@ -418,9 +438,14 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                               {tx.counterparty ? ` · Với ${tx.counterparty}` : ''}
                               {tx.location ? ` · ${tx.location}` : ''}
                               {tx.tripName ? ` · ${tx.tripName}` : ''}
-                              {tx.type === 'refund' ? ' · ↩ Hoàn tiền (trừ vào chi tiêu)' : ''}
+                              {tx.type === 'refund'
+                                ? refundTargets.has(tx.id)
+                                  ? ` · ↩ Hoàn cho: ${refundTargetLabel(refundTargets.get(tx.id), data.records, plus, formatDateVietnamese) || ''}`
+                                  : ' · ↩ Hoàn tiền (trừ vào chi tiêu)'
+                                : ''}
                               {tx.excludeFromReport ? (isDebtRepayment(tx) ? ' · Chuyển khoản trả thẻ' : ' · Không tính báo cáo') : ''}
                             </p>
+                            <BundleDetails tx={tx} items={plus.txSplits?.[tx.id]} index={bundleIndex} catName={k => categoryMap[k]?.name || 'Khác'} />
                           </div>
                         </div>
 
