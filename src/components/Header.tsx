@@ -84,9 +84,9 @@ export const Header: React.FC<HeaderProps> = ({
                   {data.settings.ledgerName || 'Sổ Thu Chi'}
                 </h1>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate flex items-center gap-1">
-                  <span>Tài sản:</span>
+                  <span>Tiền đang có:</span>
                   <span className="money-mask font-bold text-slate-800 dark:text-slate-200">
-                    {formatVNDShort(netWorthData.netWorth)}
+                    {formatVNDShort(netWorthData.accountsTotal)}
                   </span>
                 </div>
               </div>
@@ -202,9 +202,9 @@ export const Header: React.FC<HeaderProps> = ({
                 <span>{data.settings.ledgerName || 'Sổ Thu Chi'}</span>
               </h1>
               <div className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                <span>Tài sản ròng:</span>
+                <span>Tiền đang có:</span>
                 <span className="money-mask font-semibold text-slate-800 dark:text-slate-200">
-                  {formatVNDShort(netWorthData.netWorth)}
+                  {formatVNDShort(netWorthData.accountsTotal)}
                 </span>
               </div>
             </div>

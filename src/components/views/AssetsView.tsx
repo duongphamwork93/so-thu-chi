@@ -218,7 +218,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
         <div className="relative z-10 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-300">
-              Tổng Tài Sản Ròng (Net Worth)
+              Tiền đang có
             </span>
             <div className="flex items-center gap-1.5">
               {lastMarketTime && (
@@ -232,31 +232,49 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
             </div>
           </div>
 
-          <div className="money-mask">
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              {formatVND(breakdown.netWorth)}
-            </h2>
+          {/* Số chính: tiền trong ví & tài khoản (không gồm tiết kiệm, đầu tư) */}
+          <div>
+            <div className="money-mask">
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                {formatVND(breakdown.accountsTotal)}
+              </h2>
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-emerald-200/80 font-medium mt-0.5">
+              Tiền mặt, ví &amp; tài khoản ngân hàng (chưa trừ nợ thẻ)
+            </p>
           </div>
 
-          {/* Sub summary: Assets vs Liabilities */}
-          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-emerald-200/70 dark:border-white/10 text-xs">
-            <div>
-              <span className="text-slate-600 dark:text-green-200/90 block font-medium">Tổng tài sản (+):</span>
-              <span className="money-mask font-bold text-sm text-green-600 dark:text-green-300">
-                {formatVND(breakdown.totalGrossAssets + breakdown.receivables)}
-              </span>
-              {breakdown.pendingLoans > 0 && (
-                <span className="block text-[10px] text-slate-500 dark:text-green-200/70">
-                  gồm mua hộ / cho vay chưa thu <span className="money-mask">{formatVNDShort(breakdown.pendingLoans)}</span>
-                </span>
-              )}
-            </div>
-            <div>
-              <span className="text-slate-600 dark:text-rose-200/80 block font-medium">Tổng nợ & Thẻ (-):</span>
-              <span className="money-mask font-bold text-sm text-rose-600 dark:text-rose-300">
-                {formatVND(breakdown.totalLiabilities)}
-              </span>
-            </div>
+          {/* Các phần còn lại của tài sản, mỗi phần một dòng */}
+          <div className="pt-2 border-t border-emerald-200/70 dark:border-white/10 text-xs space-y-1.5">
+            {(() => {
+              const rows: { label: string; hint?: string; value: number; tone: 'plus' | 'minus' }[] = [
+                { label: 'Sổ tiết kiệm', hint: 'gồm lãi tạm tính', value: breakdown.depositsTotal, tone: 'plus' },
+                { label: 'Đầu tư', hint: 'theo giá thị trường', value: breakdown.investmentsTotal, tone: 'plus' },
+              ];
+              if (breakdown.otherAssetsTotal > 0) rows.push({ label: 'Tài sản khác', value: breakdown.otherAssetsTotal, tone: 'plus' });
+              if (breakdown.receivables > 0) rows.push({ label: 'Người khác còn nợ mình', hint: 'mua hộ, cho vay', value: breakdown.receivables, tone: 'plus' });
+              if (breakdown.creditCardsDebt > 0) rows.push({ label: 'Nợ thẻ tín dụng', value: breakdown.creditCardsDebt, tone: 'minus' });
+              if (breakdown.payables > 0) rows.push({ label: 'Khoản đi vay', value: breakdown.payables, tone: 'minus' });
+              return rows.map(r => (
+                <div key={r.label} className="flex items-baseline justify-between gap-2">
+                  <span className="text-slate-700 dark:text-slate-200 font-medium min-w-0">
+                    {r.label}
+                    {r.hint && <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal"> ({r.hint})</span>}
+                  </span>
+                  <span className={`money-mask font-bold tabular-nums shrink-0 ${r.tone === 'minus' ? 'text-rose-600 dark:text-rose-300' : 'text-slate-800 dark:text-slate-100'}`}>
+                    {r.tone === 'minus' ? '−' : ''}{formatVND(r.value)}
+                  </span>
+                </div>
+              ));
+            })()}
+          </div>
+
+          {/* Tổng tài sản ròng: vẫn giữ, nhưng để nhỏ phía dưới */}
+          <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-emerald-200/70 dark:border-white/10 text-xs">
+            <span className="text-emerald-800 dark:text-emerald-200 font-bold">Tổng tài sản ròng</span>
+            <span className="money-mask font-extrabold text-sm tabular-nums text-emerald-800 dark:text-emerald-200">
+              {formatVND(breakdown.netWorth)}
+            </span>
           </div>
 
           {/* Quick Actions in Hero Banner */}
