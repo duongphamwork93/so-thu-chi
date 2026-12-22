@@ -415,8 +415,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                     const beneficiaryItem = tx.beneficiary ? beneficiariesMap[tx.beneficiary] : null;
 
                     return (
+                      <div key={tx.id}>
                       <div
-                        key={tx.id}
                         className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors group"
                       >
                         {/* Icon & Details */}
@@ -445,7 +445,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                                 : ''}
                               {tx.excludeFromReport ? (isDebtRepayment(tx) ? ' · Chuyển khoản trả thẻ' : ' · Không tính báo cáo') : ''}
                             </p>
-                            <BundleDetails tx={tx} items={plus.txSplits?.[tx.id]} index={bundleIndex} catName={k => categoryMap[k]?.name || 'Khác'} />
                           </div>
                         </div>
 
@@ -491,6 +490,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                             <Trash2 size={16} />
                           </button>
                         </div>
+                      </div>
+                      <BundleDetails tx={tx} items={plus.txSplits?.[tx.id]} index={bundleIndex} catName={k => categoryMap[k]?.name || 'Khác'} className="px-3.5 sm:px-4 pb-3.5 -mt-2 sm:pl-[4.5rem]" />
                       </div>
                     );
                   })}
