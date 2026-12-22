@@ -54,7 +54,7 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
   const byId = new Map(data.records.map(r => [r.id, r]));
   const used: Record<string, number> = {};
   Object.entries(plus.loanSettled).forEach(([loanId, repId]) => {
-    used[repId] = (used[repId] || 0) + (byId.get(loanId)?.amount ?? (loanId.startsWith('extra_') ? Infinity : 0));
+    used[repId] = (used[repId] || 0) + (byId.get(loanId)?.amount ?? Infinity) /* khoản cho vay đã xoá / gộp vào đơn → coi như đã dùng hết khoản thu */;
   });
   const repayments = data.records.filter(
     t => t.type === 'in' && (t.cat === 'thu_no' || t.cat === 'thu_khac') && t.amount - (used[t.id] || 0) > 1000

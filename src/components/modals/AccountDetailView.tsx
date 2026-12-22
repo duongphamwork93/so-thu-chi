@@ -1,4 +1,7 @@
 import { countsAfterOpening, xferCreatedAt } from '../../utils/openings';
+import { formatDateVietnamese } from '../../utils/formatters';
+import { BundleDetails, buildBundleIndex } from '../BundleDetails';
+import { refundTargetLabel, resolveRefundTargets } from '../../utils/txSplits';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -325,6 +328,9 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
     return { dayNum, dayLabel, monthYear };
   };
 
+  const refundTargets = useMemo(() => resolveRefundTargets(data.records, plus), [data.records, plus.txSplits, plus.refundLinks]);
+  const bundleIndex = useMemo(() => buildBundleIndex(data.records, refundTargets), [data.records, refundTargets]);
+
   const cardStmt = card ? getCardStatementSummary(card, data.records, undefined, plus.stmtOverrides) : null;
 
   const toggleStatementCycle = (tx: Transaction) => {
@@ -610,7 +616,11 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
 
                     {/* Transaction Rows */}
                     <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                      {mergeRows(dateStr, items).map(row => {
+                      {mergeRows(
+                        dateStr,
+                        // Hoàn tiền đã gộp vào dòng mua gốc (đang hiển thị) → không hiện dòng riêng
+                        items.filter(tx => !(tx.type === 'refund' && refundTargets.has(tx.id) && filteredTransactions.some(o => o.id === refundTargets.get(tx.id)!.txId)))
+                      ).map(row => {
                         if (row.kind === 'op' && opening) {
                           return (
                             <div
@@ -701,6 +711,12 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                                     {tx.excludeFromReport ? ' · Không tính BC' : ''}
                                   </p>
                                 )}
+                                {tx.type === 'refund' && refundTargets.has(tx.id) && (
+                                  <p className="text-[11px] text-sky-600 dark:text-sky-400 truncate mt-0.5">
+                                    ↩ Hoàn cho: {refundTargetLabel(refundTargets.get(tx.id), data.records, plus, formatDateVietnamese)}
+                                  </p>
+                                )}
+                                <BundleDetails tx={tx} items={plus.txSplits?.[tx.id]} index={bundleIndex} catName={k => categoryMap[k]?.name || 'Khác'} />
                                 {cycle && (
                                   <button
                                     type="button"

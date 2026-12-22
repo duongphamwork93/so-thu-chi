@@ -26,6 +26,8 @@ export function getDefaultPlus(): PlusData {
     paydayDone: {},
     cardSelfLimits: {},
     stmtOverrides: {},
+    txSplits: {},
+    refundLinks: {},
     goalDepositLinks: {},
     cashbackToNec: {},
     dismissedAutoTx: {},
@@ -96,6 +98,31 @@ export function normalizePlus(raw: unknown): PlusData {
     paydayDone: isObj(raw.paydayDone) ? { ...raw.paydayDone } : {},
     cardSelfLimits: isObj(raw.cardSelfLimits) ? { ...raw.cardSelfLimits } : {},
     stmtOverrides: isObj(raw.stmtOverrides) ? { ...raw.stmtOverrides } : {},
+    txSplits: isObj(raw.txSplits)
+      ? Object.fromEntries(
+          Object.entries(raw.txSplits as Record<string, unknown>)
+            .filter(([, v]) => Array.isArray(v))
+            .map(([k, v]) => [
+              k,
+              (v as any[])
+                .filter(it => it && typeof it.id === 'string' && Number(it.amount) > 0)
+                .map(it => ({
+                  id: String(it.id),
+                  name: String(it.name || ''),
+                  amount: Math.round(Number(it.amount)),
+                  cat: String(it.cat || 'khac'),
+                  beneficiary: typeof it.beneficiary === 'string' ? it.beneficiary : undefined,
+                })),
+            ])
+        )
+      : {},
+    refundLinks: isObj(raw.refundLinks)
+      ? Object.fromEntries(
+          Object.entries(raw.refundLinks as Record<string, any>)
+            .filter(([, v]) => v && typeof v.txId === 'string')
+            .map(([k, v]) => [k, { txId: v.txId, itemId: typeof v.itemId === 'string' ? v.itemId : undefined }])
+        )
+      : {},
     goalDepositLinks: isObj(raw.goalDepositLinks) ? { ...raw.goalDepositLinks } : {},
     cashbackToNec: isObj(raw.cashbackToNec) ? { ...raw.cashbackToNec } : {},
     dismissedAutoTx: isObj(raw.dismissedAutoTx) ? { ...raw.dismissedAutoTx } : {},

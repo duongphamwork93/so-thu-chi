@@ -361,12 +361,12 @@ export const RecurringEngine: React.FC = () => {
       showToast('success', `Đã chuyển ${ids.length} đơn Shopee 14–15/12 sang Kỳ sao kê sau`, 'VIB chưa hạch toán 2 đơn này → số chốt sao kê T12 khớp app VIB.');
   }, [ready, user, plusCloudState, plus.vibStmtNextDec2026V1]);
 
-  // 1v) MỘT LẦN: VIB 12/12/2026 — dòng "Mua Hàng / Shopee 1.109.400đ" (đang ghi là Bỉm) thực ra là ĐƠN GỘP nhiều shop:
-  //     5 món đã nhận (ADCBook 105.449 · LIFE Mi 94.423 · VoiSport 251.599 · 2 đồ chơi 19.245 + 68.449 = 539.165đ)
-  //     + 3 món bị huỷ, ngân hàng hoàn cùng ngày (228.935 + 268.704 + 72.596 = 570.235đ). 539.165 + 570.235 = 1.109.400 ✔
-  //     5 món đã được ghi riêng → dòng tổng + 3 dòng hoàn đang bị TÍNH TRÙNG (chi tiêu & dư nợ thẻ thừa 539.165đ).
-  //     Sửa: xoá dòng tổng + 3 dòng hoàn; dời ngày 5 món về 12/12 (ngày ngân hàng trừ tiền) & bỏ "Kỳ sao kê sau".
   const vibMergeTimer = useRef<number | null>(null);
+  // 1v) MỘT LẦN: VIB 12/12/2026 — "Mua Hàng / Shopee 1.109.400đ" (đang ghi là Bỉm) là ĐƠN GỘP 8 món nhiều shop:
+  //     5 món đã nhận (ADCBook 105.449 · LIFE Mi 94.423 · VoiSport 251.599 · 2 đồ chơi 19.245 + 68.449 = 539.165đ)
+  //     + 3 món huỷ, ngân hàng hoàn cùng ngày (228.935 + 268.704 + 72.596 = 570.235đ). 539.165 + 570.235 = 1.109.400 ✔
+  //     Giữ NGUYÊN 1 dòng thanh toán như sao kê; liệt kê 8 món bên trong (3 món "Đã huỷ · đã hoàn"),
+  //     nối 3 khoản hoàn vào đúng món; xoá 5 dòng ghi riêng đang bị tính trùng.
   useEffect(() => {
     if (!ready || (user && plusCloudState === 'off') || plus.vibShopeeMerge1212V1) return;
     const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
@@ -387,23 +387,31 @@ export const RecurringEngine: React.FC = () => {
       updatePlus({ vibShopeeMerge1212V1: true });
       return;
     }
-    const itemIds = items.map(x => x!.id);
+    const sid = (n: number) => `it_vib1212_${n}`;
+    const splitItems = [
+      ...items.map((r, n) => ({ id: sid(n), name: (r!.note || '').replace(/^Shopee - /, ''), amount: r!.amount, cat: r!.cat, beneficiary: r!.beneficiary })),
+      ...refunds.map((r, n) => ({ id: sid(10 + n), name: 'Món Shopee đã huỷ', amount: r!.amount, cat: 'mua_sam' })),
+    ];
+    // Khoản mua hộ (VoiSport) đã thu tiền: giữ dấu đã thu cho lần thu gộp
     updatePlus(prev => {
       const ov = { ...prev.stmtOverrides };
-      itemIds.forEach(id => delete ov[id]);
-      return { vibShopeeMerge1212V1: true, stmtOverrides: ov };
+      items.forEach(x => delete ov[x!.id]);
+      const links = { ...prev.refundLinks };
+      refunds.forEach((r, n) => (links[r!.id] = { txId: gross.id, itemId: sid(10 + n) }));
+      return {
+        vibShopeeMerge1212V1: true,
+        stmtOverrides: ov,
+        txSplits: { ...prev.txSplits, [gross.id]: splitItems },
+        refundLinks: links,
+      };
     });
-    deleteTransactions([gross.id, ...refunds.map(x => x!.id)]);
-    // Đợi số dư thẻ sau khi xoá được cập nhật rồi mới dời ngày (tránh ghi đè số dư cũ)
-    vibMergeTimer.current = window.setTimeout(() => {
-      items.forEach(x => {
-        if (x!.date !== '2026-12-12') updateTransaction(x!.id, { date: '2026-12-12' });
-      });
-    }, 1500);
+    updateTransaction(gross.id, { cat: 'mua_sam', note: 'Mua Hàng / Shopee – đơn gộp 8 món (5 nhận · 3 huỷ)' });
+    // Đợi bản cập nhật dòng gốc ghi xong rồi mới xoá 5 dòng trùng (tránh ghi đè số dư thẻ)
+    vibMergeTimer.current = window.setTimeout(() => deleteTransactions(items.map(x => x!.id)), 1500);
     showToast(
       'success',
-      'Đã gỡ khoản Shopee 1.109.400đ bị tính trùng (VIB 12/12)',
-      'Đó là đơn gộp 5 món đã ghi riêng + 3 món huỷ đã hoàn — không phải bỉm. Chi tiêu & dư nợ VIB giảm 539.165đ.'
+      'Đơn Shopee 1.109.400đ (VIB 12/12) đã tách đúng 8 món',
+      '5 món đã nhận · 3 món "Đã huỷ · đã hoàn tiền". Xoá 5 dòng ghi riêng bị trùng → chi tiêu & dư nợ VIB giảm 539.165đ.'
     );
   }, [ready, user, plusCloudState, plus.vibShopeeMerge1212V1]);
 

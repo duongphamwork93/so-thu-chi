@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useReportRecords } from '../hooks/useReportRecords';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { usePlus } from '../context/PlusContext';
@@ -29,6 +30,7 @@ export function useBudgetGuardrail(params: {
 }): GuardrailState {
   const { data, categoryMap } = useFinance();
   const { plus } = usePlus();
+  const reportRecords = useReportRecords();
   const { type, cat, amount, excludeTxId } = params;
   const date = params.date || getTodayDateString();
   const jarKey = type === 'out' ? classifyJar({ cat, note: '' }, categoryMap) : null;
@@ -38,7 +40,7 @@ export function useBudgetGuardrail(params: {
     if (!jarKey) return null;
     const range = getPeriodRange(periodMonth, plus.periodMode, plus.payrollStartDay);
     const status = computeJarStatuses({
-      records: excludeTxId ? data.records.filter(r => r.id !== excludeTxId) : data.records,
+      records: excludeTxId ? reportRecords.filter(r => r.id.split('#')[0] !== excludeTxId) : reportRecords,
       range,
       todayStr: getTodayDateString(),
       jarTargets: data.settings.jarTargets || DEFAULT_JARS,
@@ -47,7 +49,7 @@ export function useBudgetGuardrail(params: {
       cashbackToNec: plus.cashbackToNec,
     }).find(j => j.key === jarKey);
     return status ? status.remaining : null;
-  }, [jarKey, periodMonth, data.records, data.settings.jarTargets, plus, categoryMap, excludeTxId]);
+  }, [jarKey, periodMonth, reportRecords, data.settings.jarTargets, plus, categoryMap, excludeTxId]);
 
   if (!jarKey || remainingBefore === null) {
     return { applicable: false, jarCode: '', jarLabel: '', remainingAfter: 0, over: false };

@@ -1,4 +1,5 @@
 import { spendAmount } from '../../utils/txKind';
+import { useReportRecords } from '../../hooks/useReportRecords';
 import { cancelledOrderIds, countsAsIncome, countsAsSpending, reportSpend } from '../../utils/reportScope';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -82,6 +83,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 }) => {
   const { data, currentMonth, recordRecurringNow, categoryMap } = useFinance();
   const { isInPeriod, getRangeForMonth, periodRange, plus } = usePlus();
+  const reportRecords = useReportRecords();
   const [viewSection, setViewSection] = useState<'overview' | 'report'>(initialSection);
   const [reportModeIntent, setReportModeIntent] = useState<ReportMode>('member');
   const [reportTypeIntent, setReportTypeIntent] = useState<'out' | 'in'>('out');
@@ -105,8 +107,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   // All transactions in the selected period (calendar month or payroll cycle)
   const monthTransactions = useMemo(
-    () => data.records.filter(r => isInPeriod(r.date)),
-    [data.records, isInPeriod]
+    () => reportRecords.filter(r => isInPeriod(r.date)),
+    [reportRecords, isInPeriod]
   );
 
   // Calendar heatmap always follows calendar days of the selected month
@@ -117,7 +119,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   // Transactions included in statistical reports
   // Đơn mua rồi huỷ / trả hàng (chi + hoàn cùng số tiền) triệt tiêu nhau → không tính
-  const cancelledIds = useMemo(() => cancelledOrderIds(data.records), [data.records]);
+  const cancelledIds = useMemo(() => cancelledOrderIds(reportRecords), [reportRecords]);
   const reportMonthTransactions = useMemo(
     () => monthTransactions.filter(r => !r.excludeFromReport && !cancelledIds.has(r.id)),
     [monthTransactions, cancelledIds]
@@ -139,7 +141,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const months = [-4, -3, -2, -1, 0].map(offset => shiftMonthString(currentMonth, offset));
     const items = months.map(m => {
       const range = getRangeForMonth(m);
-      const mRecords = data.records.filter(
+      const mRecords = reportRecords.filter(
         r => r.date && r.date >= range.start && r.date <= range.end && !r.excludeFromReport
       );
       const inc = mRecords.filter(r => countsAsIncome(r)).reduce((s, r) => s + r.amount, 0);
@@ -158,7 +160,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const expChangePct =
       prevExp > 0 ? Math.round(((curExp - prevExp) / prevExp) * 100) : null;
     return { items, maxVal, expChangePct };
-  }, [data.records, currentMonth, getRangeForMonth, categoryMap]);
+  }, [reportRecords, currentMonth, getRangeForMonth, categoryMap]);
 
   // Monthly Calendar Matrix (Monday - Sunday)
   const calendarGrid = useMemo(() => {
@@ -302,8 +304,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   // ----- TẦNG 2: cảnh báo -----
   const capSpent = useMemo(
-    () => spendingByCap(plus.categoryCaps, data.records, categoryMap, periodRange.start, periodRange.end),
-    [plus.categoryCaps, data.records, categoryMap, periodRange.start, periodRange.end]
+    () => spendingByCap(plus.categoryCaps, reportRecords, categoryMap, periodRange.start, periodRange.end),
+    [plus.categoryCaps, reportRecords, categoryMap, periodRange.start, periodRange.end]
   );
   const alertChips: Array<{ key: string; tone: 'red' | 'amber'; label: string; onClick: () => void }> = [];
   dueItems.forEach(item => {

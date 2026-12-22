@@ -45,6 +45,10 @@ export interface PlusData {
   cardSelfLimits: Record<string, number>;
   /** Giao dịch thẻ được chuyển kỳ sao kê thủ công: txId → kỳ */
   stmtOverrides: Record<string, 'current' | 'next'>;
+  /** Đơn nhiều món: id khoản chi (1 lần thanh toán) → danh sách món bên trong */
+  txSplits: Record<string, TxSplitItem[]>;
+  /** Khoản hoàn tiền → hoàn cho khoản chi nào (và món nào trong đơn) */
+  refundLinks: Record<string, RefundLink>;
   /** Quỹ mục tiêu ↔ Sổ tiết kiệm liên kết: goalId → depositIds */
   goalDepositLinks: Record<string, string[]>;
   /** Giao dịch hoàn tiền/voucher được cộng trả lại hũ NEC: txId → số tiền */
@@ -157,6 +161,20 @@ export interface IncomeBufferSettings {
   dailyEssential: number;
   /** Thẻ tín dụng được thanh toán từ ví vùng đệm (undefined = tất cả thẻ) */
   cardIds?: string[];
+}
+
+/** Một món trong đơn nhiều món (VD đơn Shopee gộp nhiều shop) */
+export interface TxSplitItem {
+  id: string;
+  name: string;
+  amount: number;
+  cat: string;
+  beneficiary?: string;
+}
+
+export interface RefundLink {
+  txId: string;
+  itemId?: string;
 }
 
 export type JarChoice = 'nec' | 'ffa' | 'educ' | 'play' | 'give' | 'lts' | 'none';

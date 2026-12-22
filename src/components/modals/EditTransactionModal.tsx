@@ -24,6 +24,9 @@ import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberForma
 import { Transaction, TransactionType, TxType, BeneficiaryKey } from '../../types/finance';
 import { getBeneficiaries } from '../../constants/beneficiaries';
 import { CreateDepositFromTx } from '../CreateDepositFromTx';
+import { SplitItemsEditor } from './SplitItemsEditor';
+import { RefundTargetPicker } from './RefundTargetPicker';
+import { baseTxId } from '../../utils/txSplits';
 
 interface EditTransactionModalProps {
   isOpen: boolean;
@@ -34,9 +37,14 @@ interface EditTransactionModalProps {
 export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   isOpen,
   onClose,
-  transaction,
+  transaction: txProp,
 }) => {
   const { updateTransaction, deleteTransaction, updateSettings, data, allExpenseCategories, allIncomeCategories } = useFinance();
+  // Món trong đơn nhiều món (id "txId#itemId") → mở khoản thanh toán gốc
+  const transaction = useMemo(
+    () => (txProp && txProp.id.includes('#') ? data.records.find(r => r.id === baseTxId(txProp.id)) || null : txProp),
+    [txProp, data.records]
+  );
 
   const [type, setType] = useState<TxType>('out');
   const [amountStr, setAmountStr] = useState<string>('');
@@ -396,6 +404,9 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
           </div>
+
+          {transaction.type === 'out' && <SplitItemsEditor tx={transaction} />}
+          {transaction.type === 'refund' && <RefundTargetPicker tx={transaction} />}
 
           {/* Collapsible Extended Details */}
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden">

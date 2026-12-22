@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useReportRecords } from '../../hooks/useReportRecords';
 import { cancelledOrderIds, countsAsIncome, countsAsSpending, countsInAllocation, savingsAmount } from '../../utils/reportScope';
 import {
   PieChart as PieIcon,
@@ -45,6 +46,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 }) => {
   const { data, currentMonth, shiftMonth, categoryMap, updateSettings } = useFinance();
   const { isInPeriod, periodRange, plus } = usePlus();
+  const reportRecords = useReportRecords();
   const [reportMode, setReportMode] = useState<ReportMode>(initialMode || 'member');
   const [reportType, setReportType] = useState<'out' | 'in'>(initialType || 'out');
   const [expandedMemberKey, setExpandedMemberKey] = useState<string | null>(null);
@@ -99,12 +101,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const spouseName = memberNames?.spouse?.trim() || 'Chồng';
 
   // Đơn mua rồi huỷ / trả hàng (chi + hoàn cùng số tiền) → triệt tiêu, ẩn khỏi báo cáo
-  const cancelledIds = useMemo(() => cancelledOrderIds(data.records), [data.records]);
+  const cancelledIds = useMemo(() => cancelledOrderIds(reportRecords), [reportRecords]);
 
   // Month transactions excluding records flagged "Không tính vào báo cáo"
   const monthTransactions = useMemo(() => {
-    return data.records.filter(r => isInPeriod(r.date) && !r.excludeFromReport && !cancelledIds.has(r.id));
-  }, [data.records, isInPeriod, cancelledIds]);
+    return reportRecords.filter(r => isInPeriod(r.date) && !r.excludeFromReport && !cancelledIds.has(r.id));
+  }, [reportRecords, isInPeriod, cancelledIds]);
 
   // Hoàn tiền đưa vào như khoản chi ÂM cùng danh mục → tổng chi, từng danh mục, hũ đều trừ ngược
   const expenseTransactions = useMemo(

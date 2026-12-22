@@ -1,0 +1,192 @@
+// Đơn nhiều món & hoàn tiền theo món.
+// - Một lần thanh toán (VD "Mua Hàng / Shopee 1.109.400đ") có thể gồm nhiều món, mỗi món một danh mục / người dùng.
+// - Mỗi khoản hoàn tiền nối với đúng khoản chi (hoặc đúng món) được hoàn → báo cáo trừ đúng chỗ, hiển thị "Hoàn cho …".
+// Số dư ví / thẻ KHÔNG đổi: vẫn dựa trên dòng thanh toán gốc như sao kê ngân hàng.
+import { Transaction } from '../types/finance';
+import { PlusData, RefundLink, TxSplitItem } from '../types/plus';
+
+export const SPLIT_SEP = '#';
+export const baseTxId = (id: string) => id.split(SPLIT_SEP)[0];
+
+const dayNum = (d: string) => Math.floor(Date.parse(d + 'T00:00:00Z') / 86_400_000);
+
+export interface RefundTarget extends RefundLink {
+  auto: boolean;
+}
+
+type SplitPlus = Pick<PlusData, 'txSplits' | 'refundLinks'>;
+
+/**
+ * Khoản hoàn → khoản chi / món được hoàn. Ưu tiên nối tay; còn lại tự khớp:
+ * cùng ví/thẻ, cùng số tiền, hoàn trong vòng 60 ngày sau khi mua (chọn khoản gần ngày nhất).
+ */
+export function resolveRefundTargets(records: Transaction[], plus: SplitPlus): Map<string, RefundTarget> {
+  const out = new Map<string, RefundTarget>();
+  const byId = new Map(records.map(r => [r.id, r]));
+  const taken = new Set<string>(); // "txId" hoặc "txId#itemId"
+  const splits = plus.txSplits || {};
+  const links = plus.refundLinks || {};
+
+  Object.entries(links).forEach(([rid, l]) => {
+    const rf = byId.get(rid);
+    const tx = byId.get(l.txId);
+    if (!rf || rf.type !== 'refund' || !tx) return;
+    if (l.itemId && !(splits[l.txId] || []).some(i => i.id === l.itemId)) return;
+    out.set(rid, { ...l, auto: false });
+    taken.add(l.itemId ? l.txId + SPLIT_SEP + l.itemId : l.txId);
+  });
+
+  const outs = records.filter(r => r.type === 'out' && !r.excludeFromReport && r.amount > 0 && r.date);
+  const refunds = records
+    .filter(r => r.type === 'refund' && !r.excludeFromReport && r.amount > 0 && r.date && !out.has(r.id))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const rf of refunds) {
+    const rd = dayNum(rf.date);
+    let best: { key: string; txId: string; itemId?: string; gap: number } | null = null;
+    for (const o of outs) {
+      if (o.accountId !== rf.accountId) continue;
+      const gap = rd - dayNum(o.date);
+      if (gap < -3 || gap > 60) continue;
+      const items = splits[o.id];
+      const units: { key: string; itemId?: string; amount: number }[] = items?.length
+        ? items.map(i => ({ key: o.id + SPLIT_SEP + i.id, itemId: i.id, amount: i.amount }))
+        : [{ key: o.id, amount: o.amount }];
+      for (const u of units) {
+        if (taken.has(u.key) || u.amount !== rf.amount) continue;
+        if (!best || Math.abs(gap) < best.gap) best = { key: u.key, txId: o.id, itemId: u.itemId, gap: Math.abs(gap) };
+      }
+    }
+    if (best) {
+      taken.add(best.key);
+      out.set(rf.id, { txId: best.txId, itemId: best.itemId, auto: true });
+    }
+  }
+  return out;
+}
+
+/**
+ * Bản ghi dùng cho BÁO CÁO: đơn nhiều món được tách thành từng món (id "txId#itemId"),
+ * khoản hoàn đã nối được trừ thẳng vào món / khoản chi gốc (món huỷ hết thì biến mất).
+ */
+export function expandReportRecords(records: Transaction[], plus: SplitPlus): Transaction[] {
+  const targets = resolveRefundTargets(records, plus);
+  const splits = plus.txSplits || {};
+  const byId = new Map(records.map(r => [r.id, r]));
+  const cut: Record<string, number> = {};
+  targets.forEach((t, rid) => {
+    const rf = byId.get(rid);
+    if (!rf) return;
+    const key = t.itemId ? t.txId + SPLIT_SEP + t.itemId : t.txId;
+    cut[key] = (cut[key] || 0) + rf.amount;
+  });
+
+  const res: Transaction[] = [];
+  for (const r of records) {
+    if (r.type === 'refund' && targets.has(r.id)) {
+      // Hoàn nhiều hơn món đã mua (hiếm): phần dư vẫn là hoàn tiền
+      continue;
+    }
+    const items = r.type === 'out' ? splits[r.id] : undefined;
+    if (!items?.length) {
+      const left = r.amount - (cut[r.id] || 0);
+      if (left > 0) res.push(left === r.amount ? r : { ...r, amount: left });
+      continue;
+    }
+    let used = 0;
+    items.forEach(it => {
+      used += it.amount;
+      const left = it.amount - (cut[r.id + SPLIT_SEP + it.id] || 0);
+      if (left <= 0) return;
+      res.push({
+        ...r,
+        id: r.id + SPLIT_SEP + it.id,
+        amount: left,
+        cat: it.cat,
+        beneficiary: (it.beneficiary as Transaction['beneficiary']) || r.beneficiary,
+        note: it.name,
+      });
+    });
+    const rest = r.amount - used - (cut[r.id] || 0);
+    if (rest > 0) res.push({ ...r, id: r.id + SPLIT_SEP + 'rest', amount: rest, note: `${r.note || ''} (phần chưa tách)`.trim() });
+  }
+  return res;
+}
+
+/** Nhãn "Hoàn cho …" của một khoản hoàn (null nếu chưa khớp được). */
+export function refundTargetLabel(
+  target: RefundTarget | undefined,
+  records: Transaction[],
+  plus: SplitPlus,
+  fmtDate: (d: string) => string
+): string | null {
+  if (!target) return null;
+  const tx = records.find(r => r.id === target.txId);
+  if (!tx) return null;
+  const item = target.itemId ? (plus.txSplits?.[target.txId] || []).find(i => i.id === target.itemId) : undefined;
+  const name = item ? item.name : tx.note || 'khoản chi';
+  return `${name} · ${fmtDate(tx.date)}${target.auto ? ' (tự khớp)' : ''}`;
+}
+
+export const newSplitId = () => 'it_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+/**
+ * Tìm các dòng chi riêng + khoản hoàn (cùng thẻ, quanh ngày thanh toán) cộng lại ĐÚNG bằng số tiền thanh toán
+ * → gợi ý: dòng thanh toán gộp này chính là các món đó (đang bị ghi trùng) + các món đã huỷ.
+ */
+export function findBundleMatch(
+  tx: Transaction,
+  records: Transaction[],
+  plus: SplitPlus
+): { items: Transaction[]; refunds: Transaction[] } | null {
+  if (tx.type !== 'out' || !tx.accountId || plus.txSplits?.[tx.id]?.length) return null;
+  const d = dayNum(tx.date);
+  const linked = new Set(Object.keys(plus.refundLinks || {}));
+  const cands = records
+    .filter(
+      r =>
+        r.id !== tx.id &&
+        r.type === 'out' &&
+        r.accountId === tx.accountId &&
+        r.amount > 0 &&
+        r.amount < tx.amount &&
+        !plus.txSplits?.[r.id]?.length &&
+        dayNum(r.date) - d >= -1 &&
+        dayNum(r.date) - d <= 10
+    )
+    .slice(0, 18);
+  const rfs = records
+    .filter(
+      r =>
+        r.type === 'refund' &&
+        r.accountId === tx.accountId &&
+        !linked.has(r.id) &&
+        r.amount < tx.amount &&
+        Math.abs(dayNum(r.date) - d) <= 5
+    )
+    .slice(0, 8);
+  const pool = [...cands.map(r => ({ r, kind: 'item' as const })), ...rfs.map(r => ({ r, kind: 'refund' as const }))].sort(
+    (a, b) => b.r.amount - a.r.amount
+  );
+  const target = tx.amount;
+  let found: typeof pool | null = null;
+  let steps = 0;
+  const pick: typeof pool = [];
+  const dfs = (i: number, sum: number) => {
+    if (found || steps++ > 200_000) return;
+    if (sum === target) {
+      if (pick.some(p => p.kind === 'item') && pick.length >= 2) found = [...pick];
+      return;
+    }
+    if (i >= pool.length || sum > target) return;
+    pick.push(pool[i]);
+    dfs(i + 1, sum + pool[i].r.amount);
+    pick.pop();
+    dfs(i + 1, sum);
+  };
+  dfs(0, 0);
+  if (!found) return null;
+  const f = found as typeof pool;
+  return { items: f.filter(p => p.kind === 'item').map(p => p.r), refunds: f.filter(p => p.kind === 'refund').map(p => p.r) };
+}
+
+export type { TxSplitItem };
