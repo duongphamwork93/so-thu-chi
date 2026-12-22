@@ -112,6 +112,7 @@ export interface PlusData {
   shopeeNamesV1?: boolean;
   /** Đã tách đơn VIB 12/12 530.236đ thành 3 món */
   vib530BundleV1?: boolean;
+  shopeeFoodNamesV1?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */
