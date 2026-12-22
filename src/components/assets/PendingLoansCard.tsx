@@ -11,7 +11,7 @@ import { showToast } from '../../utils/toast';
 const dm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 
 /** Thẻ "Khoản Mua Hộ Chờ Thu Hồi" — 1 chạm "Đã nhận tiền" để ghi Thu nợ (trung tính) và gạch khoản. */
-export const PendingLoansCard: React.FC = () => {
+export const PendingLoansCard: React.FC<{ pastNote?: string }> = ({ pastNote }) => {
   const { data, addTransaction, updateTransaction, setTransactionsCategory, allExpenseCategories } = useFinance();
   // Chế độ "Không phải mua hộ": chọn nhiều khoản → đổi sang danh mục chi tiêu khác
   const [fixMode, setFixMode] = useState(false);
@@ -96,6 +96,7 @@ export const PendingLoansCard: React.FC = () => {
               (Tổng: <span className="money-mask">{formatVND(total)}</span>)
             </span>
           </h3>
+          {pastNote && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{pastNote}</p>}
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Bấm "Đã nhận tiền" để ghi khoản thu vào {receiveName} (trung tính, không tính vào thu nhập).
           </p>

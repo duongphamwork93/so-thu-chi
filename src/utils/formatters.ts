@@ -1,3 +1,6 @@
+import { todayVN, daysUntil } from './ledgerMath';
+import { pendingLoanReceivable } from './loans';
+import type { PlusData } from '../types/plus';
 import { Account, CreditCard, DebtItem, InvestmentHolding, SavingsDeposit, StorageData } from '../types/finance';
 
 const numberFormatter = new Intl.NumberFormat('vi-VN');
@@ -22,12 +25,9 @@ export function formatVNDShort(amount: number): string {
   return `${sign}${Math.round(abs)}`;
 }
 
+/** Ngày hôm nay theo GIỜ VIỆT NAM (không phụ thuộc múi giờ của máy). */
 export function getTodayDateString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return todayVN();
 }
 
 export function getCurrentMonthString(): string {
@@ -117,22 +117,41 @@ export function parseVietnameseMoneyText(raw: string): number {
 }
 
 // Calculate savings deposit accrued interest
-export function calculateDepositAccrued(deposit: SavingsDeposit): { accrued: number; maturityInterest: number; daysLeft: number } {
-  if (deposit.closed) return { accrued: 0, maturityInterest: 0, daysLeft: 0 };
-  const start = new Date(deposit.startDate).getTime();
-  const maturity = new Date(deposit.maturityDate).getTime();
-  const now = new Date().getTime();
-
-  const totalDays = Math.max(1, Math.round((maturity - start) / (1000 * 60 * 60 * 24)));
-  const daysPassed = Math.min(totalDays, Math.max(0, Math.round((now - start) / (1000 * 60 * 60 * 24))));
-  const daysLeft = Math.max(0, Math.round((maturity - now) / (1000 * 60 * 60 * 24)));
+export function calculateDepositAccrued(deposit: SavingsDeposit): {
+  accrued: number;
+  maturityInterest: number;
+  /** Số ngày còn tới đáo hạn (0 nếu đã tới/quá hạn) */
+  daysLeft: number;
+  /** Số ngày tới đáo hạn, ÂM nếu đã quá hạn (VD −5 = đã đáo hạn 5 ngày) — theo giờ Việt Nam */
+  daysToMaturity: number;
+} {
+  if (deposit.closed) return { accrued: 0, maturityInterest: 0, daysLeft: 0, daysToMaturity: 0 };
+  const isYmd = (v?: string) => Boolean(v && /^\d{4}-\d{2}-\d{2}/.test(v));
+  const today = todayVN();
+  let totalDays: number;
+  let daysPassed: number;
+  let daysToMaturity: number;
+  if (isYmd(deposit.startDate) && isYmd(deposit.maturityDate)) {
+    const s0 = deposit.startDate.slice(0, 10);
+    const m0 = deposit.maturityDate.slice(0, 10);
+    totalDays = Math.max(1, daysUntil(m0, s0));
+    daysPassed = Math.min(totalDays, Math.max(0, daysUntil(today, s0)));
+    daysToMaturity = daysUntil(m0, today);
+  } else {
+    const start = new Date(deposit.startDate).getTime();
+    const maturity = new Date(deposit.maturityDate).getTime();
+    const now = Date.now();
+    totalDays = Math.max(1, Math.round((maturity - start) / 86_400_000));
+    daysPassed = Math.min(totalDays, Math.max(0, Math.round((now - start) / 86_400_000)));
+    daysToMaturity = Math.round((maturity - now) / 86_400_000);
+  }
 
   // Simple interest: Principal * (Rate / 100) * (days / 365)
   const rateYear = (deposit.interestRate || 0) / 100;
   const accrued = Math.round(deposit.amount * rateYear * (daysPassed / 365));
   const maturityInterest = Math.round(deposit.amount * rateYear * (totalDays / 365));
 
-  return { accrued, maturityInterest, daysLeft };
+  return { accrued, maturityInterest, daysLeft: Math.max(0, daysToMaturity), daysToMaturity };
 }
 
 // Calculate investment holding current value & gain/loss
@@ -145,7 +164,12 @@ export function calculateHoldingValue(holding: InvestmentHolding): { value: numb
 }
 
 // Calculate overall Net Worth
-export function calculateNetWorthBreakdown(data: StorageData) {
+export function calculateNetWorthBreakdown(
+  data: StorageData,
+  /** Có plus → cộng thêm tiền mua hộ / cho vay chưa thu (từng món) vào phải thu */
+  plus?: PlusData,
+  refDate?: string
+) {
   // 1. Bank Accounts & Wallets & Cash
   const accountsTotal = data.accts.reduce((sum, a) => sum + (a.balance || 0), 0);
 
@@ -169,9 +193,12 @@ export function calculateNetWorthBreakdown(data: StorageData) {
   const totalGrossAssets = accountsTotal + depositsTotal + investmentsTotal + otherAssetsTotal;
 
   // 5. Receivables (Money lent to others - Cho vay)
-  const receivables = data.debts
+  const debtReceivables = data.debts
     .filter(d => d.dir === 'lend' && !d.closed)
     .reduce((sum, d) => sum + Math.max(0, (d.amount || 0) - (d.paidAmount || 0)), 0);
+  // 5b. Mua hộ / cho vay ghi bằng giao dịch, chưa thu lại (không trùng Sổ nợ)
+  const pendingLoans = plus ? pendingLoanReceivable(data, plus, refDate || todayVN()) : 0;
+  const receivables = debtReceivables + pendingLoans;
 
   // 6. Liabilities (Money borrowed from others - Đi vay / nợ)
   const payables = data.debts
@@ -193,6 +220,8 @@ export function calculateNetWorthBreakdown(data: StorageData) {
     otherAssetsTotal,
     totalGrossAssets,
     receivables,
+    debtReceivables,
+    pendingLoans,
     payables,
     creditCardsDebt,
     totalLiabilities,

@@ -16,6 +16,10 @@ const TYPE_META: Record<string, { label: string; icon: string; tone: string }> =
 const ORDER = ['stock', 'fund', 'gold', 'silver', 'crypto', 'real_estate'];
 
 const BUY_DATE_RE = /\s*·\s*mua\s+(\d{1,2}\/\d{1,2}\/\d{4})\s*$/i;
+export const holdingGroupKey = (h: { code?: string; name: string }) => (h.code || baseName(h.name)).toUpperCase();
+/** Số MÃ đầu tư (gộp nhiều lần mua cùng mã) — khớp với danh sách hiển thị. */
+export const countHoldingCodes = (holds: { code?: string; name: string }[]) => new Set(holds.map(holdingGroupKey)).size;
+
 const baseName = (n: string) => n.replace(BUY_DATE_RE, '').replace(/\s*\((chỉ|lượng)\)$/i, '').trim();
 const buyDate = (h: InvestmentHolding) => h.name.match(BUY_DATE_RE)?.[1] || '';
 

@@ -6,6 +6,8 @@ import { getLatestStatementDate } from '../../utils/creditCardStatement';
 import { formatVND, getTodayDateString } from '../../utils/formatters';
 import { buildLedgerRows, exportLedgerXLSX, ledgerFileName, ledgerOpeningBalance } from '../../utils/ledgerExport';
 import { addDays } from '../../utils/period';
+import { reportLines } from '../../utils/ledgerMath';
+import { getBeneficiaries } from '../../constants/beneficiaries';
 import { showToast } from '../../utils/toast';
 import { BottomSheet, inputClass, labelClass } from '../ui/BottomSheet';
 
@@ -89,7 +91,24 @@ export const ExcelExportModal: React.FC<{ isOpen: boolean; onClose: () => void; 
   const download = () => {
     if (rows.length === 0 || badRange) return;
     const fileName = ledgerFileName(accountLabel, range.from, range.to, getTodayDateString());
-    exportLedgerXLSX(rows, { accountLabel, from: range.from, to: range.to, fileName, opening, isCard: Boolean(card) });
+    // Sheet 2 "Thu chi theo món": cùng bộ hàm tính với app → tổng thu / chi khớp màn hình
+    const deleted = plus.deletedTxIds || {};
+    const lines = reportLines(data.records, plus).filter(l => {
+      if (!l.date || (range.from && l.date < range.from) || (range.to && l.date > range.to)) return false;
+      if (accountId !== 'all' && l.accountId !== accountId) return false;
+      const del = deleted[l.id.split('#')[0]];
+      return !(del !== undefined && (l.createdAt || 0) <= del);
+    });
+    const people = Object.fromEntries(
+      getBeneficiaries(data.settings.memberNames, data.settings.customMembers).map(b => [b.key, b.label || b.key])
+    );
+    const nameOf = (id?: string) =>
+      (id && (data.accts.find(a => a.id === id)?.name || data.cards.find(c => c.id === id)?.name)) || '';
+    exportLedgerXLSX(
+      rows,
+      { accountLabel, from: range.from, to: range.to, fileName, opening, isCard: Boolean(card) },
+      { lines, categoryMap, nameOf, personOf: k => people[k || 'family'] || 'Gia đình' }
+    );
     showToast('success', `Đã xuất ${rows.length} giao dịch`, fileName);
     onClose();
   };

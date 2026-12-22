@@ -244,6 +244,7 @@ interface PlusContextType {
   isInPeriod: (date: string | undefined) => boolean;
   // Sao lưu
   exportFullBackup: () => void;
+  buildFullBackupJson: () => string;
   importFullBackup: (json: string) => boolean;
   plusCloudState: 'off' | 'synced' | 'blocked';
 }
@@ -453,21 +454,26 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setPeriodMode = useCallback((mode: PeriodMode) => updatePlus({ periodMode: mode }), [updatePlus]);
 
+  /** Nội dung file sao lưu đầy đủ (sổ chính + Sổ Plus) — dùng cho "Xuất JSON" và sao lưu tự động trước khi xoá. */
+  const buildFullBackupJson = useCallback((): string => {
+    // `checkpoints` ghi thêm ở cấp ngoài cùng để dễ đọc/khôi phục; bản cũ không có trường này vẫn nhập được
+    const ops = plusRef.current.openings || {};
+    const withOpening = <T extends { id: string }>(x: T) =>
+      ops[x.id] ? { ...x, openingBalance: ops[x.id].balance, openingDate: ops[x.id].date } : x;
+    const payload = {
+      ...data,
+      accts: data.accts.map(withOpening),
+      cards: data.cards.map(withOpening),
+      plus: plusRef.current,
+      checkpoints: plusRef.current.checkpoints,
+      openings: ops,
+    };
+    return JSON.stringify(payload, null, 2);
+  }, [data]);
+
   const exportFullBackup = useCallback(() => {
     try {
-      // `checkpoints` ghi thêm ở cấp ngoài cùng để dễ đọc/khôi phục; bản cũ không có trường này vẫn nhập được
-      const ops = plusRef.current.openings || {};
-      const withOpening = <T extends { id: string }>(x: T) =>
-        ops[x.id] ? { ...x, openingBalance: ops[x.id].balance, openingDate: ops[x.id].date } : x;
-      const payload = {
-        ...data,
-        accts: data.accts.map(withOpening),
-        cards: data.cards.map(withOpening),
-        plus: plusRef.current,
-        checkpoints: plusRef.current.checkpoints,
-        openings: ops,
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const blob = new Blob([buildFullBackupJson()], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -480,7 +486,7 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e) {
       console.error('Xuất sao lưu thất bại:', e);
     }
-  }, [data]);
+  }, [buildFullBackupJson]);
 
   const importFullBackup = useCallback(
     (json: string): boolean => {
@@ -549,6 +555,7 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
     getRangeForMonth,
     isInPeriod,
     exportFullBackup,
+    buildFullBackupJson,
     importFullBackup,
     plusCloudState,
   };

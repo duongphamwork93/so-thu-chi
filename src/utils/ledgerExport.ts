@@ -3,6 +3,7 @@ import { isDebtRepayment } from '../context/FinanceContext';
 import { StorageData, Transaction } from '../types/finance';
 import { buildXlsx, StyleKey, XCell } from './xlsx';
 import { countsAfterOpening, OpeningBalance, xferCreatedAt } from './openings';
+import { lineIncome, lineSpend } from './ledgerMath';
 
 export interface LedgerFilter {
   /** 'all' hoặc id tài khoản / thẻ */
@@ -152,9 +153,78 @@ export function ledgerOpeningBalance(
 }
 
 /** File Excel dạng sao kê ngân hàng: Phát sinh có – Phát sinh nợ – Số dư cuối lũy kế bằng công thức. */
+export interface ReportSheetInput {
+  /** Bản ghi báo cáo đã tách món (reportLines) trong kỳ & ví/thẻ đang xuất */
+  lines: Transaction[];
+  categoryMap: Record<string, CategoryInfo>;
+  nameOf: (id?: string) => string;
+  personOf: (key?: string) => string;
+}
+
+/**
+ * Sheet "Thu chi theo món": cùng bộ hàm tính với app (utils/ledgerMath) — tổng thu / tổng chi trong file
+ * Excel khớp đúng từng đồng với Tổng quan, Sổ thu chi, Báo cáo (mục C2).
+ */
+function buildReportSheet(input: ReportSheetInput, period: string) {
+  const { lines, categoryMap, nameOf, personOf } = input;
+  const rows = lines
+    .map(l => ({ l, spend: lineSpend(l, categoryMap), income: lineIncome(l) }))
+    .filter(x => x.spend !== 0 || x.income !== 0)
+    .sort((a, b) => a.l.date.localeCompare(b.l.date) || (a.l.createdAt || 0) - (b.l.createdAt || 0));
+  const totalSpend = rows.reduce((s, x) => s + x.spend, 0);
+  const totalIncome = rows.reduce((s, x) => s + x.income, 0);
+  const byCat = new Map<string, number>();
+  rows.forEach(x => x.spend && byCat.set(x.l.cat, (byCat.get(x.l.cat) || 0) + x.spend));
+
+  const cols = [
+    { title: 'Ngày', width: 12 },
+    { title: 'Ví / Thẻ', width: 18 },
+    { title: 'Danh mục', width: 24 },
+    { title: 'Món / Ghi chú', width: 48 },
+    { title: 'Cho ai', width: 14 },
+    { title: 'Tính vào chi', width: 16 },
+    { title: 'Tính vào thu', width: 16 },
+  ];
+  const head: XCell[][] = [
+    [{ t: 'text', v: 'SỔ THU CHI — THU CHI THEO MÓN (khớp số trên app)', s: 'title' }],
+    [{ t: 'text', v: `Kỳ: ${period} · Đơn nhiều món tách từng món; món mua hộ, chuyển tiền, gửi tiết kiệm, đầu tư, trả nợ gốc không tính.`, s: 'sub' }],
+    [],
+  ];
+  const HEADER = head.length;
+  const first = HEADER + 2;
+  const last = first + rows.length - 1;
+  const rng = (c: string) => (rows.length ? `${c}${first}:${c}${last}` : `${c}${first}:${c}${first}`);
+  const dataRows: XCell[][] = rows.map(({ l, spend, income }) => [
+    { t: 'date', v: l.date, s: 'date' },
+    { t: 'text', v: nameOf(l.accountId), s: 'text' },
+    { t: 'text', v: categoryMap[l.cat]?.name || l.cat, s: 'text' },
+    { t: 'text', v: l.note || '', s: 'text' },
+    { t: 'text', v: spend ? personOf(l.beneficiary) : '', s: 'text' },
+    spend ? { t: 'num', v: spend, s: 'debit' } : { t: 'text', v: '', s: 'text' },
+    income ? { t: 'num', v: income, s: 'credit' } : { t: 'text', v: '', s: 'text' },
+  ]);
+  const total: XCell[] = [null, null, null, { t: 'text', v: 'Tổng cộng', s: 'totalLabel' }, null,
+    { t: 'formula', f: `SUM(${rng('F')})`, v: totalSpend, s: 'totalMoney' },
+    { t: 'formula', f: `SUM(${rng('G')})`, v: totalIncome, s: 'totalMoney' }];
+  const catRows: XCell[][] = [...byCat.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([cat, v]) => [null, null, { t: 'text', v: categoryMap[cat]?.name || cat, s: 'text' }, null, null, { t: 'num', v, s: 'debit' }, null]);
+  const sheetRows: XCell[][] = [
+    ...head,
+    cols.map(c => ({ t: 'text', v: c.title, s: 'header' }) as XCell),
+    ...dataRows,
+    total,
+    [],
+    [{ t: 'text', v: 'Chi theo danh mục', s: 'sumLabel' }],
+    ...catRows,
+  ];
+  return { name: 'Thu chi theo món', columns: cols.map(c => ({ width: c.width })), rows: sheetRows, headerRow: HEADER, dataRows: rows.length };
+}
+
 export function exportLedgerXLSX(
   rows: LedgerRow[],
-  meta: { accountLabel: string; from?: string; to?: string; fileName: string; opening: number | null; isCard: boolean }
+  meta: { accountLabel: string; from?: string; to?: string; fileName: string; opening: number | null; isCard: boolean },
+  report?: ReportSheetInput
 ) {
   const single = meta.accountLabel !== 'all' && meta.opening !== null;
   const opening = meta.opening ?? 0;
@@ -313,6 +383,7 @@ export function exportLedgerXLSX(
       headerRow: HEADER,
       dataRows: rows.length + (openRow ? 1 : 0),
     },
+    ...(report ? [buildReportSheet(report, period)] : []),
   ]);
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);

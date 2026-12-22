@@ -2,6 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { AlertTriangle, Download, Trash2, X, ShieldCheck } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
+import { PRE_CLEAR_KEY, vaultPut } from '../../utils/localVault';
+import { showToast } from '../../utils/toast';
+
+const CONFIRM_WORD = 'XOA HET';
+const squashConfirm = (v: string) =>
+  v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase().replace(/\s+/g, ' ').trim();
 
 interface ClearTransactionsModalProps {
   isOpen: boolean;
@@ -15,12 +21,16 @@ export const ClearTransactionsModal: React.FC<ClearTransactionsModalProps> = ({
   onCleared,
 }) => {
   const { data, clearAllTransactions } = useFinance();
-  const { exportFullBackup } = usePlus();
+  const { exportFullBackup, buildFullBackupJson } = usePlus();
   const [revertBalances, setRevertBalances] = useState(false);
+  const [confirmText, setConfirmText] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setRevertBalances(false);
+      setConfirmText('');
+      setBusy(false);
     }
   }, [isOpen]);
 
@@ -28,12 +38,31 @@ export const ClearTransactionsModal: React.FC<ClearTransactionsModalProps> = ({
 
   const totalCount = data.records.length;
 
-  const handleConfirm = () => {
+  const confirmed = squashConfirm(confirmText) === CONFIRM_WORD;
+
+  const handleConfirm = async () => {
     if (totalCount === 0) {
       onClose();
       return;
     }
+    if (!confirmed || busy) return;
+    setBusy(true);
+    // 1) TỰ SAO LƯU trước khi xoá: lưu trong máy (để khôi phục ngay trong Cài đặt) + tải file .json về máy
+    const json = buildFullBackupJson();
+    const saved = await vaultPut(PRE_CLEAR_KEY, { json, savedAt: Date.now(), txCount: totalCount });
+    exportFullBackup();
+    if (!saved) {
+      const go = window.confirm(
+        'Không lưu được bản sao lưu trong máy (trình duyệt chặn bộ nhớ). File .json vẫn đã được tải về.\nVẫn xoá?'
+      );
+      if (!go) {
+        setBusy(false);
+        return;
+      }
+    }
+    // 2) Xoá
     clearAllTransactions({ revertBalances });
+    showToast('success', `Đã xoá ${totalCount} giao dịch`, 'Có bản sao lưu: Cài đặt → "Khôi phục bản trước khi xoá".');
     onCleared?.(totalCount);
     onClose();
   };
@@ -58,7 +87,7 @@ export const ClearTransactionsModal: React.FC<ClearTransactionsModalProps> = ({
                 Xóa Hết Giao Dịch?
               </h3>
               <p className="text-xs text-rose-700 dark:text-rose-300 font-semibold mt-0.5">
-                Hành động này không thể hoàn tác
+                Có sao lưu tự động — khôi phục được trong Cài đặt
               </p>
             </div>
           </div>
@@ -109,6 +138,23 @@ export const ClearTransactionsModal: React.FC<ClearTransactionsModalProps> = ({
             </div>
           </label>
 
+          {/* Gõ xác nhận */}
+          <label className="block space-y-1.5">
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Gõ <strong className="text-rose-600">XOA HET</strong> để xác nhận
+            </span>
+            <input
+              value={confirmText}
+              onChange={e => setConfirmText(e.target.value)}
+              placeholder="XOA HET"
+              autoComplete="off"
+              className="w-full min-h-[42px] px-3 rounded-xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-slate-800 text-sm font-bold tracking-wide text-slate-900 dark:text-white"
+            />
+            <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+              App sẽ <strong>tự sao lưu</strong> (lưu trong máy + tải file .json) trước khi xoá, khôi phục được trong Cài đặt.
+            </span>
+          </label>
+
           {/* Quick backup link */}
           <button
             type="button"
@@ -131,7 +177,8 @@ export const ClearTransactionsModal: React.FC<ClearTransactionsModalProps> = ({
             <button
               type="button"
               onClick={handleConfirm}
-              className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow-sm shadow-rose-500/25 flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+              disabled={!confirmed || busy}
+              className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm shadow-rose-500/25 flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
             >
               <Trash2 size={16} />
               <span>Xóa hết ({totalCount})</span>

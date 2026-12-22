@@ -188,6 +188,21 @@ export const CategoryCapsCard: React.FC = () => {
         <p className="text-[10.5px] text-slate-400 mt-1">
           Tổng trần ≤ ngân sách chi <span className="money-mask">{formatVND(spendLimit)}</span> để giữ {savePct}% tiết kiệm. Không tính trả nợ thẻ, mua hộ, khoản "không tính báo cáo".
         </p>
+        {data.settings.budget > 0 && totalCap !== spendLimit && (
+          <p className={`text-[11px] mt-1 font-semibold ${totalCap > spendLimit ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}`}>
+            {totalCap > spendLimit ? (
+              <>
+                ⚠️ Tổng trần nhóm vượt ngân sách chi{' '}
+                <span className="money-mask">{formatVNDShort(totalCap - spendLimit)}</span> — hạ trần vài nhóm cho khớp.
+              </>
+            ) : (
+              <>
+                Chưa phân bổ vào nhóm nào: <span className="money-mask">{formatVND(spendLimit - totalCap)}</span> (ngân sách chi{' '}
+                <span className="money-mask">{formatVNDShort(spendLimit)}</span> − tổng trần <span className="money-mask">{formatVNDShort(totalCap)}</span>)
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       {/* Gợi ý tối ưu */}

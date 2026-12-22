@@ -67,7 +67,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   initialMode = 'receipt',
   initialFiles,
 }) => {
-  const { addTransaction, importBankItems, updateSettings, data, allExpenseCategories, allIncomeCategories, categoryMap } = useFinance();
+  const { addTransaction, importBankItems, updateSettings, data, allExpenseCategories, allIncomeCategories, categoryMap, payCreditCard, recordDebtPayment } = useFinance();
   const { plus, updatePlus } = usePlus();
   // Khoản trả bằng USD: Gốc = USD × tỷ giá, Phí ngoại tệ = Gốc × % phí → ghi 2 dòng
   const [fxOn, setFxOn] = useState(false);
@@ -85,6 +85,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [hasManualAccount, setHasManualAccount] = useState<boolean>(Boolean(defaultAccountId));
   const [date, setDate] = useState<string>(initialDate || getTodayDateString());
   const [note, setNote] = useState<string>('');
+  // Trả nợ gốc / trả thẻ: BẮT BUỘC chọn thẻ hoặc khoản nợ được giảm ('card:<id>' | 'debt:<id>' | 'none')
+  const [debtTarget, setDebtTarget] = useState<string>('');
+  const [debtTargetError, setDebtTargetError] = useState<string>('');
   const [beneficiary, setBeneficiary] = useState<BeneficiaryKey>('family');
   const [isAddCategoryOpen, setIsAddCategoryOpen] = useState<boolean>(false);
 
@@ -141,6 +144,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setFxOn(false);
     setUsdStr('');
     setNote('');
+    setDebtTarget('');
+    setDebtTargetError('');
     setBeneficiary('family');
     setTripName('');
     setCounterparty('');
@@ -337,6 +342,39 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (currentAmountNum <= 0) return;
+
+    // Trả nợ gốc / trả thẻ: phải giảm đúng một thẻ hoặc một khoản nợ — không ghi chi lần hai
+    if (type === 'out' && selectedCat === 'tra_no') {
+      if (!debtTarget) {
+        setDebtTargetError('Chọn thẻ hoặc khoản nợ được giảm (hoặc chọn "Không gắn" nếu đây không phải trả nợ).');
+        return;
+      }
+      const fromWallet = data.accts.some(a => a.id === selectedAccount);
+      if (debtTarget.startsWith('card:') || debtTarget.startsWith('debt:')) {
+        if (!fromWallet) {
+          setDebtTargetError('Chọn ví / tài khoản ngân hàng đã dùng để trả (không chọn thẻ tín dụng).');
+          return;
+        }
+        if (date !== getTodayDateString()) {
+          setDebtTargetError('Khoản trả nợ gắn thẻ / sổ nợ được ghi vào HÔM NAY. Đổi ngày về hôm nay để lưu.');
+          return;
+        }
+        const id = debtTarget.slice(5);
+        if (debtTarget.startsWith('card:')) payCreditCard(id, selectedAccount, currentAmountNum, note.trim() || undefined);
+        else recordDebtPayment(id, currentAmountNum, selectedAccount);
+        showToast('success', `Đã ghi trả nợ ${formatVND(currentAmountNum)}`, 'Đã giảm đúng thẻ / khoản nợ đã chọn — không tính là chi tiêu.');
+        onClose();
+        return;
+      }
+      if (
+        debtTarget === 'none' &&
+        !window.confirm(
+          'Khoản "Trả nợ" này KHÔNG gắn với thẻ hay khoản nợ nào, nên không có số nợ nào giảm đi.\n' +
+            'Nếu đây là chuyển tiền cho người khác / chi tiêu, hãy đổi danh mục.\n\nVẫn lưu?'
+        )
+      )
+        return;
+    }
 
     const cleanTrip = tripName.trim() || undefined;
     const cleanContact = counterparty.trim() || undefined;
@@ -796,6 +834,49 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               );
             })()}
           </div>
+
+          {/* Trả nợ / trả thẻ: chọn khoản nợ được giảm */}
+          {type === 'out' && selectedCat === 'tra_no' && (
+            <div className="p-3 rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">Khoản nợ được giảm (bắt buộc)</label>
+              <select
+                value={debtTarget}
+                onChange={e => {
+                  setDebtTarget(e.target.value);
+                  setDebtTargetError('');
+                }}
+                className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-200 cursor-pointer"
+              >
+                <option value="">-- Chọn thẻ / khoản nợ --</option>
+                {data.cards.length > 0 && (
+                  <optgroup label="Thẻ tín dụng">
+                    {data.cards.map(c => (
+                      <option key={c.id} value={`card:${c.id}`}>
+                        💳 {c.name} (dư nợ {formatVND(c.currentBalance)})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {data.debts.some(d => d.dir === 'borrow' && !d.closed) && (
+                  <optgroup label="Khoản đang nợ người khác">
+                    {data.debts
+                      .filter(d => d.dir === 'borrow' && !d.closed)
+                      .map(d => (
+                        <option key={d.id} value={`debt:${d.id}`}>
+                          🤝 {d.targetName} – {d.name} (còn {formatVND(Math.max(0, d.amount - (d.paidAmount || 0)))})
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
+                <option value="none">⚠️ Không gắn (số nợ sẽ không giảm)</option>
+              </select>
+              {debtTargetError ? (
+                <p className="text-[11px] font-semibold text-rose-600">{debtTargetError}</p>
+              ) : (
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400">Trả nợ chỉ làm giảm tiền và giảm nợ — không tính là chi tiêu.</p>
+              )}
+            </div>
+          )}
 
           {/* Date & Note Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
