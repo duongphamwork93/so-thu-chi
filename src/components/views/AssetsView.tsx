@@ -49,6 +49,7 @@ import { cycleLabel, getCardCycleLimitSpending } from '../../utils/cardSelfLimit
 import { holdingUnit, normalizeMetalPrice } from '../../utils/metalUnits';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
 import { snapshotAt } from '../../utils/openings';
+import { readStored, writeStored } from '../../hooks/usePersistentState';
 import { showToast } from '../../utils/toast';
 import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailView';
 import { SavingsDeposit } from '../../types/finance';
@@ -101,7 +102,8 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
     updateDeposit,
   } = useFinance();
 
-  const [activeSubTab, setActiveSubTab] = useState<AssetCategoryType>(initialSubTab || 'card');
+  const [activeSubTab, setActiveSubTab] = useState<AssetCategoryType>(() => initialSubTab || readStored<AssetCategoryType>('stc.assetTab', 'card'));
+  useEffect(() => writeStored('stc.assetTab', activeSubTab), [activeSubTab]);
   const { plus, updatePlus, periodRange } = usePlus();
   // Xem lại tháng trước: số dư / dư nợ thẻ tại cuối kỳ đang chọn
   const todayStr = todayIso();

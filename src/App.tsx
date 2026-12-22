@@ -23,9 +23,12 @@ import { AccountSyncModal } from './components/modals/AccountSyncModal';
 import { VoiceTransactionModal, ParsedVoiceTransaction } from './components/modals/VoiceTransactionModal';
 import { TripsContactsModal } from './components/modals/TripsContactsModal';
 import { ArrowLeft } from 'lucide-react';
+import { usePersistentState } from './hooks/usePersistentState';
+import { ScrollMemory } from './components/ScrollMemory';
 
 const MainApp: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabKey>('home');
+  // Nhớ tab cuối cùng: tải lại trang vẫn ở đúng chỗ đang xem
+  const [activeTab, setActiveTab] = usePersistentState<TabKey>('stc.tab', 'home', ['home', 'ledger', 'report', 'more', 'assets', 'ai', 'settings', 'categories']);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [addModalInitialDate, setAddModalInitialDate] = useState<string | undefined>(undefined);
   const [scanFiles, setScanFiles] = useState<File[] | null>(null);
@@ -73,6 +76,7 @@ const MainApp: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[var(--app-canvas-bg,#f8fafc)] dark:bg-[var(--app-canvas-dark-bg,#020617)] text-slate-900 dark:text-slate-100 flex flex-col transition-colors selection:bg-emerald-500 selection:text-white overflow-x-hidden w-full max-w-full">
+      <ScrollMemory tab={activeTab} />
       {/* Top sticky header */}
       <Header
         onOpenQuickScan={() => setActiveTab('ai')}

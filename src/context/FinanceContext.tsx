@@ -348,7 +348,17 @@ const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 
 export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, authReady } = useAuth();
-  const [currentMonth, setCurrentMonth] = useState<string>(() => getCurrentMonthString());
+  // Tháng đang xem: tải lại trang (cùng phiên) vẫn giữ tháng cũ
+  const [currentMonth, setCurrentMonth] = useState<string>(() => {
+    try {
+      const m = sessionStorage.getItem('stc.month');
+      if (m && /^\d{4}-\d{2}$/.test(m)) return m;
+    } catch { /* bỏ qua */ }
+    return getCurrentMonthString();
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem('stc.month', currentMonth); } catch { /* bỏ qua */ }
+  }, [currentMonth]);
   const [data, setData] = useState<StorageData>(() => loadLocalData());
 
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
