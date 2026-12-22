@@ -2,7 +2,7 @@ import { removeVietnameseAccents } from '../constants/categories';
 import { StorageData, Transaction } from '../types/finance';
 import { PlusData } from '../types/plus';
 import { diffDays } from './period';
-import { expandReportRecords } from './txSplits';
+import { expandReportRecords, SPLIT_SEP } from './txSplits';
 
 export interface PendingLoan {
   txId: string;
@@ -53,14 +53,18 @@ function itemKey(s: string, len = 20): string {
     .slice(0, len);
 }
 
-/**
- * Khoản "Cho vay / Mua hộ" chưa thu hồi:
- * - chưa được bấm "Đã nhận tiền" (plus.loanSettled), và
- * - chưa thấy bút toán Thu nợ đối ứng (cùng người hoặc cùng số tiền, ghi sau ngày chi).
- */
-export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: string): PendingLoan[] {
-  const sourceName = (id?: string) =>
-    data.cards.find(c => c.id === id)?.name || data.accts.find(a => a.id === id)?.name || '';
+/** Một món mua hộ đã được thu lại bằng một khoản thu nợ (bấm "Đã nhận tiền" hoặc app tự ghép). */
+export interface LoanLink {
+  loanId: string; // id dòng mua hộ (có thể là món trong đơn gộp: "txId#itemId")
+  repId: string; // id khoản thu nợ
+  amount: number;
+  auto: boolean; // true = app tự ghép (theo tên món / tên người / đúng số tiền)
+  loan?: Transaction; // dòng mua hộ (đã tách món)
+  rep?: Transaction; // khoản thu nợ
+}
+
+function matchLoans(data: StorageData, plus: PlusData): { pending: { t: Transaction; rem: number }[]; links: LoanLink[]; lines: Transaction[] } {
+  const links: LoanLink[] = [];
   // Mỗi khoản thu nợ có "sức chứa" = số tiền − các khoản đã gạch bằng nó (plus.loanSettled):
   // nhận gộp 1 lần từ 1 người gạch được nhiều khoản (cũ nhất trước), kể cả khi danh sách đã gạch chưa đồng bộ hết sang máy này
   // Tính theo TỪNG MÓN: món mua hộ nằm trong đơn gộp nhiều món cũng là khoản phải thu (mục B4, B5)
@@ -76,6 +80,7 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
   const left = new Map(repayments.map(r => [r.id, r.amount - (used[r.id] || 0)]));
 
   const pending: { t: Transaction; rem: number }[] = [];
+  const unmatched: { t: Transaction; byPerson: (r: Transaction) => boolean }[] = [];
   lines
     .filter(t => t.type === 'out' && t.cat === 'cho_vay' && !plus.loanSettled[t.id])
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -99,6 +104,7 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
           const take = Math.min(l, rem);
           left.set(r.id, l - take);
           rem -= take;
+          links.push({ loanId: t.id, repId: r.id, amount: Math.round(take), auto: true });
         }
       }
       // Cùng người: trừ dần các khoản đã trả (trả thiếu → phần còn lại vẫn là nợ)
@@ -111,19 +117,46 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
           const take = Math.min(l, rem);
           left.set(r.id, l - take);
           rem -= take;
+          links.push({ loanId: t.id, repId: r.id, amount: Math.round(take), auto: true });
         }
       }
-      // Không rõ người: chỉ khớp khoản thu nợ ĐÚNG số tiền
-      if (rem > 1000 && rem === t.amount) {
-        const m = repayments.find(r => r.date >= t.date && !byPerson(r) && Math.abs((left.get(r.id) || 0) - t.amount) < 1000);
-        if (m) {
-          left.set(m.id, (left.get(m.id) || 0) - t.amount);
-          rem = 0;
-        }
-      }
-      if (rem > 1000) pending.push({ t, rem: Math.round(rem) });
+      if (rem > 1000 && rem === t.amount) unmatched.push({ t, byPerson });
+      else if (rem > 1000) pending.push({ t, rem: Math.round(rem) });
     });
-  return pending
+  // Không rõ người, không khớp tên món: chỉ khớp phần CÒN LẠI của khoản thu nợ ĐÚNG bằng số tiền.
+  // Làm SAU khi mọi khoản đã ghép theo tên món / tên người, để khoản thu gộp nhiều món (vd 1.435.438 = 4 món)
+  // đã trừ xong các món ghép được → phần dư đúng bằng món cuối (tên món ghi trong khoản thu khác tên trong sổ).
+  unmatched.forEach(({ t, byPerson }) => {
+    const m = repayments.find(r => r.date >= t.date && !byPerson(r) && Math.abs((left.get(r.id) || 0) - t.amount) < 1000);
+    if (m) {
+      left.set(m.id, (left.get(m.id) || 0) - t.amount);
+      links.push({ loanId: t.id, repId: m.id, amount: Math.round(t.amount), auto: true });
+    } else pending.push({ t, rem: Math.round(t.amount) });
+  });
+  pending.sort((a, b) => a.t.date.localeCompare(b.t.date));
+  Object.entries(plus.loanSettled).forEach(([loanId, repId]) => {
+    const line = byId.get(loanId);
+    if (line && line.type === 'out') links.push({ loanId, repId, amount: Math.round(line.amount), auto: false });
+  });
+  return { pending, links, lines };
+}
+
+/** Các cặp "món mua hộ ↔ khoản thu nợ đã thu lại món đó" — để xem chi tiết 2 chiều. */
+export function getLoanLinks(data: StorageData, plus: PlusData): LoanLink[] {
+  const { links, lines } = matchLoans(data, plus);
+  const byId = new Map([...data.records, ...lines].map(r => [r.id, r]));
+  return links.map(l => ({ ...l, loan: byId.get(l.loanId), rep: byId.get(l.repId) }));
+}
+
+/**
+ * Khoản "Cho vay / Mua hộ" chưa thu hồi:
+ * - chưa được bấm "Đã nhận tiền" (plus.loanSettled), và
+ * - chưa thấy bút toán Thu nợ đối ứng (cùng người hoặc cùng số tiền, ghi sau ngày chi).
+ */
+export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: string): PendingLoan[] {
+  const sourceName = (id?: string) =>
+    data.cards.find(c => c.id === id)?.name || data.accts.find(a => a.id === id)?.name || '';
+  return matchLoans(data, plus).pending
     .map(({ t, rem }) => {
       const { person, item } = splitLoanParty(t);
       return {
@@ -157,4 +190,34 @@ export function pendingLoanReceivable(data: StorageData, plus: PlusData, todaySt
     }
     return s + Math.round(l.amount);
   }, 0);
+}
+
+/** Ghi chú đánh dấu món mua hộ đã nhận lại tiền (tránh bấm/ghi thu lặp). */
+export const RECEIVED_MARK = 'Đã nhận tiền hoàn';
+export function withReceivedMark(text: string | undefined, dateStr: string): string {
+  const t = (text || '').trim();
+  if (t.includes(RECEIVED_MARK)) return t;
+  const dm = `${dateStr.slice(8, 10)}/${dateStr.slice(5, 7)}`;
+  return `${t}${t ? ' · ' : ''}✓ ${RECEIVED_MARK} ${dm}`;
+}
+
+/** Ghi "✓ Đã nhận tiền hoàn dd/mm" vào chính khoản mua hộ: giao dịch thường → ghi chú; món trong đơn gộp → tên món. */
+export function markLoanReceivedNote(
+  loanId: string,
+  dateStr: string,
+  records: Transaction[],
+  updateTransaction: (id: string, u: Partial<Transaction>) => void,
+  updatePlus: (fn: (prev: PlusData) => Partial<PlusData>) => void
+): void {
+  if (loanId.includes(SPLIT_SEP)) {
+    const [base, itemId] = loanId.split(SPLIT_SEP);
+    updatePlus(prev => {
+      const items = prev.txSplits?.[base];
+      if (!items?.some(it => it.id === itemId)) return {};
+      return { txSplits: { ...prev.txSplits, [base]: items.map(it => (it.id === itemId ? { ...it, name: withReceivedMark(it.name, dateStr) } : it)) } };
+    });
+    return;
+  }
+  const tx = records.find(r => r.id === loanId);
+  if (tx) updateTransaction(loanId, { note: withReceivedMark(tx.note, dateStr) });
 }

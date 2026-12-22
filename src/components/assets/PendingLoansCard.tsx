@@ -3,7 +3,7 @@ import { Check, HandCoins, PencilLine, Tags, Users } from 'lucide-react';
 import { PersonReceivePanel } from './PersonReceivePanel';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
-import { getPendingLoans, PendingLoan } from '../../utils/loans';
+import { getPendingLoans, markLoanReceivedNote, PendingLoan } from '../../utils/loans';
 import { defaultBufferAccountId } from '../../utils/incomeBuffer';
 import { formatVND, getTodayDateString } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
@@ -82,6 +82,8 @@ export const PendingLoansCard: React.FC<{ pastNote?: string }> = ({ pastNote }) 
       excludeFromReport: true,
     });
     updatePlus(prev => ({ loanSettled: { ...prev.loanSettled, [l.txId]: tx.id } }));
+    // Ghi luôn vào khoản mua hộ: "✓ Đã nhận tiền hoàn dd/mm" → nhìn là biết, tránh ghi thu lặp
+    markLoanReceivedNote(l.txId, todayStr, data.records, updateTransaction, updatePlus);
     showToast('success', `Đã nhận ${formatVND(l.amount)} từ ${l.person}`, `Cộng vào ${receiveName} · không tính là thu nhập.`);
   };
 

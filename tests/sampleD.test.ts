@@ -133,3 +133,38 @@ test('Mua hộ trong đơn gộp, chưa ghi tên người: khoản thu ghi rõ t
   const before = getPendingLoans({ ...data, records: records.slice(0, 2) }, plus, '2026-12-20');
   assert.deepEqual(before.map(l => l.amount).sort(), [251599, 830835]);
 });
+
+test('Khoản thu gộp 4 món, 1 món ghi tên khác trong sổ (AONIJIE 21/12): phần dư đúng bằng món đó → gạch', async () => {
+  const { getPendingLoans } = await import('../src/utils/loans');
+  // Món AONIJIE (12/12) đứng TRƯỚC 2 món của C vân (15–17/12): lúc xét nó, khoản thu chưa trừ các món kia
+  const records: any[] = [
+    { id: 'cv1', type: 'out', cat: 'cho_vay', amount: 830835, date: '2026-12-15', note: 'Shopee - Viên canh ăn liền C vân', counterparty: 'C vân', accountId: 'card', createdAt: 1 },
+    { id: 'cv2', type: 'out', cat: 'cho_vay', amount: 99300, date: '2026-12-17', note: 'Shopee - Bánh C vân', counterparty: 'C vân', accountId: 'card', createdAt: 2 },
+    { id: 'b1', type: 'out', cat: 'mua_sam', amount: 600000, date: '2026-12-12', note: 'Shopee – đơn gộp', accountId: 'card', createdAt: 3 },
+    { id: 'b2', type: 'out', cat: 'mua_sam', amount: 530236, date: '2026-12-12', note: 'Mua Hàng / Shopee – đơn 3 món', accountId: 'card', createdAt: 4 },
+    { id: 'rep', type: 'in', cat: 'thu_no', amount: 1435438, date: '2026-12-21', counterparty: 'C vân', excludeFromReport: true, accountId: 'bank', createdAt: 5,
+      note: 'Thu tiền mua hộ gộp 4 khoản: C vân – Shopee - AONIJIE Running Store - AONIJIE E4432 Nâng cấp Trekking Ba Lan; Shopee - VoiSportSaiGon - Bình nước mềm Sherpa Flask T8 (x2)' },
+  ];
+  const plus: any = {
+    txSplits: {
+      b1: [{ id: 'm', name: 'Đồ của mình', amount: 348401, cat: 'mua_sam' }, { id: 'v', name: 'VoiSportSaiGon - Bình nước mềm Sherpa Flask T8 (x2)', amount: 251599, cat: 'cho_vay' }],
+      b2: [{ id: 'h', name: 'HIOHYU', amount: 276532, cat: 'con_do_dung' }, { id: 'a', name: 'AONIJIE Running Store - Túi Trekking E4432 chống nước', amount: 253704, cat: 'cho_vay' }],
+    },
+    refundLinks: {}, loanSettled: {}, deletedTxIds: {},
+  };
+  const data: any = { records, accts: [], cards: [], debts: [] };
+  assert.deepEqual(getPendingLoans(data, plus, '2026-12-22'), []);
+  // Xem chi tiết khoản thu: thấy đủ 4 món, tổng đúng bằng khoản thu
+  const { getLoanLinks, withReceivedMark } = await import('../src/utils/loans');
+  const links = getLoanLinks(data, plus).filter(l => l.repId === 'rep');
+  assert.equal(links.length, 4);
+  assert.equal(links.reduce((s, l) => s + l.amount, 0), 1435438);
+  assert.ok(links.some(l => l.loanId === 'b2#a' && l.loan?.note?.startsWith('AONIJIE')));
+  // Ghi chú "đã nhận tiền hoàn" không bị ghi lặp
+  const once = withReceivedMark('Túi', '2026-12-22');
+  assert.equal(once, 'Túi · ✓ Đã nhận tiền hoàn 22/12');
+  assert.equal(withReceivedMark(once, '2026-12-23'), once);
+  // Khoản thu thiếu 1 món → món không ghép được tên vẫn còn chờ thu (không ép khớp)
+  const short = records.map(r => (r.id === 'rep' ? { ...r, amount: 1435438 - 253704 } : r));
+  assert.deepEqual(getPendingLoans({ ...data, records: short }, plus, '2026-12-22').map(l => l.amount), [253704]);
+});
