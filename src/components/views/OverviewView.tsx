@@ -14,16 +14,13 @@ import {
   Layers,
   PieChart,
   Edit3,
-  Mic,
   Plus,
   Users,
   Compass,
   HandCoins,
   BarChart3,
-  BookOpen,
   AlertTriangle,
   Lock,
-  Camera,
   CreditCard,
   PiggyBank,
   Repeat,
@@ -76,11 +73,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onNavigateTab,
   onOpenAddModal,
   onOpenAddForDate,
-  onOpenVoice,
   onOpenTripsContacts,
   onOpenDebts,
   onOpenRecurring,
-  onScanFiles,
   onPayCard,
   onOpenGoals,
   initialSection = 'overview',
@@ -566,7 +561,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </button>
           </div>
 
-          {/* Tài chính chi tiết (gọn) + thao tác nhanh */}
+          {/* Tài chính chi tiết: chỉ hiện khi bấm ô "Tiền thực được tiêu" hoặc khi nợ thẻ vượt tiền mặt.
+              Hàng nút Quét hóa đơn / Giọng nói / Ghi sổ nhanh / Lịch sử đã bỏ theo yêu cầu: các chức năng này
+              vẫn mở từ nút "Ghi sổ" ở thanh dưới và tab Sổ thu chi. */}
+          {(showFinDetail || realSpendableCash < 0) && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5">
             <div className={`${showFinDetail ? 'grid' : 'hidden'} grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10.5px]`}>
               <button
@@ -603,54 +601,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <span>Nợ thẻ đang vượt tiền mặt hiện có — hạn chế quẹt thêm thẻ</span>
               </div>
             )}
-            {/* Hàng thao tác nhanh: Quét hóa đơn · Giọng nói · Ghi sổ nhanh · Lịch sử */}
-            <div className="grid grid-cols-4 gap-2">
-              {onScanFiles && (
-                <label className="min-h-[56px] px-1.5 py-2 rounded-2xl text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center gap-1 text-center leading-tight active:scale-95 transition-all cursor-pointer bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-sm shadow-emerald-600/20">
-                  <Camera size={20} />
-                  <span>Quét hóa đơn</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={e => {
-                      const files = Array.from(e.target.files || []);
-                      e.target.value = '';
-                      if (files.length > 0) onScanFiles(files);
-                    }}
-                  />
-                </label>
-              )}
-              {onOpenVoice && (
-                <button
-                  type="button"
-                  onClick={onOpenVoice}
-                  className="min-h-[56px] px-1.5 py-2 rounded-2xl text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center gap-1 text-center leading-tight active:scale-95 transition-all cursor-pointer bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800"
-                >
-                  <Mic size={20} />
-                  <span>Giọng nói</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onOpenAddModal}
-                className="min-h-[56px] px-1.5 py-2 rounded-2xl text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center gap-1 text-center leading-tight active:scale-95 transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100"
-              >
-                <Plus size={20} />
-                <span>Ghi sổ nhanh</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('ledger')}
-                className="min-h-[56px] px-1.5 py-2 rounded-2xl text-[11px] sm:text-xs font-bold flex flex-col items-center justify-center gap-1 text-center leading-tight active:scale-95 transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
-                title="Mở lịch sử ghi chép"
-              >
-                <BookOpen size={20} />
-                <span>Lịch sử</span>
-              </button>
-            </div>
           </div>
+          )}
 
           {/* ========== TẦNG 2 — CẦN CHÚ Ý NGAY (tự ẩn khi không có) ========== */}
           {alertCount > 0 && (
