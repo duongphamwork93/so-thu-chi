@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { countsAsIncome, countsAsSpending, savingsAmount } from '../../utils/reportScope';
+import { cancelledOrderIds, countsAsIncome, countsAsSpending, countsInAllocation, savingsAmount } from '../../utils/reportScope';
 import {
   PieChart as PieIcon,
   ChevronLeft,
@@ -98,10 +98,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const meName = memberNames?.me?.trim() || 'Bản thân tôi';
   const spouseName = memberNames?.spouse?.trim() || 'Chồng';
 
+  // Đơn mua rồi huỷ / trả hàng (chi + hoàn cùng số tiền) → triệt tiêu, ẩn khỏi báo cáo
+  const cancelledIds = useMemo(() => cancelledOrderIds(data.records), [data.records]);
+
   // Month transactions excluding records flagged "Không tính vào báo cáo"
   const monthTransactions = useMemo(() => {
-    return data.records.filter(r => isInPeriod(r.date) && !r.excludeFromReport);
-  }, [data.records, isInPeriod]);
+    return data.records.filter(r => isInPeriod(r.date) && !r.excludeFromReport && !cancelledIds.has(r.id));
+  }, [data.records, isInPeriod, cancelledIds]);
 
   // Hoàn tiền đưa vào như khoản chi ÂM cùng danh mục → tổng chi, từng danh mục, hũ đều trừ ngược
   const expenseTransactions = useMemo(
@@ -133,6 +136,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const activeTransactions = reportType === 'out' ? expenseTransactions : incomeTransactions;
   const currentTotal = reportType === 'out' ? totalExpense : totalIncome;
 
+  // Tiền ra được phân bổ (chi tiêu + để dành) — dùng cho 6 hũ & 50/30/20
+  const allocationTransactions = useMemo(
+    () =>
+      monthTransactions
+        .filter(r => countsInAllocation(r, categoryMap))
+        .map(r => (r.type === 'refund' ? { ...r, type: 'out' as const, amount: -r.amount } : r)),
+    [monthTransactions, categoryMap]
+  );
+  const totalAllocation = useMemo(() => allocationTransactions.reduce((s, r) => s + r.amount, 0), [allocationTransactions]);
+  // Hoàn tiền KHÔNG khớp được khoản mua nào trong sổ → gom riêng, không gán cho người / danh mục
+  const unmatchedRefunds = useMemo(
+    () => expenseTransactions.filter(r => r.amount < 0 && data.records.find(x => x.id === r.id)?.type === 'refund'),
+    [expenseTransactions, data.records]
+  );
+
   // 1. MEMBER / BENEFICIARY BREAKDOWN
   const memberReport = useMemo(() => {
     let child1Total = 0;
@@ -157,7 +175,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       customStats.set(cm.id, { total: 0, list: [] });
     });
 
+    const refundIdSet = new Set(unmatchedRefunds.map(r => r.id));
+    let refundTotal = 0;
+    const refundList: Array<Transaction & { splitNote?: string; allocatedAmount: number }> = [];
     expenseTransactions.forEach(tx => {
+      if (refundIdSet.has(tx.id)) {
+        refundTotal += tx.amount;
+        refundList.push({ ...tx, allocatedAmount: tx.amount });
+        return;
+      }
       const b = tx.beneficiary || 'family';
 
       if (b === 'child1') {
@@ -202,7 +228,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
     const totalChildren = child1Total + child2Total;
     const customTotalSum = Array.from(customStats.values()).reduce((s, e) => s + e.total, 0);
-    const totalAllocated = totalChildren + meTotal + spouseTotal + familyTotal + customTotalSum;
+    const totalAllocated = totalChildren + meTotal + spouseTotal + familyTotal + customTotalSum + refundTotal;
 
     const customMemberCards = beneficiariesList
       .filter(b => b.isCustom)
@@ -290,6 +316,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         transactions: familyList,
         description: 'Điện nước, tiền nhà, ăn uống sinh hoạt chung',
       },
+      ...(refundList.length
+        ? [
+            {
+              key: 'refund',
+              name: 'Hoàn tiền đơn huỷ / trả hàng',
+              avatar: '↩️',
+              color: '#16A34A',
+              bgColor: 'bg-green-50 dark:bg-green-950/40',
+              borderColor: 'border-green-200 dark:border-green-800',
+              textColor: 'text-green-700 dark:text-green-300',
+              amount: refundTotal,
+              percentage: totalExpense > 0 ? (refundTotal / totalExpense) * 100 : 0,
+              transactions: refundList,
+              description: 'Tiền hoàn về chưa khớp được khoản mua nào trong sổ — trừ vào tổng chi',
+            },
+          ]
+        : []),
     ];
 
     return {
@@ -303,13 +346,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       totalAllocated,
       members,
     };
-  }, [expenseTransactions, totalExpense, child1Name, child2Name, meName, spouseName, data.settings.customMembers, beneficiariesList]);
+  }, [expenseTransactions, unmatchedRefunds, totalExpense, child1Name, child2Name, meName, spouseName, data.settings.customMembers, beneficiariesList]);
 
   // 2. CATEGORY BREAKDOWN
   const categoryStats = useMemo(() => {
     const map: Record<string, { amount: number; transactions: Transaction[] }> = {};
+    const refundIdSet = new Set(unmatchedRefunds.map(r => r.id));
     activeTransactions.forEach(tx => {
-      const key = canonicalCategoryKey(tx.cat);
+      const key = refundIdSet.has(tx.id) ? '__refund' : canonicalCategoryKey(tx.cat);
       if (!map[key]) {
         map[key] = { amount: 0, transactions: [] };
       }
@@ -320,7 +364,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const entries = Object.entries(map).map(([catKey, entry]) => {
       const cat = categoryMap[catKey] || {
         key: catKey,
-        name: 'Khác',
+        name: catKey === '__refund' ? 'Hoàn tiền đơn huỷ / trả hàng' : 'Khác',
         shortName: 'Khác',
         color: '#64748B',
         iconName: 'CircleEllipsis',
@@ -342,7 +386,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
 
     return entries.sort((a, b) => b.amount - a.amount);
-  }, [activeTransactions, currentTotal, categoryMap, reportType]);
+  }, [activeTransactions, unmatchedRefunds, currentTotal, categoryMap, reportType]);
 
   // 3. 50/30/20 RULE
   const rule503020 = useMemo(() => {
@@ -352,7 +396,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       want: [],
       save: [],
     };
-    expenseTransactions.forEach(tx => {
+    allocationTransactions.forEach(tx => {
       const cat = categoryMap[tx.cat];
       const grp = cat?.group === 'need' ? 'need' : cat?.group === 'save' ? 'save' : 'want';
       totals[grp] += tx.amount;
@@ -366,12 +410,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       });
     });
 
-    const needPct = totalExpense > 0 ? Math.round((totals.need / totalExpense) * 100) : 0;
-    const wantPct = totalExpense > 0 ? Math.round((totals.want / totalExpense) * 100) : 0;
-    const savePct = totalExpense > 0 ? Math.round((totals.save / totalExpense) * 100) : 0;
+    const needPct = totalAllocation > 0 ? Math.round((totals.need / totalAllocation) * 100) : 0;
+    const wantPct = totalAllocation > 0 ? Math.round((totals.want / totalAllocation) * 100) : 0;
+    const savePct = totalAllocation > 0 ? Math.round((totals.save / totalAllocation) * 100) : 0;
 
     return { totals, lists, needPct, wantPct, savePct };
-  }, [expenseTransactions, totalExpense, categoryMap]);
+  }, [allocationTransactions, totalAllocation, categoryMap]);
 
   // 4. 6 JARS FINANCIAL ANALYSIS (NEC, FFA, EDUC, PLAY, GIVE, LTS)
   const sixJarsReport = useMemo(() => {
@@ -392,7 +436,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       lts: [],
     };
 
-    expenseTransactions.forEach(tx => {
+    allocationTransactions.forEach(tx => {
       const targetJar = classifyJar(tx, categoryMap);
       if (!targetJar) return; // Cho vay / tạm ứng: trung tính, không thuộc hũ nào
       sums[targetJar] += tx.amount;
@@ -526,7 +570,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       }),
       baseDenominator,
     };
-  }, [expenseTransactions, categoryMap, jarTargets, data.records, plus.monthlyIncome, plus.cashbackToNec, isInPeriod]);
+  }, [allocationTransactions, categoryMap, jarTargets, data.records, plus.monthlyIncome, plus.cashbackToNec, isInPeriod]);
 
   // SVG Donut calculation for Categories
   const donutSlices = useMemo(() => {
@@ -848,8 +892,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                 </div>
 
                                 <div className="text-right shrink-0">
-                                  <span className="money-mask font-bold text-xs sm:text-sm text-rose-500 tabular-nums">
-                                    -{formatVND(tx.allocatedAmount)}
+                                  <span className={`money-mask font-bold text-xs sm:text-sm tabular-nums ${tx.allocatedAmount < 0 ? 'text-green-600 dark:text-green-400' : 'text-rose-500'}`}>
+                                    {tx.allocatedAmount < 0 ? '+' : '-'}{formatVND(Math.abs(tx.allocatedAmount))}
                                   </span>
                                 </div>
                               </button>
@@ -1224,8 +1268,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                             </p>
                           </div>
                         </div>
-                        <span className="money-mask font-bold text-xs sm:text-sm text-rose-500 tabular-nums shrink-0">
-                          -{formatVND(tx.amount)}
+                        <span className={`money-mask font-bold text-xs sm:text-sm tabular-nums shrink-0 ${tx.amount < 0 ? 'text-green-600 dark:text-green-400' : 'text-rose-500'}`}>
+                          {tx.amount < 0 ? '+' : '-'}{formatVND(Math.abs(tx.amount))}
                         </span>
                       </button>
                     );
@@ -1277,8 +1321,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
             <div className="space-y-3">
               {sixJarsReport.jars.map(jar => {
-                const isOver = jar.remaining < 0 || jar.usedPct > 100;
-                const isNear = !isOver && jar.usedPct >= 80;
+                // Hũ tích luỹ (LTS / FFA): càng nhiều càng tốt → vượt = đạt mục tiêu, không phải vượt trần
+                const isSaveJar = jar.key === 'lts' || jar.key === 'ffa';
+                const isOver = !isSaveJar && (jar.remaining < 0 || jar.usedPct > 100);
+                const isNear = !isSaveJar && !isOver && jar.usedPct >= 80;
                 const barColor = isOver ? '#F43F5E' : isNear ? '#F59E0B' : jar.color;
                 const barWidth = Math.min(100, Number.isFinite(jar.usedPct) ? jar.usedPct : 100);
                 const isExpanded = expandedJarKey === jar.key;
@@ -1342,7 +1388,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <span className="text-slate-500 dark:text-slate-400">
                           Ngân sách: <span className="money-mask">{formatVND(jar.budget)}</span> ({jar.targetPct}%)
                         </span>
-                        {isOver ? (
+                        {isSaveJar ? (
+                          jar.remaining <= 0 ? (
+                            <strong className="money-mask text-green-600 dark:text-green-400">
+                              🎉 Vượt mục tiêu: {formatVND(Math.abs(jar.remaining))}
+                            </strong>
+                          ) : (
+                            <strong className="money-mask text-slate-600 dark:text-slate-300">
+                              Cần để dành thêm: {formatVND(jar.remaining)}
+                            </strong>
+                          )
+                        ) : isOver ? (
                           <strong className="money-mask text-rose-600 dark:text-rose-400">
                             Vượt trần: {formatVND(Math.abs(jar.remaining))}
                           </strong>
@@ -1422,8 +1478,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                     </div>
                                   </div>
 
-                                  <span className="money-mask font-bold text-xs sm:text-sm text-rose-500 tabular-nums shrink-0">
-                                    -{formatVND(tx.amount)}
+                                  <span className={`money-mask font-bold text-xs sm:text-sm tabular-nums shrink-0 ${tx.amount < 0 ? 'text-green-600 dark:text-green-400' : 'text-rose-500'}`}>
+                                    {tx.amount < 0 ? '+' : '-'}{formatVND(Math.abs(tx.amount))}
                                   </span>
                                 </button>
                               );
