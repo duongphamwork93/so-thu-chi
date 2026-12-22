@@ -53,7 +53,7 @@ export const MoreHubView: React.FC<MoreHubViewProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <img
-              src="./app-icon.png?v=4"
+              src="./heo-app-icon.png"
               alt="Sổ Thu Chi"
               referrerPolicy="no-referrer"
               className="w-12 h-12 rounded-2xl object-cover shadow-sm shrink-0"
