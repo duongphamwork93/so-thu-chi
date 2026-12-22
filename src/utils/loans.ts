@@ -49,11 +49,17 @@ export function splitLoanParty(tx: Pick<Transaction, 'counterparty' | 'note'>): 
 export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: string): PendingLoan[] {
   const sourceName = (id?: string) =>
     data.cards.find(c => c.id === id)?.name || data.accts.find(a => a.id === id)?.name || '';
-  const settledIds = new Set(Object.values(plus.loanSettled));
+  // Mỗi khoản thu nợ có "sức chứa" = số tiền − các khoản đã gạch bằng nó (plus.loanSettled):
+  // nhận gộp 1 lần từ 1 người gạch được nhiều khoản (cũ nhất trước), kể cả khi danh sách đã gạch chưa đồng bộ hết sang máy này
+  const byId = new Map(data.records.map(r => [r.id, r]));
+  const used: Record<string, number> = {};
+  Object.entries(plus.loanSettled).forEach(([loanId, repId]) => {
+    used[repId] = (used[repId] || 0) + (byId.get(loanId)?.amount ?? (loanId.startsWith('extra_') ? Infinity : 0));
+  });
   const repayments = data.records.filter(
-    t => t.type === 'in' && (t.cat === 'thu_no' || t.cat === 'thu_khac') && !settledIds.has(t.id)
+    t => t.type === 'in' && (t.cat === 'thu_no' || t.cat === 'thu_khac') && t.amount - (used[t.id] || 0) > 1000
   );
-  const used = new Set<string>();
+  const left = new Map(repayments.map(r => [r.id, r.amount - (used[r.id] || 0)]));
 
   return data.records
     .filter(t => t.type === 'out' && t.cat === 'cho_vay' && !plus.loanSettled[t.id])
@@ -61,15 +67,13 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
     .filter(t => {
       const { person } = splitLoanParty(t);
       const who = norm(person);
-      const match = repayments.find(
-        r =>
-          !used.has(r.id) &&
-          r.date >= t.date &&
-          ((who && who !== 'chua ghi ten' && (norm(r.counterparty) === who || norm(r.note).includes(who))) ||
-            Math.abs(r.amount - t.amount) < 1000)
-      );
+      const named = Boolean(who && who !== 'chua ghi ten');
+      const byPerson = (r: Transaction) => named && (norm(r.counterparty) === who || norm(r.note).includes(who));
+      const match =
+        repayments.find(r => r.date >= t.date && byPerson(r) && (left.get(r.id) || 0) >= t.amount - 1000) ||
+        repayments.find(r => r.date >= t.date && !byPerson(r) && Math.abs((left.get(r.id) || 0) - t.amount) < 1000);
       if (match) {
-        used.add(match.id);
+        left.set(match.id, (left.get(match.id) || 0) - t.amount);
         return false;
       }
       return true;
