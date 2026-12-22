@@ -96,6 +96,8 @@ export interface PlusData {
   familyPlanV6Applied?: boolean;
   /** Đã áp trần chi theo nhóm V6 (tổng 22tr) */
   categoryCapsV6Applied?: boolean;
+  /** Đã áp trần V7 (tách sữa bỉm bé 5,7tr) */
+  categoryCapsV7Applied?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */

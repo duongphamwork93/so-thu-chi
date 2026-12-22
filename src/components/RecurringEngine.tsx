@@ -9,7 +9,7 @@ import { formatVND, getTodayDateString } from '../utils/formatters';
 import { showToast } from '../utils/toast';
 import { DEFAULT_JARS } from '../utils/jars';
 import { computeRollover } from '../utils/depositRollover';
-import { DEFAULT_CATEGORY_CAPS, CAPS_V6 } from '../utils/categoryCaps';
+import { DEFAULT_CATEGORY_CAPS, CAPS_V7 } from '../utils/categoryCaps';
 import { holdingUnit, normalizeMetalPrice } from '../utils/metalUnits';
 import { migrateOpening, OpeningMap } from '../utils/openings';
 
@@ -363,7 +363,7 @@ export const RecurringEngine: React.FC = () => {
   // 1t) Kế hoạch V6 — MỘT LẦN (theo chi tiêu thật T11–T12/2026):
   //     NEC 22 (10,5tr) · EDUC 18 (8,6tr) · PLAY 3 · GIVE 3 · FFA 0 · LTS 54 (gồm Quỹ Tết); chi tối đa ~22tr/tháng
   useEffect(() => {
-    if (!ready || (user && plusCloudState === 'off') || plus.familyPlanV6Applied) return;
+    if (!ready || (user && plusCloudState === 'off') || plus.familyPlanV6Applied || plus.categoryCapsV7Applied) return;
     updateSettings({
       jarTargets: { nec: 22, educ: 18, play: 3, give: 3, ffa: 0, lts: 54 },
       budget: 22_000_000,
@@ -373,18 +373,38 @@ export const RecurringEngine: React.FC = () => {
     showToast('success', 'Đã áp mức 6 hũ mới', 'NEC 22 · EDUC 18 · PLAY 3 · GIVE 3 · FFA 0 · LTS 54');
   }, [ready, user, plusCloudState, plus.familyPlanV6Applied]);
 
-  // 1u) MỘT LẦN: trần chi theo nhóm V6 — tổng 22tr (= ngân sách chi), khớp 6 hũ V6 & chi tiêu thật
+  // 1u) MỘT LẦN: trần chi theo nhóm V7 — tách "Sữa & bỉm" (cố định 5,7tr: Aptamil dị ứng 3–4 lon, 2 thùng sữa tươi, bỉm)
+  //     khỏi "Đồ chơi, quần áo bé" (800k); tổng 22,7tr. 6 hũ: NEC 26 · EDUC 18 · PLAY 3 · GIVE 3 · FFA 0 · LTS 50
   useEffect(() => {
-    if (!ready || (user && plusCloudState === 'off') || plus.categoryCapsV6Applied) return;
-    updatePlus(prev => ({
-      categoryCaps: (prev.categoryCaps?.length ? prev.categoryCaps : DEFAULT_CATEGORY_CAPS).map(c =>
-        CAPS_V6[c.id] !== undefined ? { ...c, amount: CAPS_V6[c.id], cats: [...c.cats] } : c
-      ),
-      categoryCapsReviewedMonth: getTodayDateString().slice(0, 7),
-      categoryCapsV6Applied: true,
-    }));
-    showToast('success', 'Đã chỉnh trần chi tiêu theo nhóm', 'Tổng 22.000.000đ · Sữa bỉm & đồ bé 4,8tr · Cá nhân 1tr · Ăn ngoài 500k');
-  }, [ready, user, plusCloudState, plus.categoryCapsV6Applied]);
+    if (!ready || (user && plusCloudState === 'off') || plus.categoryCapsV7Applied) return;
+    updatePlus(prev => {
+      const base = prev.categoryCaps?.length ? prev.categoryCaps : DEFAULT_CATEGORY_CAPS;
+      const def = (id: string) => DEFAULT_CATEGORY_CAPS.find(c => c.id === id)!;
+      let caps = base.map(c => {
+        if (c.id === 'be') return { ...def('be'), cats: [...def('be').cats] };
+        return CAPS_V7[c.id] !== undefined ? { ...c, amount: CAPS_V7[c.id], cats: [...c.cats] } : c;
+      });
+      if (!caps.some(c => c.id === 'be_do')) {
+        const extra = { ...def('be_do'), cats: [...def('be_do').cats] };
+        const moved = new Set(extra.cats);
+        caps = caps.map(c => ({ ...c, cats: c.cats.filter(k => !moved.has(k)) }));
+        const at = caps.findIndex(c => c.id === 'be');
+        caps.splice(at >= 0 ? at + 1 : caps.length, 0, extra);
+      }
+      return {
+        categoryCaps: caps,
+        categoryCapsReviewedMonth: getTodayDateString().slice(0, 7),
+        categoryCapsV6Applied: true,
+        categoryCapsV7Applied: true,
+      };
+    });
+    updateSettings({
+      jarTargets: { nec: 26, educ: 18, play: 3, give: 3, ffa: 0, lts: 50 },
+      budget: 23_000_000,
+      goal: 'Chi tối đa 23 triệu/tháng (sữa & bỉm bé 5,7tr), để dành phần còn lại (gồm Quỹ Tết)',
+    });
+    showToast('success', 'Đã chỉnh lại trần cho sữa & bỉm bé', 'Sữa & bỉm 5,7tr · Đồ chơi, quần áo bé 800k · Tổng 22,7tr · NEC 26% · LTS 50%');
+  }, [ready, user, plusCloudState, plus.categoryCapsV7Applied]);
 
   // 1s) MỘT LẦN: "Học can thiệp" (con) là chi GIÁO DỤC → hũ EDUC. Bỏ gán tay hũ NEC cũ nếu có.
   useEffect(() => {
