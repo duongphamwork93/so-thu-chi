@@ -115,6 +115,7 @@ export interface PlusData {
   shopeeFoodNamesV1?: boolean;
   /** Trần quẹt thẻ V4: VIB 7,5tr · Tech 3,5tr · HSBC 1,5tr */
   cardLimitsV4Applied?: boolean;
+  cardLimitVib95Applied?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */
