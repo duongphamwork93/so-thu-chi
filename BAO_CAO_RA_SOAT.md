@@ -1,0 +1,136 @@
+# BÁO CÁO RÀ SOÁT — Sổ Thu Chi (Bước 1, chưa sửa mã)
+
+Ngày rà soát: 22/12/2026 · Nhánh: `claude/ra-soat-so-lieu` · Bản đang chạy: so-thu-chi-delta.vercel.app
+
+Ở bước này mình chỉ đọc mã và chạy thử bộ số mẫu mục D qua các hàm tính của app, trên dữ liệu giả và tách khỏi tài khoản thật. Mình **chưa sửa dòng code nào**, cũng **chưa đụng vào dữ liệu thật** của bạn.
+
+---
+
+## 1. Nguyên nhân từng lỗi mục A
+
+| # | Lỗi | Nguyên nhân trong mã | File : dòng |
+|---|---|---|---|
+| 1 | Lịch 12/12 ra khoảng −1,8tr, Sổ thu chi ra −1.292.388 | Lịch lấy `data.records` (bản ghi gốc, **chưa tách món**), nên đơn gộp được tính nguyên cục. Sổ thu chi thì dùng bản tách món `expandReportRecords`. Khoản chênh 505.303 = VoiSport 251.599 + AONIJIE 253.704, tức 2 món mua hộ trong 2 đơn gộp ngày 12/12. | `src/components/views/OverviewView.tsx:115-118` (nguồn dữ liệu), `:166-180` (cộng theo ngày) |
+| 2 | "Còn được tiêu" có 2 số: −565.935 và +2.384.759 | **Hai công thức khác gốc nhau.** Tổng quan tính = Ngân sách chi (`settings.budget` 23tr) − đã chi. Thẻ 6 Hũ tính = (thu nhập định mức × % hũ NEC + PLAY) − đã chi theo hũ. Thêm nữa, số "/ngày" lại chia theo **NEC + PLAY + EDUC**, khác với nhãn "NEC + PLAY". Khi ngân sách tổng đã vượt, thẻ Hũ vẫn gợi ý "277.000/ngày". | `OverviewView.tsx:297-303, 438-455`; `src/components/overview/JarBudgetCard.tsx:56-71, 103-117, 164` |
+| 3 | Ba mức trần: 23tr / 22,7tr / 24tr | Có ba nguồn độc lập và không nguồn nào kiểm tra nguồn nào. (a) `data.settings.budget` = 23tr. (b) Tổng `plus.categoryCaps` = 22,7tr. (c) Hũ = `plus.monthlyIncome` × % (48tr × 50% = 24tr). `suggestCaps` có so với ngân sách, nhưng chỉ khi bấm "Tối ưu". | `OverviewView.tsx:219, 300`; `src/utils/categoryCaps.ts:90-…`; `src/utils/jars.ts:128`; `ReportsView.tsx:478` |
+| 4 | "Nguy cơ hụt 566k" so với mục tiêu tiết kiệm 25tr | "Tiết kiệm mục tiêu" = thu nhập định mức − ngân sách = 48 − 23 = 25tr. Còn "Nguy cơ hụt" thực chất là **số vượt ngân sách chi** (23.565.935 − 23.000.000), không liên quan tới số đã tiết kiệm. Thu − chi thực tế mới là 24.552.214 − 23.565.935 = 986.279, nhưng app không hiện con số này. | `OverviewView.tsx:303, 457-466` |
+| 5 | Sổ đáo hạn 17/12, ngày 22/12 vẫn báo "sắp đáo hạn / hôm nay" | `calculateDepositAccrued` có `daysLeft = Math.max(0, …)`, nên quá hạn bao nhiêu ngày thì vẫn ra 0, dẫn đến nhãn "Đáo hạn hôm nay". Tiêu đề thì luôn ghi "sắp đáo hạn". Ngoài ra `new Date('YYYY-MM-DD')` hiểu theo giờ **UTC** (tức 7h sáng giờ VN) trong khi "bây giờ" lấy theo giờ máy, nên có thể lệch 1 ngày. Có 22 chỗ khác cũng dùng `new Date()` trực tiếp. | `src/utils/formatters.ts:120-135`; `OverviewView.tsx:264-279` |
+| 6 | Cashback HSBC 74.519 bị tính là thu nhập, VIB thì không | **Phụ thuộc vào cách nhập.** Nút "Hoàn tiền" (CashbackModal) tự đặt `excludeFromReport: true`. Còn khi nhập sao kê, cashback thành `type:'in', cat:'hoan_tien'` mà **không** có cờ đó. Hàm `countsAsIncome` không loại `hoan_tien` nên khoản này bị tính là thu. | `src/utils/bankStatement.ts:217`; `src/components/modals/BankImportModal.tsx:200`; `src/utils/reportScope.ts:15, 34-37`; `CashbackModal.tsx:42-61` |
+| 7 | Xem tháng cũ vẫn hiện "Số dư khả dụng" hiện tại | Sổ thu chi luôn lấy `a.balance` hiện tại. Với thẻ thì hiện hạn mức − dư nợ nhưng vẫn dùng cùng nhãn đó. Hàm `snapshotAt` (đã viết cho tab Tài sản) chưa được dùng ở đây. | `src/components/views/LedgerView.tsx:120-130, 236` |
+| 8 | So với tháng trước khi tháng 11 thiếu dữ liệu | `fiveMonthStats.expChangePct` so thẳng hai tháng mà không kiểm tra ngày bắt đầu có dữ liệu (`plus.openings[...].date`, ví dụ ngân hàng từ 22/11). | `OverviewView.tsx:139-163, 789-795` |
+| 9 | Khoản 5tr ngày 04/12 chuyển cho cá nhân nhưng xếp loại "trả thẻ" | Kiểu giao dịch **không có trường** chỉ rõ thẻ hay khoản nợ nào được giảm. Danh mục `tra_no` chỉ là nhãn, nên khoản 5tr này không làm giảm dư nợ thẻ hay sổ nợ nào. Màn hình thêm/sửa cũng không bắt chọn. Riêng luồng "Thanh toán sao kê" thì có gắn thẻ, nhưng qua mã `tx_pay_` và ghi chú. | `src/types/finance.ts:110-130`; `AddTransactionModal.tsx` (không xử lý `tra_no`); `creditCardStatement.ts:150-172` |
+| 10 | "Xóa hết" và "Dọn nháp" nằm sát bộ lọc | Hai nút này nằm ngay dưới ô tìm kiếm. Hộp xoá chỉ có **đường link** gợi ý sao lưu, không tự sao lưu, không bắt gõ xác nhận, và không có cách khôi phục. | `LedgerView.tsx:316-332`; `src/components/modals/ClearTransactionsModal.tsx:112-137` |
+| 11 | "Đầu tư & Vàng" hiện 17 | Số đếm là `data.holds.length`, tức số **lần mua**. Danh sách thì nhóm theo mã (`h.code`), nên chỉ có 10 dòng. | `src/components/views/AssetsView.tsx:368`; `src/components/assets/HoldingsGrouped.tsx:85-89` |
+
+---
+
+## 2. Những nơi tính trùng công thức (cùng một khái niệm, mỗi nơi tính một kiểu)
+
+**Tổng chi / tổng thu:** có 11 nơi tự lọc và tự cộng.
+
+| Nơi | Dữ liệu dùng | Tách món? | Bỏ cặp mua–huỷ? | Bỏ trả nợ / mua hộ | Ghi chú |
+|---|---|---|---|---|---|
+| Tổng quan – KPI (`OverviewView.tsx:120-136, 297`) | reportRecords | ✔ | ✔ (kể cả khác tháng) | ✔ + `isDebtRepayment` | KPI ≠ `totalExpense` khi có khoản trả nợ không dùng danh mục `tra_no` |
+| Tổng quan – biểu đồ 5 tháng (`:139-150`) | reportRecords | ✔ | ✘ | ✔ | Có thể lệch KPI cùng tháng |
+| Tổng quan – Lịch (`:115, 166`) | **data.records** | ✘ | ✘ | ✔ | **Lỗi A1** |
+| Sổ thu chi (`LedgerView.tsx:52-62, 111`) | expand | ✔ | ✘ (cộng trừ tự triệt tiêu) | ✔ | |
+| Báo cáo (`ReportsView.tsx:107-125`) | reportRecords | ✔ | ✔ | ✔ | Phần hũ (`:472`) dùng data.records |
+| 6 Hũ (`jars.ts:110-121`) | reportRecords | ✔ | ✘ | lọc riêng theo `classifyJar` | Có thêm trừ cashback→NEC |
+| Trần nhóm (`categoryCaps.ts:49-84`) | reportRecords | ✔ | ✔ | danh sách `NOT_SPENDING` riêng | **Mọi khoản hoàn không nối được đều bị bỏ** (xem mục 3 – N2) |
+| Trần quẹt thẻ (`cardSelfLimit.ts`) | data | — | — | — | Riêng theo sao kê, đúng mục đích |
+| Tư vấn / Kiểm toán (`financialAudit.ts:127-137`) | **data.records** | ✘ | ✘ | ✔ | Mua hộ trong đơn gộp bị tính là chi |
+| Chuyến đi / Liên hệ (`TripsContactsModal.tsx`) | — | — | — | — | Có công thức riêng |
+| Excel (`exportData.ts`, `ledgerExport.ts:49-57`) | **data.records** | ✘ | ✘ | Trạng thái chỉ xét `excludeFromReport` / trả nợ | Gửi tiết kiệm, đầu tư bị ghi "Tính vào ngân sách". Không có bảng tổng chi theo danh mục |
+
+**Số dư / tài sản:**
+- `calculateNetWorthBreakdown` (`formatters.ts:148`) dùng cho Tổng quan và Tài sản.
+- `snapshotAt` (`openings.ts`) dùng cho tháng cũ ở Tài sản.
+- Sổ thu chi lại có công thức số dư riêng (`LedgerView.tsx:120`).
+
+**Đếm ngày:** có `diffDays` (`period.ts`), có `Date.parse(...)/86_400_000` (OverviewView, JarBudgetCard), và có `new Date(str).getTime()` (formatters), tức ba cách khác nhau, lẫn UTC với giờ máy.
+
+---
+
+## 3. Lỗi mới tìm thấy
+
+| # | Lỗi | Ảnh hưởng | File : dòng |
+|---|---|---|---|
+| N1 | **Tự nối khoản hoàn tiền dễ nối nhầm.** Nó cho phép nối khoản hoàn với đơn mua **sau** nó tới 3 ngày, và có thể nối vào **món mua hộ** chỉ vì trùng số tiền. | Ở bộ số mẫu, khoản "trả hàng 1tr" bị nối nhầm vào món "mua hộ B 1tr". Hệ quả là mọi màn hình đều ra **tổng chi 16 thay vì 15**, Mua sắm 8 thay vì 7. | `src/utils/txSplits.ts:41-62` |
+| N2 | Trần nhóm bỏ qua **mọi khoản hoàn không nối được** (`capNeutralIds`), trong khi Tổng quan lại trừ các khoản này. | Tổng các nhóm trần ≠ Tổng quan | `src/utils/reportScope.ts:96-103`; `categoryCaps.ts:74` |
+| N3 | Cặp mua–huỷ **khác tháng** (mua T11, hoàn T12): Tổng quan và Báo cáo bỏ cả hai dòng, nên T11 giảm chi. Sổ thu chi và Lịch thì trừ vào T12. | Hai màn hình lệch nhau, vi phạm quy tắc B6 | `reportScope.ts:53-75` so với `LedgerView.tsx:52` |
+| N4 | **Tài sản ròng không cộng khoản mua hộ chưa thu lại.** Phải thu chỉ lấy từ Sổ nợ (`data.debts`). Món mua hộ (danh mục `cho_vay` hoặc món mua hộ trong đơn gộp) hiện ở thẻ "Chờ thu hồi" nhưng không được cộng vào tài sản. | Tài sản ròng bị thấp hơn thực tế đúng bằng số tiền mua hộ chưa thu. Ở bộ mẫu, nếu ghi cho A vay bằng giao dịch thường thì ra 49,5 thay vì 50,5. | `formatters.ts:172-174`; `src/utils/loans.ts` |
+| N5 | **Mã GitHub (token) được lưu trong bộ nhớ trình duyệt** (`localStorage`). Nếu trang dính mã độc thì mã này có thể bị đọc mất. | Rủi ro bảo mật cho kho mã | `src/components/modals/GitHubPushModal.tsx:28, 74` |
+| N6 | "Số dư khả dụng" khi chọn "Tất cả" cộng luôn **tài khoản đầu tư**, trong khi Tổng quan bỏ loại này ra. | Hai nơi ra hai số khác nhau | `LedgerView.tsx:122` so với `OverviewView.tsx:209` |
+| N7 | Excel: đơn gộp xuất ra một dòng duy nhất (không tách món mua hộ hay món huỷ). Gửi tiết kiệm và đầu tư bị ghi "Tính vào ngân sách". | File Excel không khớp số trên app | `ledgerExport.ts:57`; `exportData.ts` |
+
+**Những phần mình đã kiểm tra và thấy ổn:**
+- Khoá AI (Gemini) chỉ nằm ở máy chủ (`api/gemini`), không có trong mã trình duyệt.
+- Khoá `AIza…` trong bản build là khoá web Firebase. Khoá này công khai theo thiết kế của Firebase, nên không phải lỗi.
+- Luật Firestore chặn mọi đường dẫn mặc định và chỉ cho chủ tài khoản (`isOwner(userId)`) đọc/ghi dữ liệu của mình.
+
+---
+
+## 4. Kết quả bộ số mẫu (mục D)
+
+Mình chạy các hàm tính của app (`expandReportRecords`, `reportSpend`, `spendingByCap`, `computeJarStatuses`, `calculateNetWorthBreakdown`) trên dữ liệu giả, theo đúng 13 bước trong đề.
+
+| Chỉ số | Bắt buộc | Khoản hoàn 1tr được nối tay vào đơn 6tr | Khoản hoàn 1tr để app tự nối |
+|---|---|---|---|
+| Thu | 40 | **40** ✔ | 40 ✔ |
+| Chi – Tổng quan | 15 | **15** ✔ | 16 ✘ (N1) |
+| Chi – Sổ thu chi | 15 | **15** ✔ | 16 ✘ |
+| Chi – Lịch | 15 | **16** ✘ (A1) | 16 ✘ |
+| Theo danh mục | Ăn uống 3, Mua sắm 7, Giáo dục 5 | **3 / 7 / 5** ✔ | 3 / 8 / 5 ✘ |
+| Theo nhóm trần | 15 | **15** ✔ | 16 ✘ |
+| Theo hũ (không gồm tiết kiệm/đầu tư) | 15 | **15** ✔ | 16 ✘ |
+| Excel | 15 | Không có bảng tổng chi. Dòng đơn gộp 3tr không tách món ✘ (N7) | — |
+| Tài sản ròng cuối | 50,5 | **50,5** ✔ nếu cho A vay ghi qua **Sổ nợ**; **49,5** ✘ nếu chỉ ghi giao dịch (N4) | — |
+| Theo người, số dư từng ví/thẻ | | Cần chạy trong giao diện thật (Bước 2) | |
+
+Script chạy thử nằm tại: `/tmp/claude-0/-home-user-so-thu-chi/74ba42f7-c0d7-5e1c-b100-9ab27469b3fa/scratchpad/mau/sample.ts`. Bước 2 sẽ chuyển script này thành kiểm thử tự động trong dự án.
+
+**So số thật trước/sau:** mình không đọc được dữ liệu trên đám mây của bạn, và cũng không nên đọc. Để so từng đồng, mình cần **một file sao lưu JSON** (Cài đặt → Sao lưu dữ liệu). Mình sẽ chỉ dùng bản sao này trên máy thử.
+
+---
+
+## 5. Kế hoạch sửa (đề xuất)
+
+**Bước 2: Bộ hàm chung và kiểm thử**
+- Tạo `src/utils/ledgerMath.ts`, nơi **duy nhất** tính:
+  - `reportLines(records, plus)`: tách món, nối hoàn tiền, xếp loại từng dòng (chi / thu / chuyển / tài sản / phải thu).
+  - `sumSpend`, `sumIncome`, `byDay`, `byCategory`, `byPerson`, `byCap`, `byJar`.
+  - `netWorth(data, at)`, gồm cả khoản mua hộ chưa thu.
+  - `daysBetweenVN` / `todayVN`: tính ngày theo giờ Việt Nam.
+- Thêm Vitest. Kiểm thử gồm: bộ mẫu D (sai lệch 0 đồng), đối chiếu mục C, các trường hợp cuối tháng / kỳ lương / ngày chốt sao kê.
+- Sửa A1–A9:
+  - **A1:** Lịch dùng `byDay`.
+  - **A2:** Chỉ một số "Còn được tiêu". Thẻ hũ đổi thành "Còn lại trong hũ". Ẩn "/ngày" khi đã vượt.
+  - **A3:** Giữ một mức gốc. Hiện "chưa phân bổ" và cảnh báo khi các mức lệch nhau.
+  - **A4:** Tách "Theo kế hoạch" và "Thực tế đến hôm nay".
+  - **A5:** Hiện "Đã đáo hạn X ngày, cần cập nhật tái tục".
+  - **A6:** Theo câu trả lời của bạn ở mục 6.
+  - **A7:** Hiện số dư cuối kỳ đang xem.
+  - **A8:** Thêm ghi chú "dữ liệu chưa đủ".
+  - **A9:** Khi chọn "Trả nợ" phải chọn thẻ hoặc khoản nợ được giảm, không chọn được thì hiện cảnh báo.
+- Sửa thêm **N1–N3**: không tự nối hoàn tiền vào món mua hộ, không nối với đơn mua sau khoản hoàn, xử lý cặp khác tháng theo một quy tắc chung.
+
+**Bước 3: Chuyển cả app sang bộ hàm chung**
+- Chuyển Tổng quan, Sổ thu chi, Báo cáo, Hũ, Trần, Tư vấn, Excel sang bộ hàm chung.
+- Sửa A10 (chuyển "Xóa hết" vào Cài đặt, bắt gõ xác nhận, tự sao lưu, cho khôi phục) và A11 (đếm theo mã).
+- Sửa **N4–N7**.
+- Thêm mục **"Kiểm tra số liệu"** trong Cài đặt: đối chiếu C1–C5 và danh sách "Nghi nhập trùng" (chỉ cảnh báo, không tự xoá).
+
+**Bước 4:** Chạy toàn bộ kiểm thử, so số trước/sau trên bản sao dữ liệu, gửi bạn đường link bản xem thử (Vercel Preview). **Chỉ đưa lên bản chính khi bạn đồng ý.**
+
+---
+
+## 6. Câu hỏi cho bạn
+
+1. **Mức gốc của ngân sách (A3):** mình đề xuất lấy **"Ngân sách chi tháng" (hiện 23tr)** làm gốc. Trần nhóm và hũ chi tiêu (NEC + PLAY + EDUC…) là phần chia ra từ mức này, phần còn lại hiện là "chưa phân bổ". Bạn đồng ý không, hay muốn lấy **thu nhập × 50%** làm gốc?
+2. **Cashback (A6):** áp quy tắc "cashback = giảm nợ thẻ, không tính thu nhập" cho **cả dữ liệu cũ** không? Nếu có, khoản HSBC 74.519 sẽ không còn tính là thu, và thu tháng của khoản đó giảm 74.519.
+3. **Hoàn tiền khác tháng (B6):** khi mua T11 và hoàn T12, bạn muốn trừ vào **tháng mua (T11)** hay **tháng hoàn (T12)**? Mình đề xuất: nếu khoản hoàn đã nối được vào đơn gốc thì trừ vào **tháng mua**, còn không nối được thì trừ vào **tháng hoàn**, và app hiện ghi chú rõ đang trừ vào tháng nào.
+4. **Khoản 5.000.000 ngày 04/12 (A9):** thực chất là khoản gì? Trả nợ người thân, trả thẻ hộ ai, hay chuyển tiền thường? Mình sẽ **không tự sửa**, chỉ cần bạn cho biết để mình gợi ý cách ghi.
+5. **Mua hộ thu dư (B4):** khi người nhờ trả dư, bạn muốn ghi phần dư là "Thu nhập khác" hay "Phải trả lại họ"?
+6. **Dữ liệu để so trước/sau:** bạn gửi giúp mình một file sao lưu JSON nhé (Cài đặt → Sao lưu).
+7. **Mã GitHub trong app (N5):** bỏ tính năng "Đẩy lên GitHub" trong app, hay giữ lại và chỉ cảnh báo?
+8. **"Còn được tiêu" (A2):** khi đã vượt ngân sách, hiện "Đã vượt X, nên dừng chi các khoản không thiết yếu" thay cho số tiền mỗi ngày, được không?
