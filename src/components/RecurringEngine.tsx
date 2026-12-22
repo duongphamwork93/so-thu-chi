@@ -22,9 +22,16 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  * 1) Tạo sẵn 2 mẫu định kỳ một lần duy nhất.
  * 2) Mỗi khi mở app / quay lại app / sang ngày mới → tự ghi sổ các khoản định kỳ đến hạn.
  */
+/** Tên 3 món Shopee bị huỷ trong đơn gộp VIB 12/12/2026 (hoàn 228.935 / 268.704 / 72.596đ) */
+const VIB1212_CANCELLED = [
+  'HIOHYU – Trò chơi cầm tay cho bé (đơn huỷ)',
+  'Món Shopee huỷ 268.704đ (bấm để đặt tên)',
+  'Món Shopee huỷ 72.596đ (bấm để đặt tên)',
+];
+
 export const RecurringEngine: React.FC = () => {
   const { user, authReady } = useAuth();
-  const { data, syncStatus, addTransaction, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring, updateTransaction, updateCreditCard } = useFinance();
+  const { data, syncStatus, addTransaction, addRecurring, postRecurring, updateSettings, deleteTransactions, updateDeposit, updateHoldingsPrices, markExcludedFromReport, updateRecurring, updateTransaction, updateCreditCard, importBankItems } = useFinance();
   const { plus, updatePlus, plusCloudState } = usePlus();
   const lastRunDayRef = useRef<string>('');
   const postRef = useRef(postRecurring);
@@ -390,7 +397,7 @@ export const RecurringEngine: React.FC = () => {
     const sid = (n: number) => `it_vib1212_${n}`;
     const splitItems = [
       ...items.map((r, n) => ({ id: sid(n), name: (r!.note || '').replace(/^Shopee - /, ''), amount: r!.amount, cat: r!.cat, beneficiary: r!.beneficiary })),
-      ...refunds.map((r, n) => ({ id: sid(10 + n), name: 'Món Shopee đã huỷ', amount: r!.amount, cat: 'mua_sam' })),
+      ...refunds.map((r, n) => ({ id: sid(10 + n), name: VIB1212_CANCELLED[n], amount: r!.amount, cat: 'mua_sam' })),
     ];
     // Khoản mua hộ (VoiSport) đã thu tiền: giữ dấu đã thu cho lần thu gộp
     updatePlus(prev => {
@@ -414,6 +421,77 @@ export const RecurringEngine: React.FC = () => {
       '5 món đã nhận · 3 món "Đã huỷ · đã hoàn tiền". Xoá 5 dòng ghi riêng bị trùng → chi tiêu & dư nợ VIB giảm 539.165đ.'
     );
   }, [ready, user, plusCloudState, plus.vibShopeeMerge1212V1]);
+
+  // 1w) MỘT LẦN: máy đã chạy bản cũ của 1v (xoá dòng tổng + 3 dòng hoàn, chỉ còn 5 món lẻ ngày 12/12)
+  //     → dựng lại đúng 1 lần thanh toán 1.109.400đ gồm 8 món (5 nhận · 3 "Đã huỷ · đã hoàn" có tên món),
+  //     ghi lại 3 khoản hoàn nối vào đúng món, rồi gỡ 5 dòng lẻ. Dư nợ thẻ không đổi (+1.109.400 − 570.235 − 539.165 = 0).
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || !plus.vibShopeeMerge1212V1 || plus.vibShopeeBundle1212V2) return;
+    const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
+    const vib = data.cards.find(c => plain(`${c.name} ${c.bank || ''}`).includes('vib'));
+    const done = () => updatePlus({ vibShopeeBundle1212V2: true });
+    if (!vib) return done();
+    const onDay = (r: Transaction) => r.accountId === vib.id && r.date === '2026-12-12';
+    // Đã có đơn gộp (bản mới của 1v) → chỉ đặt lại tên món huỷ
+    const bundled = data.records.find(r => onDay(r) && r.type === 'out' && Math.round(r.amount) === 1_109_400 && plus.txSplits?.[r.id]?.length);
+    if (bundled) {
+      updatePlus(prev => ({
+        vibShopeeBundle1212V2: true,
+        txSplits: {
+          ...prev.txSplits,
+          [bundled.id]: (prev.txSplits[bundled.id] || []).map(it => {
+            const k = ['it_vib1212_10', 'it_vib1212_11', 'it_vib1212_12'].indexOf(it.id);
+            return k >= 0 ? { ...it, name: VIB1212_CANCELLED[k] } : it;
+          }),
+        },
+      }));
+      return;
+    }
+    if (data.records.some(r => onDay(r) && r.type === 'out' && Math.round(r.amount) === 1_109_400)) return done();
+    const used = new Set<string>();
+    const items = [105_449, 94_423, 251_599, 19_245, 68_449].map(a => {
+      const r = data.records.find(x => !used.has(x.id) && onDay(x) && x.type === 'out' && Math.round(x.amount) === a);
+      if (r) used.add(r.id);
+      return r;
+    });
+    if (items.some(x => !x)) return done();
+    const created: Transaction[] = [];
+    const base = { accountId: vib.id, date: '2026-12-12' };
+    importBankItems(
+      [
+        { kind: 'tx', tx: { ...base, type: 'out', cat: 'mua_sam', amount: 1_109_400, note: 'Mua Hàng / Shopee – đơn gộp 8 món (5 nhận · 3 huỷ)' } },
+        ...[228_935, 268_704, 72_596].map((amount, n) => ({
+          kind: 'tx' as const,
+          tx: { ...base, type: 'refund' as const, cat: 'mua_sam', amount, note: `Hoàn Trả Mua Hàng / Shopee – ${VIB1212_CANCELLED[n]}` },
+        })),
+      ],
+      created
+    );
+    const gross = created.find(t => t.type === 'out');
+    const rfs = created.filter(t => t.type === 'refund');
+    if (!gross || rfs.length !== 3) return done();
+    const sid = (n: number) => `it_vib1212_${n}`;
+    updatePlus(prev => {
+      const links = { ...prev.refundLinks };
+      rfs.forEach((r, n) => (links[r.id] = { txId: gross.id, itemId: sid(10 + n) }));
+      const ov = { ...prev.stmtOverrides };
+      items.forEach(x => delete ov[x!.id]);
+      return {
+        vibShopeeBundle1212V2: true,
+        stmtOverrides: ov,
+        refundLinks: links,
+        txSplits: {
+          ...prev.txSplits,
+          [gross.id]: [
+            ...items.map((r, n) => ({ id: sid(n), name: (r!.note || '').replace(/^Shopee - /, ''), amount: r!.amount, cat: r!.cat, beneficiary: r!.beneficiary })),
+            ...rfs.map((r, n) => ({ id: sid(10 + n), name: VIB1212_CANCELLED[n], amount: r.amount, cat: 'mua_sam' })),
+          ],
+        },
+      };
+    });
+    vibMergeTimer.current = window.setTimeout(() => deleteTransactions(items.map(x => x!.id)), 1500);
+    showToast('success', 'Đơn Shopee 12/12 (VIB) đã gộp lại đủ 8 món', '5 món đã nhận + 3 món "Đã huỷ · đã hoàn tiền" ghi rõ tên. Dư nợ thẻ không đổi.');
+  }, [ready, user, plusCloudState, plus.vibShopeeMerge1212V1, plus.vibShopeeBundle1212V2]);
 
   // 1t) Kế hoạch V6 — MỘT LẦN (theo chi tiêu thật T11–T12/2026):
   //     NEC 22 (10,5tr) · EDUC 18 (8,6tr) · PLAY 3 · GIVE 3 · FFA 0 · LTS 54 (gồm Quỹ Tết); chi tối đa ~22tr/tháng

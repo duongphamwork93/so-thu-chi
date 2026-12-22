@@ -104,6 +104,8 @@ export interface PlusData {
   categoryCapsV7Applied?: boolean;
   /** Đã gỡ đơn Shopee gộp 1.109.400đ tính trùng (VIB 12/12/2026) */
   vibShopeeMerge1212V1?: boolean;
+  /** Đã dựng lại đơn gộp VIB 12/12 đủ 8 món (máy đã chạy bản cũ) */
+  vibShopeeBundle1212V2?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */
