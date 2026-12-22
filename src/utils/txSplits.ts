@@ -36,15 +36,17 @@ export function resolveRefundTargets(records: Transaction[], plus: SplitPlus): M
     taken.add(l.itemId ? l.txId + SPLIT_SEP + l.itemId : l.txId);
   });
 
-  const outs = records.filter(r => r.type === 'out' && !r.excludeFromReport && r.amount > 0 && r.date);
+  // Chỉ khớp khoản cùng trạng thái "Không tính báo cáo" (mua & hoàn đều tính, hoặc đều không tính)
+  const sameScope = (a: Transaction, b: Transaction) => Boolean(a.excludeFromReport) === Boolean(b.excludeFromReport);
+  const outs = records.filter(r => r.type === 'out' && r.amount > 0 && r.date);
   const refunds = records
-    .filter(r => r.type === 'refund' && !r.excludeFromReport && r.amount > 0 && r.date && !out.has(r.id))
+    .filter(r => r.type === 'refund' && r.amount > 0 && r.date && !out.has(r.id))
     .sort((a, b) => a.date.localeCompare(b.date));
   for (const rf of refunds) {
     const rd = dayNum(rf.date);
     let best: { key: string; txId: string; itemId?: string; gap: number } | null = null;
     for (const o of outs) {
-      if (o.accountId !== rf.accountId) continue;
+      if (o.accountId !== rf.accountId || !sameScope(o, rf)) continue;
       const gap = rd - dayNum(o.date);
       if (gap < -3 || gap > 60) continue;
       const items = splits[o.id];
@@ -59,6 +61,31 @@ export function resolveRefundTargets(records: Transaction[], plus: SplitPlus): M
     if (best) {
       taken.add(best.key);
       out.set(rf.id, { txId: best.txId, itemId: best.itemId, auto: true });
+    }
+  }
+
+  // Một đơn bị hoàn bằng 2–3 khoản (huỷ từng món) cộng lại ĐÚNG bằng số tiền đơn → nối cả vào đơn đó
+  const left = refunds.filter(r => !out.has(r.id));
+  for (const o of outs) {
+    if (taken.has(o.id) || splits[o.id]?.length || [...out.values()].some(t => t.txId === o.id)) continue;
+    const od = dayNum(o.date);
+    const cands = left.filter(r => {
+      if (out.has(r.id) || r.accountId !== o.accountId || !sameScope(o, r) || r.amount >= o.amount) return false;
+      const g = dayNum(r.date) - od;
+      return g >= -3 && g <= 60;
+    });
+    if (cands.length < 2) continue;
+    let hit: Transaction[] | null = null;
+    for (let i = 0; i < cands.length && !hit; i++)
+      for (let j = i + 1; j < cands.length && !hit; j++) {
+        if (cands[i].amount + cands[j].amount === o.amount) hit = [cands[i], cands[j]];
+        else
+          for (let k = j + 1; k < cands.length && !hit; k++)
+            if (cands[i].amount + cands[j].amount + cands[k].amount === o.amount) hit = [cands[i], cands[j], cands[k]];
+      }
+    if (hit) {
+      taken.add(o.id);
+      hit.forEach(r => out.set(r.id, { txId: o.id, auto: true }));
     }
   }
   return out;

@@ -493,6 +493,21 @@ export const RecurringEngine: React.FC = () => {
     showToast('success', 'Đơn Shopee 12/12 (VIB) đã gộp lại đủ 8 món', '5 món đã nhận + 3 món "Đã huỷ · đã hoàn tiền" ghi rõ tên. Dư nợ thẻ không đổi.');
   }, [ready, user, plusCloudState, plus.vibShopeeMerge1212V1, plus.vibShopeeBundle1212V2]);
 
+  // 1x) MỘT LẦN: VIB 04/12 — hoàn 197.460đ là phần huỷ trong đơn The Body Shop 828.479đ cùng ngày
+  //     (đơn thực nhận 631.019đ theo lịch sử Shopee: 828.479 − 631.019 = 197.460) → nối khoản hoàn vào đơn đó.
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.vibBodyShopRefundV1) return;
+    const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
+    const vibIds = new Set(data.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
+    const on = (r: Transaction) => Boolean(r.accountId && vibIds.has(r.accountId) && r.date === '2026-12-04');
+    const rf = data.records.find(r => on(r) && r.type === 'refund' && Math.round(r.amount) === 197_460);
+    const buy = data.records.find(r => on(r) && r.type === 'out' && Math.round(r.amount) === 828_479);
+    updatePlus(prev => ({
+      vibBodyShopRefundV1: true,
+      ...(rf && buy && !prev.refundLinks[rf.id] ? { refundLinks: { ...prev.refundLinks, [rf.id]: { txId: buy.id } } } : {}),
+    }));
+  }, [ready, user, plusCloudState, plus.vibBodyShopRefundV1]);
+
   // 1t) Kế hoạch V6 — MỘT LẦN (theo chi tiêu thật T11–T12/2026):
   //     NEC 22 (10,5tr) · EDUC 18 (8,6tr) · PLAY 3 · GIVE 3 · FFA 0 · LTS 54 (gồm Quỹ Tết); chi tối đa ~22tr/tháng
   useEffect(() => {
