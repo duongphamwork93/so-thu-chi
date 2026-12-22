@@ -95,7 +95,7 @@ export const CardSelfLimitBar: React.FC<{
         )}
       </p>
       <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
-        Chỉ tính tiền bạn tự chi trong kỳ — không gồm nợ kỳ trước chưa trả, đồ mua hộ, đơn đã huỷ/hoàn, cashback.
+        Tính giống ngân hàng: mọi khoản quẹt trong kỳ (cả đồ mua hộ), đã trừ hoàn tiền & cashback về thẻ — kỳ đã chốt bằng đúng số sao kê.
       </p>
     </div>
   );
