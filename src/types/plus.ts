@@ -98,6 +98,8 @@ export interface PlusData {
   categoryCapsV6Applied?: boolean;
   /** Đã áp trần V7 (tách sữa bỉm bé 5,7tr) */
   categoryCapsV7Applied?: boolean;
+  /** Đã gỡ đơn Shopee gộp 1.109.400đ tính trùng (VIB 12/12/2026) */
+  vibShopeeMerge1212V1?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */

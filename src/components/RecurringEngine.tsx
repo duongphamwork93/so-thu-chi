@@ -1,3 +1,4 @@
+import { Transaction } from '../types/finance';
 import { useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useFinance, recurringDueDate, isDebtRepayment } from '../context/FinanceContext';
@@ -359,6 +360,52 @@ export const RecurringEngine: React.FC = () => {
     if (ids.length)
       showToast('success', `Đã chuyển ${ids.length} đơn Shopee 14–15/12 sang Kỳ sao kê sau`, 'VIB chưa hạch toán 2 đơn này → số chốt sao kê T12 khớp app VIB.');
   }, [ready, user, plusCloudState, plus.vibStmtNextDec2026V1]);
+
+  // 1v) MỘT LẦN: VIB 12/12/2026 — dòng "Mua Hàng / Shopee 1.109.400đ" (đang ghi là Bỉm) thực ra là ĐƠN GỘP nhiều shop:
+  //     5 món đã nhận (ADCBook 105.449 · LIFE Mi 94.423 · VoiSport 251.599 · 2 đồ chơi 19.245 + 68.449 = 539.165đ)
+  //     + 3 món bị huỷ, ngân hàng hoàn cùng ngày (228.935 + 268.704 + 72.596 = 570.235đ). 539.165 + 570.235 = 1.109.400 ✔
+  //     5 món đã được ghi riêng → dòng tổng + 3 dòng hoàn đang bị TÍNH TRÙNG (chi tiêu & dư nợ thẻ thừa 539.165đ).
+  //     Sửa: xoá dòng tổng + 3 dòng hoàn; dời ngày 5 món về 12/12 (ngày ngân hàng trừ tiền) & bỏ "Kỳ sao kê sau".
+  const vibMergeTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.vibShopeeMerge1212V1) return;
+    const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
+    const vibIds = new Set(data.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
+    const onVib = (r: Transaction) => Boolean(r.accountId && vibIds.has(r.accountId));
+    const used = new Set<string>();
+    const pick = (f: (r: Transaction) => boolean) => {
+      const r = data.records.find(x => !used.has(x.id) && onVib(x) && f(x));
+      if (r) used.add(r.id);
+      return r;
+    };
+    const gross = pick(r => r.type === 'out' && r.date === '2026-12-12' && Math.round(r.amount) === 1_109_400);
+    const refunds = [228_935, 268_704, 72_596].map(a => pick(r => r.type === 'refund' && r.date === '2026-12-12' && Math.round(r.amount) === a));
+    const items = [105_449, 94_423, 251_599, 19_245, 68_449].map(a =>
+      pick(r => r.type === 'out' && r.date >= '2026-12-12' && r.date <= '2026-12-20' && Math.round(r.amount) === a)
+    );
+    if (!gross || refunds.some(x => !x) || items.some(x => !x)) {
+      updatePlus({ vibShopeeMerge1212V1: true });
+      return;
+    }
+    const itemIds = items.map(x => x!.id);
+    updatePlus(prev => {
+      const ov = { ...prev.stmtOverrides };
+      itemIds.forEach(id => delete ov[id]);
+      return { vibShopeeMerge1212V1: true, stmtOverrides: ov };
+    });
+    deleteTransactions([gross.id, ...refunds.map(x => x!.id)]);
+    // Đợi số dư thẻ sau khi xoá được cập nhật rồi mới dời ngày (tránh ghi đè số dư cũ)
+    vibMergeTimer.current = window.setTimeout(() => {
+      items.forEach(x => {
+        if (x!.date !== '2026-12-12') updateTransaction(x!.id, { date: '2026-12-12' });
+      });
+    }, 1500);
+    showToast(
+      'success',
+      'Đã gỡ khoản Shopee 1.109.400đ bị tính trùng (VIB 12/12)',
+      'Đó là đơn gộp 5 món đã ghi riêng + 3 món huỷ đã hoàn — không phải bỉm. Chi tiêu & dư nợ VIB giảm 539.165đ.'
+    );
+  }, [ready, user, plusCloudState, plus.vibShopeeMerge1212V1]);
 
   // 1t) Kế hoạch V6 — MỘT LẦN (theo chi tiêu thật T11–T12/2026):
   //     NEC 22 (10,5tr) · EDUC 18 (8,6tr) · PLAY 3 · GIVE 3 · FFA 0 · LTS 54 (gồm Quỹ Tết); chi tối đa ~22tr/tháng
