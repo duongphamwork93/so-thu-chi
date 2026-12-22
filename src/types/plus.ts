@@ -90,6 +90,8 @@ export interface PlusData {
   claudeFxDec2026V1?: boolean;
   /** Đã chuyển 2 đơn Shopee 14–15/12/2026 (VIB chưa hạch toán) sang Kỳ sao kê sau */
   vibStmtNextDec2026V1?: boolean;
+  /** Đã chuyển Học can thiệp sang hũ EDUC (bỏ gán NEC cũ) */
+  categoryEducFixV1?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */

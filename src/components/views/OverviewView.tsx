@@ -1,4 +1,5 @@
 import { spendAmount } from '../../utils/txKind';
+import { countsAsIncome, countsAsSpending, reportSpend } from '../../utils/reportScope';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   TrendingUp,
@@ -120,10 +121,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     [monthTransactions]
   );
 
-  const incomeList = reportMonthTransactions.filter(r => r.type === 'in');
+  // Thu nhập thật (không gồm thu hồi mua hộ / đi vay); chi tiêu thật (không gồm gửi tiết kiệm, đầu tư, cho vay)
+  const incomeList = reportMonthTransactions.filter(r => countsAsIncome(r));
   // Hoàn tiền = khoản chi âm cùng danh mục → tổng chi tự trừ ngược
   const expenseList = reportMonthTransactions
-    .filter(r => r.type === 'out' || r.type === 'refund')
+    .filter(r => countsAsSpending(r, categoryMap))
     .map(r => (r.type === 'refund' ? { ...r, type: 'out' as const, amount: -r.amount } : r));
 
   const totalIncome = incomeList.reduce((sum, r) => sum + r.amount, 0);
@@ -138,8 +140,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       const mRecords = data.records.filter(
         r => r.date && r.date >= range.start && r.date <= range.end && !r.excludeFromReport
       );
-      const inc = mRecords.filter(r => r.type === 'in').reduce((s, r) => s + r.amount, 0);
-      const exp = mRecords.reduce((s, r) => s + spendAmount(r), 0);
+      const inc = mRecords.filter(r => countsAsIncome(r)).reduce((s, r) => s + r.amount, 0);
+      const exp = mRecords.reduce((s, r) => s + reportSpend(r, categoryMap), 0);
       const parts = m.split('-');
       return {
         monthKey: m,
@@ -154,7 +156,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const expChangePct =
       prevExp > 0 ? Math.round(((curExp - prevExp) / prevExp) * 100) : null;
     return { items, maxVal, expChangePct };
-  }, [data.records, currentMonth, getRangeForMonth]);
+  }, [data.records, currentMonth, getRangeForMonth, categoryMap]);
 
   // Monthly Calendar Matrix (Monday - Sunday)
   const calendarGrid = useMemo(() => {
@@ -168,10 +170,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         byDate[tx.date] = { inSum: 0, outSum: 0, txs: [] };
       }
       byDate[tx.date].txs.push(tx);
-      if (!tx.excludeFromReport) {
-        if (tx.type === 'in') byDate[tx.date].inSum += tx.amount;
-        else byDate[tx.date].outSum += spendAmount(tx);
-      }
+      if (countsAsIncome(tx)) byDate[tx.date].inSum += tx.amount;
+      else byDate[tx.date].outSum += reportSpend(tx, categoryMap);
     });
 
     const cells: Array<{

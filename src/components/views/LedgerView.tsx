@@ -1,4 +1,5 @@
 import { spendAmount } from '../../utils/txKind';
+import { countsAsIncome, reportSpend } from '../../utils/reportScope';
 import React, { useMemo, useState } from 'react';
 import {
   Search,
@@ -91,13 +92,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
 
   // Aggregate totals for the filtered results
   // Tổng chi/thu không tính khoản "Không tính báo cáo" (trả nợ thẻ, chi từ quỹ…) để không tính trùng
-  const totalFilteredOut = filteredRecords
-    .filter(r => !r.excludeFromReport)
-    .reduce((sum, r) => sum + spendAmount(r), 0); // hoàn tiền trừ ngược
+  // Gửi tiết kiệm / đầu tư / cho vay không phải chi tiêu; thu hồi mua hộ / đi vay không phải thu nhập
+  const totalFilteredOut = filteredRecords.reduce((sum, r) => sum + reportSpend(r, categoryMap), 0); // hoàn tiền trừ ngược
 
-  const totalFilteredIn = filteredRecords
-    .filter(r => r.type === 'in' && !r.excludeFromReport)
-    .reduce((sum, r) => sum + r.amount, 0);
+  const totalFilteredIn = filteredRecords.filter(r => countsAsIncome(r)).reduce((sum, r) => sum + r.amount, 0);
 
   const beneficiariesMap = useMemo(() => {
     return Object.fromEntries(
@@ -345,12 +343,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
         <div className="space-y-4">
           {groupedByDate.map(([dateStr, items]) => {
             const { dayNum, dayLabel, monthYear } = getDayDetails(dateStr);
-            const dayExpense = items
-              .filter(i => !i.excludeFromReport)
-              .reduce((sum, i) => sum + spendAmount(i), 0);
-            const dayIncome = items
-              .filter(i => i.type === 'in' && !i.excludeFromReport)
-              .reduce((sum, i) => sum + i.amount, 0);
+            const dayExpense = items.reduce((sum, i) => sum + reportSpend(i, categoryMap), 0);
+            const dayIncome = items.filter(i => countsAsIncome(i)).reduce((sum, i) => sum + i.amount, 0);
 
             return (
               <div

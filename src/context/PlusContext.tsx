@@ -135,6 +135,7 @@ export function normalizePlus(raw: unknown): PlusData {
     vibOpeningFixV1: Boolean(raw.vibOpeningFixV1),
     claudeFxDec2026V1: Boolean(raw.claudeFxDec2026V1),
     vibStmtNextDec2026V1: Boolean(raw.vibStmtNextDec2026V1),
+    categoryEducFixV1: Boolean(raw.categoryEducFixV1),
     recurringFx: normalizeFxMap(raw.recurringFx),
     fxLastRate: Number(raw.fxLastRate) > 0 ? Number(raw.fxLastRate) : undefined,
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),

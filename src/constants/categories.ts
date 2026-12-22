@@ -27,7 +27,7 @@ export const EXPENSE_CATEGORIES: CategoryInfo[] = [
   { key: 'con_sach_vo', name: 'Sách vở', shortName: 'Sách vở', color: '#0D9488', group: 'need', section: 'Con cái', isKid: true, iconName: 'BookOpen' },
   { key: 'con_do_dung', name: 'Đồ chơi, đồ dùng bé', shortName: 'Đồ chơi', color: '#F59E0B', group: 'want', section: 'Con cái', isKid: true, iconName: 'ToyBrick' },
   { key: 'con_y_te', name: 'Khám bệnh, tiêm chủng', shortName: 'Y tế bé', color: '#0891B2', group: 'need', section: 'Con cái', isKid: true, iconName: 'Stethoscope' },
-  { key: 'con_hoc_can_thiep', name: 'Học can thiệp', shortName: 'Học can thiệp', color: '#7C3AED', group: 'need', section: 'Con cái', isKid: true, iconName: 'HeartHandshake', jar: 'nec' },
+  { key: 'con_hoc_can_thiep', name: 'Học can thiệp', shortName: 'Học can thiệp', color: '#7C3AED', group: 'need', section: 'Con cái', isKid: true, iconName: 'HeartHandshake', jar: 'educ' },
   { key: 'con_quan_ao', name: 'Quần áo, đồ dùng bé', shortName: 'Quần áo bé', color: '#DB2777', group: 'need', section: 'Con cái', isKid: true, iconName: 'Shirt', jar: 'nec' },
   { key: 'con_tieu_vat', name: 'Tiền tiêu vặt', shortName: 'Tiêu vặt', color: '#10B981', group: 'want', section: 'Con cái', isKid: true, iconName: 'Coins' },
 
