@@ -645,6 +645,18 @@ export const RecurringEngine: React.FC = () => {
     showToast('success', 'Đơn Shopee 530.236đ (VIB 12/12) đã tách 3 món', del.length ? `Gỡ ${del.length} dòng ghi trùng (HIOHYU / AONIJIE) — dư nợ thẻ khớp sao kê hơn.` : 'HIOHYU · AONIJIE · haostonetiu.');
   }, [ready, user, plusCloudState, plus.vib530BundleV1]);
 
+  // 1za) MỘT LẦN: 2 dòng "Mua Hàng / Shopee" mã MCC 5814 (Fast Food) trên sao kê VIB là đơn ShopeeFood
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.shopeeFoodNamesV1) return;
+    const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
+    const vibIds = new Set(data.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
+    [['2026-10-17', 96_600], ['2026-11-12', 53_000]].forEach(([d, a]) => {
+      const r = data.records.find(x => x.type === 'out' && x.date === d && Math.round(x.amount) === a && Boolean(x.accountId && vibIds.has(x.accountId)) && plain(x.note).trim() === 'mua hang / shopee');
+      if (r) updateTransaction(r.id, { note: 'ShopeeFood – đặt đồ ăn (sao kê: Mua Hàng / Shopee · Fast Food)' });
+    });
+    updatePlus({ shopeeFoodNamesV1: true });
+  }, [ready, user, plusCloudState, plus.shopeeFoodNamesV1]);
+
   // 1t) Kế hoạch V6 — MỘT LẦN (theo chi tiêu thật T11–T12/2026):
   //     NEC 22 (10,5tr) · EDUC 18 (8,6tr) · PLAY 3 · GIVE 3 · FFA 0 · LTS 54 (gồm Quỹ Tết); chi tối đa ~22tr/tháng
   useEffect(() => {
