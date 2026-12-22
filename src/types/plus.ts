@@ -113,6 +113,8 @@ export interface PlusData {
   /** Đã tách đơn VIB 12/12 530.236đ thành 3 món */
   vib530BundleV1?: boolean;
   shopeeFoodNamesV1?: boolean;
+  /** Trần quẹt thẻ V4: VIB 7,5tr · Tech 3,5tr · HSBC 1,5tr */
+  cardLimitsV4Applied?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */

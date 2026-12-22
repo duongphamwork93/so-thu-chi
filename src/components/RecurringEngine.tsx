@@ -829,6 +829,22 @@ export const RecurringEngine: React.FC = () => {
     if (Object.keys(set).length) showToast('success', 'Đã cập nhật trần quẹt thẻ', 'VIB Max 6tr · HSBC 4tr · Tech Visa 3tr (tổng 13tr)');
   }, [ready, plus.cardLimitsV3Applied]);
 
+  // 1n) Trần quẹt thẻ V4 — MỘT LẦN, theo chi tiêu thực tế & kế hoạch V7 (22,7tr/tháng):
+  //     VIB Max (Shopee: sữa Aptamil + bỉm 5,7tr, đồ bé 0,8tr, sinh hoạt/cá nhân ~1tr) 7,5tr ·
+  //     Tech Visa (hoá đơn điện nước ~3tr + nhà thuốc) 3,5tr · HSBC (WinMart, siêu thị) 1,5tr. Mua hộ không tính vào trần.
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.cardLimitsV4Applied) return;
+    const norm = (n: string) => removeVietnameseAccents(`${n}`).toLowerCase();
+    const find = (kw: string) => data.cards.find(c => norm(`${c.name} ${c.bank || ''}`).includes(kw));
+    const set: Record<string, number> = {};
+    const vib = find('vib'), tech = find('tech'), hsbc = find('hsbc');
+    if (vib) set[vib.id] = 7_500_000;
+    if (tech) set[tech.id] = 3_500_000;
+    if (hsbc) set[hsbc.id] = 1_500_000;
+    updatePlus(prev => ({ cardSelfLimits: { ...prev.cardSelfLimits, ...set }, cardSelfLimitsSeeded: true, cardLimitsV3Applied: true, cardLimitsV4Applied: true }));
+    if (Object.keys(set).length) showToast('success', 'Đã cập nhật trần quẹt thẻ theo thực tế', 'VIB Max 7,5tr (Shopee, sữa bỉm) · Tech Visa 3,5tr (hoá đơn) · HSBC 1,5tr (siêu thị) — tổng 12,5tr/kỳ');
+  }, [ready, user, plusCloudState, plus.cardLimitsV4Applied]);
+
   // 2) Tự động ghi sổ
   useEffect(() => {
     if (!ready) return;
