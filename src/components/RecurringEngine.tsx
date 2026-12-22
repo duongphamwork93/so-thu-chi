@@ -1,4 +1,5 @@
 import { Transaction } from '../types/finance';
+import type { TxSplitItem } from '../types/plus';
 import { useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useFinance, recurringDueDate, isDebtRepayment } from '../context/FinanceContext';
@@ -24,9 +25,48 @@ const findByName = <T extends { id: string; name: string }>(list: T[], kw: strin
  */
 /** Tên 3 món Shopee bị huỷ trong đơn gộp VIB 12/12/2026 (hoàn 228.935 / 268.704 / 72.596đ) */
 const VIB1212_CANCELLED = [
-  'HIOHYU – Trò chơi cầm tay cho bé (đơn huỷ)',
-  'Món Shopee huỷ 268.704đ (bấm để đặt tên)',
-  'Món Shopee huỷ 72.596đ (bấm để đặt tên)',
+  'HIOHYU – Trò chơi cầm tay cho trẻ 6-12 tuổi (lưới Schulte)',
+  'AONIJIE Running Store – Túi Trekking E4432 chống nước',
+  'haostonetiu.vn – Đồ chơi phân loại màu sắc cảm giác',
+];
+
+/** Tên đầy đủ cho các dòng "Mua Hàng / Shopee" chung chung trên VIB (theo lịch sử đơn & mục Đã huỷ của Shopee) */
+type ShopeeFix = {
+  date: string;
+  amount: number;
+  note: string;
+  refunds?: { date: string; amount: number; item?: number }[];
+  items?: { name: string; amount: number; cat?: string; cancelled?: boolean }[];
+  keepNote?: boolean;
+};
+const SHOPEE_FIXES: ShopeeFix[] = [
+  {
+    date: '2026-10-14', amount: 588_100, note: 'Shopee – đơn Aiwibi 2 món (đã huỷ cả đơn)',
+    items: [
+      { name: 'Aiwina Việt Nam – Nước xả vải Aiwibi combo 2 túi 1.6L', amount: 199_841, cancelled: true },
+      { name: 'AIWIBI Official – Khăn ướt không cồn combo 10 gói (3 sp)', amount: 388_259, cancelled: true },
+    ],
+    refunds: [{ date: '2026-10-14', amount: 199_841, item: 0 }, { date: '2026-10-14', amount: 388_259, item: 1 }],
+  },
+  { date: '2026-10-17', amount: 598_916, note: 'Shopee - vinamilk_official - Sữa bột Vinamilk Dielac Grow Plus 2+ (đơn huỷ)', refunds: [{ date: '2026-10-21', amount: 598_916 }] },
+  { date: '2026-10-20', amount: 595_102, note: 'Shopee - seeyoustudio.vn - Áo ren đa năng (3 sp, đơn huỷ)', refunds: [{ date: '2026-10-20', amount: 595_102 }] },
+  { date: '2026-10-20', amount: 94_560, note: 'Shopee - seeyoustudio.vn - Áo ren đa năng (đơn huỷ)', refunds: [{ date: '2026-10-20', amount: 94_560 }] },
+  { date: '2026-10-23', amount: 124_000, note: 'Shopee - Camellia Mart - Khăn choàng len tam giác Yakee (đơn huỷ)', refunds: [{ date: '2026-10-23', amount: 124_000 }] },
+  { date: '2026-11-10', amount: 392_026, note: 'Shopee - vinamilk_official - Thùng 48 hộp Sữa non Dielac Grow Plus (đơn huỷ, đã đặt lại 16/11)', refunds: [{ date: '2026-11-11', amount: 392_026 }] },
+  { date: '2026-11-10', amount: 40_168, note: 'Shopee - Tổ Ấm Homeware - Túi đựng đồ lót du lịch TOAM 3in1 (đơn huỷ)', refunds: [{ date: '2026-11-11', amount: 40_168 }] },
+  { date: '2026-11-13', amount: 110_400, note: 'Shopee - Tiệm Xinh nhà Tấm - Combo 10 đôi tất ngắn Godry (2 sp, đơn huỷ)', refunds: [{ date: '2026-11-13', amount: 110_400 }] },
+  { date: '2026-11-14', amount: 55_200, note: 'Shopee - Tiệm Xinh nhà Tấm - Combo 10 đôi tất ngắn Godry (2 sp, đơn huỷ)', refunds: [{ date: '2026-11-15', amount: 55_200 }] },
+  { date: '2026-11-21', amount: 90_300, note: 'Shopee - NGỌC HOME - Hộp vải đựng quần áo, combo 3 hộp (đơn huỷ, đã đặt lại 26/11)', refunds: [{ date: '2026-11-22', amount: 90_300 }] },
+  { date: '2026-11-24', amount: 206_700, note: 'Shopee - Dbra Corset - Áo lót nữ su đệm dày 5cm (đơn huỷ, đã đặt lại)', refunds: [{ date: '2026-11-24', amount: 206_700 }] },
+  { date: '2026-11-30', amount: 993_500, note: 'Shopee - aimee.auth - Sữa thuỷ phân Aptamil AllerPro số 3 (đơn huỷ, đã đặt lại 02/12)', refunds: [{ date: '2026-11-30', amount: 993_500 }] },
+  {
+    date: '2026-12-04', amount: 828_479, note: '', keepNote: true,
+    items: [
+      { name: 'The Body Shop – Sữa dưỡng thể White Musk', amount: 631_019 },
+      { name: 'HIOHYU – Trò chơi cầm tay cho trẻ 6-12 tuổi', amount: 197_460, cat: 'mua_sam', cancelled: true },
+    ],
+    refunds: [{ date: '2026-12-04', amount: 197_460, item: 1 }],
+  },
 ];
 
 export const RecurringEngine: React.FC = () => {
@@ -507,6 +547,73 @@ export const RecurringEngine: React.FC = () => {
       ...(rf && buy && !prev.refundLinks[rf.id] ? { refundLinks: { ...prev.refundLinks, [rf.id]: { txId: buy.id } } } : {}),
     }));
   }, [ready, user, plusCloudState, plus.vibBodyShopRefundV1]);
+
+  // 1y) MỘT LẦN: ghi đủ tên món cho các dòng "Mua Hàng / Shopee" chung chung (và khoản hoàn đi kèm),
+  //     tách đơn 2 món (Aiwibi 14/10, Body Shop + HIOHYU 04/12) & nối khoản hoàn vào đúng món. Chỉ đổi ghi chú, không đổi số tiền.
+  const shopeeNamesTimer = useRef<number | null>(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.shopeeNamesV1) return;
+    if (shopeeNamesTimer.current) return;
+    shopeeNamesTimer.current = window.setTimeout(() => {
+      const recs = dataRef.current.records;
+      const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
+      const vibIds = new Set(dataRef.current.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
+      const used = new Set<string>();
+      const find = (type: 'out' | 'refund', date: string, amount: number, generic: boolean) => {
+        const r = recs.find(
+          x =>
+            !used.has(x.id) && x.type === type && x.date === date && Math.round(x.amount) === amount &&
+            Boolean(x.accountId && vibIds.has(x.accountId)) &&
+            (!generic || /^(hoan tra )?mua hang \/ shopee$/.test(plain(x.note).trim()))
+        );
+        if (r) used.add(r.id);
+        return r;
+      };
+      const noteUpd: [string, string][] = [];
+      const splits: Record<string, TxSplitItem[]> = {};
+      const links: Record<string, { txId: string; itemId?: string }> = {};
+      let n = 0;
+      SHOPEE_FIXES.forEach((f, fi) => {
+        const buy = find('out', f.date, f.amount, !f.keepNote);
+        if (!buy) return;
+        n++;
+        if (!f.keepNote) noteUpd.push([buy.id, f.note]);
+        const ids = (f.items || []).map((_, k) => `it_shp${fi}_${k}`);
+        if (f.items) {
+          splits[buy.id] = f.items.map((it, k) => ({
+            id: ids[k],
+            name: it.name,
+            amount: it.amount,
+            cat: it.cat || buy.cat,
+            ...(buy.beneficiary && !it.cancelled ? { beneficiary: buy.beneficiary } : {}),
+          }));
+        }
+        (f.refunds || []).forEach(rf => {
+          const r = find('refund', rf.date, rf.amount, false);
+          if (!r) return;
+          const label = rf.item !== undefined && f.items ? f.items[rf.item].name : (f.note || buy.note || '').replace(/^Shopee\s*[-–]\s*/, '');
+          if (/^hoan tra mua hang \/ shopee$/.test(plain(r.note).trim())) noteUpd.push([r.id, `Hoàn Trả Shopee – ${label}`]);
+          links[r.id] = { txId: buy.id, ...(rf.item !== undefined ? { itemId: ids[rf.item] } : {}) };
+        });
+      });
+      noteUpd.forEach(([id, note]) => updateTransaction(id, { note }));
+      updatePlus(prev => {
+        const txSplits = { ...prev.txSplits };
+        Object.entries(splits).forEach(([k, v]) => { if (!txSplits[k]?.length) txSplits[k] = v; });
+        // Đặt lại tên 3 món huỷ của đơn gộp VIB 12/12
+        Object.keys(txSplits).forEach(k => {
+          txSplits[k] = txSplits[k].map(it => {
+            const j = ['it_vib1212_10', 'it_vib1212_11', 'it_vib1212_12'].indexOf(it.id);
+            return j >= 0 ? { ...it, name: VIB1212_CANCELLED[j] } : it;
+          });
+        });
+        return { shopeeNamesV1: true, txSplits, refundLinks: { ...prev.refundLinks, ...links } };
+      });
+      if (n) showToast('success', `Đã ghi đủ tên ${n} đơn Shopee`, 'Các dòng "Mua Hàng / Shopee" chung chung nay có tên shop & món; món huỷ ghi rõ "Đã huỷ · đã hoàn".');
+    }, 3000);
+  }, [ready, user, plusCloudState, plus.shopeeNamesV1]);
 
   // 1t) Kế hoạch V6 — MỘT LẦN (theo chi tiêu thật T11–T12/2026):
   //     NEC 22 (10,5tr) · EDUC 18 (8,6tr) · PLAY 3 · GIVE 3 · FFA 0 · LTS 54 (gồm Quỹ Tết); chi tối đa ~22tr/tháng
