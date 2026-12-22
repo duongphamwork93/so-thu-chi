@@ -134,3 +134,64 @@ Script chạy thử nằm tại: `/tmp/claude-0/-home-user-so-thu-chi/74ba42f7-c
 6. **Dữ liệu để so trước/sau:** bạn gửi giúp mình một file sao lưu JSON nhé (Cài đặt → Sao lưu).
 7. **Mã GitHub trong app (N5):** bỏ tính năng "Đẩy lên GitHub" trong app, hay giữ lại và chỉ cảnh báo?
 8. **"Còn được tiêu" (A2):** khi đã vượt ngân sách, hiện "Đã vượt X, nên dừng chi các khoản không thiết yếu" thay cho số tiền mỗi ngày, được không?
+
+---
+
+# BƯỚC 2: ĐÃ LÀM (nhánh `claude/ra-soat-so-lieu`, chưa đưa lên bản chính)
+
+Bạn chưa trả lời các câu hỏi ở mục 6, nên mình làm theo **đề xuất của mình** trong mục đó:
+- Mức gốc = Ngân sách chi.
+- Khoản hoàn đã nối vào đơn gốc thì trừ vào tháng mua.
+- Cashback: chỉ áp quy tắc mới cho **giao dịch nhập mới**. Dữ liệu cũ chưa đụng.
+- Khoản 5tr ngày 04/12: chưa đụng.
+
+## Bộ hàm chung và kiểm thử
+- **`src/utils/ledgerMath.ts`** (mới) gồm:
+  - `todayVN` (ngày theo giờ Việt Nam), `daysBetween` / `daysUntil` (đếm ngày, ra số âm khi đã quá hạn).
+  - `reportLines` (tách từng món, trừ hoàn tiền).
+  - `periodTotals`: tổng thu/chi, kèm chi tiết theo ngày, danh mục và người.
+  - `incompleteDataFrom`: phát hiện kỳ thiếu dữ liệu.
+- `getTodayDateString()` giờ trả về ngày theo **giờ Việt Nam** ở mọi nơi.
+- **Kiểm thử tự động** (`npm test`, file `tests/sampleD.test.ts`):
+  - Bộ số mẫu D chạy 2 trường hợp: khoản hoàn được nối tay, và để app tự nối.
+  - Kết quả: Thu 40; Chi 15 = lịch = danh mục = người = trần = hũ; Mua sắm vượt 3; tài sản ròng 50,5. Sai lệch **0 đồng**. ✔
+  - Kiểm thử giờ Việt Nam: 23:30 UTC ngày 21/12 là ngày 22/12; sổ đáo hạn 17/12 thì ngày 22/12 ra −5 ngày. ✔
+
+## Lỗi đã sửa
+| # | Đã sửa thế nào |
+|---|---|
+| A1 | Lịch dùng cùng hàm `periodTotals` với Sổ thu chi. Chi tiết ngày hiện "tính chi X". Dòng đơn gộp có thêm ghi chú "Tính vào chi: … (món mua hộ / huỷ / hoàn không tính)". Thử với ngày 12/12 mẫu: **1.292.388** ✔ |
+| A2 | Tổng quan giữ **một** số "Còn được tiêu". Thẻ Hũ đổi thành **"Còn lại trong hũ (NEC + PLAY)"**. Hạn mức mỗi ngày không vượt phần ngân sách chi còn lại. Khi ngân sách tổng đã vượt thì hiện "🚨 đã vượt X — không còn hạn mức tiêu thêm mỗi ngày". |
+| A3 | Mức gốc là **Ngân sách chi**. Thẻ Trần hiện "Chưa phân bổ vào nhóm nào: 300.000 (23tr − 22,7tr)", hoặc cảnh báo nếu tổng trần vượt ngân sách. Thẻ Hũ cảnh báo khi tổng hũ chi tiêu lệch ngân sách. |
+| A4 | Thẻ thứ 3 đổi thành **"Tiết kiệm thực tế đến hôm nay" = thu − chi**, bên dưới ghi "Kế hoạch 25tr · vượt chi → còn …". |
+| A5 | Sổ đã quá hạn hiện **"Sổ tiết kiệm … đã đáo hạn 5 ngày — cần cập nhật tái tục / tất toán"**, ở cả Tổng quan và Tài sản. Mọi phép đếm ngày theo giờ Việt Nam. |
+| A6 | Khi nhập sao kê **thẻ**, cashback (`hoan_tien`) tự được đánh dấu "không tính báo cáo": giảm nợ thẻ, không tính thu. Dữ liệu cũ **chưa đổi**, chờ bạn đồng ý. |
+| A7 | Sổ thu chi: khi xem kỳ đã qua thì hiện **"Số dư cuối 30/11"**, kỳ này thì hiện **"Số dư hiện tại"**. Với thẻ thì ghi "Hạn mức còn lại". Mục "Tất cả" không cộng tài khoản đầu tư (sửa luôn N6). |
+| A8 | Biểu đồ 5 tháng: tháng trước thiếu dữ liệu thì hiện **"T11 dữ liệu chưa đủ (từ dd/mm) — chưa so sánh"** thay cho %. |
+| A9 | Ghi danh mục "Trả nợ" thì **bắt buộc chọn** thẻ / khoản nợ được giảm, hoặc chọn "Không gắn" (sẽ có hộp cảnh báo). Chọn thẻ thì app dùng luồng thanh toán thẻ: giảm tiền ví và giảm dư nợ thẻ. Chọn khoản nợ thì giảm sổ nợ. Không tính là chi tiêu. |
+| N1 | Khoản hoàn ghi **trước** ngày mua không còn tự nối vào **món mua hộ**. App cũng ưu tiên nối vào đơn mua trước hoặc cùng ngày với khoản hoàn. |
+| N2 | Trần nhóm giờ trừ cả khoản hoàn chưa nối được, nên tổng các nhóm trần = tổng chi. |
+| N3 | Tổng quan và Báo cáo bỏ bước tự lọc "cặp mua–huỷ" riêng. Mọi màn hình cùng dùng `reportLines`, nên cặp mua–huỷ khác tháng được xử lý giống nhau. Biểu đồ 5 tháng cũng dùng chung hàm này. Khoản trả thẻ (`tx_pay_…`, ghi chú "Thanh toán sao kê") không bao giờ bị tính là chi. |
+
+## Đã kiểm tra trên bản thử (dữ liệu giả, máy thử)
+`npx tsc --noEmit` ✔ · `npm run build` ✔ · `npm test` 4/4 ✔. Thử giao diện bằng Playwright trên điện thoại giả lập, không có lỗi trang:
+- Tổng quan = Sổ thu chi = 21.792.388 (đã bỏ 505.303 tiền mua hộ). Ô lịch ngày 12/12 = 1.292.388.
+- Sổ tiết kiệm đáo hạn 17/12 hiện "đã đáo hạn 5 ngày".
+- Xem tháng 11 thì hiện "Số dư cuối 30/11".
+- Ghi "trả nợ thẻ 1tr": chưa chọn khoản nợ thì app chặn lưu. Chọn thẻ VIB thì dư nợ VIB 9,1tr → 8,1tr và tài khoản Tech 7,6tr → 6,6tr; khoản này không tính là chi.
+
+## Số liệu thật có thể đổi sau Bước 2 (cần file sao lưu để giải thích từng đồng)
+- Thu nhập từ Tổng quan tháng 12: **không đổi**, vì cashback cũ chưa đụng.
+- Chi tiêu: có thể đổi ở các chỗ sau:
+  - Khoản hoàn từng bị tự nối nhầm vào món mua hộ (N1).
+  - Khoản trả thẻ ghi bằng danh mục khác nhưng có ghi chú "Thanh toán sao kê" (trước đây KPI đã bỏ, các tổng khác thì chưa).
+  - Cặp mua–huỷ khác tháng (N3).
+- Tổng quan: thẻ KPI "Đã chi" và tổng chi trong khung "Tổng thu / Tổng chi" giờ là **một số**. Trước đây hai số này có thể lệch nhau.
+
+## Để làm ở Bước 3
+- A10 (chuyển "Xóa hết" vào Cài đặt, bắt gõ xác nhận, tự sao lưu và cho khôi phục) và A11 (đếm theo mã).
+- N4: tài sản ròng cộng thêm khoản mua hộ chưa thu.
+- N5: mã GitHub.
+- N7: Excel tách món.
+- Chuyển nốt Tư vấn, Chuyến đi và Excel sang bộ hàm chung.
+- Thêm mục **"Kiểm tra số liệu"** trong Cài đặt (C1–C5 và danh sách nghi nhập trùng).

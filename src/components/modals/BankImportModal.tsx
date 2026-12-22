@@ -266,6 +266,9 @@ export const BankImportModal: React.FC<{ isOpen: boolean; onClose: () => void; d
           note: r.note.trim() || l.desc.slice(0, 300),
           accountId,
           bankRef: l.ref || undefined,
+          // Cashback / hoàn tiền tích luỹ về THẺ: giảm nợ thẻ, hiện ở mục "Hoàn tiền", KHÔNG tính thu nhập
+          // (cùng quy tắc với nút "Hoàn tiền" — CashbackModal). Chỉ áp cho giao dịch nhập mới.
+          ...(isCardTarget && type === 'in' && r.cat === 'hoan_tien' ? { excludeFromReport: true } : {}),
         },
         createdAt,
       };

@@ -24,10 +24,19 @@ export function isCapitalOutflow(tx: Pick<Transaction, 'cat'>, categoryMap?: Cat
 }
 
 /** Có tính vào CHI TIÊU không (khoản chi hoặc hoàn tiền trừ ngược). */
-export function countsAsSpending(tx: Tx, categoryMap?: CatMap): boolean {
+/** Khoản trả thẻ / trả nợ gốc (kể cả dòng "Thanh toán sao kê" lỡ chọn danh mục khác) — không phải chi tiêu. */
+export function isDebtPaymentTx(tx: { cat?: string; note?: string; id?: string }): boolean {
+  return (
+    DEBT_PRINCIPAL_CATS.has(tx.cat || '') ||
+    Boolean(tx.id && tx.id.startsWith('tx_pay_')) ||
+    /^\s*thanh toán sao kê/i.test(tx.note || '')
+  );
+}
+
+export function countsAsSpending(tx: Tx & { id?: string; note?: string }, categoryMap?: CatMap): boolean {
   if (tx.type !== 'out' && tx.type !== 'refund') return false;
   if (tx.excludeFromReport) return false;
-  if (DEBT_PRINCIPAL_CATS.has(tx.cat)) return false;
+  if (isDebtPaymentTx(tx)) return false;
   return !isCapitalOutflow(tx, categoryMap);
 }
 
@@ -37,7 +46,7 @@ export function countsAsIncome(tx: Tx): boolean {
 }
 
 /** Số tiền góp vào chi tiêu: chi +, hoàn tiền −, còn lại 0. */
-export function reportSpend(tx: Tx & Pick<Transaction, 'amount'>, categoryMap?: CatMap): number {
+export function reportSpend(tx: Tx & Pick<Transaction, 'amount'> & { id?: string; note?: string }, categoryMap?: CatMap): number {
   if (!countsAsSpending(tx, categoryMap)) return 0;
   return tx.type === 'out' ? tx.amount : -tx.amount;
 }
@@ -67,6 +76,8 @@ export function cancelledOrderIds(records: Transaction[]): Set<string> {
       if (ids.has(o.id) || o.accountId !== rf.accountId || o.amount !== rf.amount) continue;
       const gap = rd - dayNum(o.date);
       if (gap < -3 || gap > 60) continue;
+      // Hoàn ghi trước ngày mua không ghép với món mua hộ (cùng quy tắc tự nối hoàn tiền ở txSplits)
+      if (gap < 0 && o.cat === 'cho_vay') continue;
       if (Math.abs(gap) < bestGap) { best = o; bestGap = Math.abs(gap); }
     }
     if (best) { ids.add(best.id); ids.add(rf.id); }
@@ -82,13 +93,10 @@ export function countsInAllocation(tx: Tx, categoryMap?: CatMap): boolean {
 }
 
 /**
- * Giao dịch không tính vào TRẦN chi tiêu: cặp mua-huỷ (triệt tiêu) và hoàn tiền không khớp khoản mua nào
- * (khoản mua gốc không có trong sổ → không trừ vào nhóm nào để tránh "đã chi" âm).
+ * Giao dịch không tính vào TRẦN chi tiêu. Bản ghi báo cáo (reportLines) đã tách món & trừ khoản hoàn
+ * đã nối vào đơn gốc, nên chỉ còn cặp mua–huỷ cùng số tiền (triệt tiêu nhau, bỏ cho danh sách gọn).
+ * Khoản hoàn CHƯA nối được vẫn trừ vào nhóm của danh mục nó — để tổng các nhóm trần = tổng chi (mục C2).
  */
 export function capNeutralIds(records: Transaction[]): Set<string> {
-  const ids = cancelledOrderIds(records);
-  records.forEach(r => {
-    if (r.type === 'refund' && !ids.has(r.id)) ids.add(r.id);
-  });
-  return ids;
+  return cancelledOrderIds(records);
 }

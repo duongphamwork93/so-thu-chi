@@ -1,6 +1,7 @@
 import { spendAmount } from '../../utils/txKind';
+import { incompleteDataFrom, lineSpend, periodTotals } from '../../utils/ledgerMath';
+import { baseTxId } from '../../utils/txSplits';
 import { useReportRecords } from '../../hooks/useReportRecords';
-import { cancelledOrderIds, countsAsIncome, countsAsSpending, reportSpend } from '../../utils/reportScope';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   TrendingUp,
@@ -29,7 +30,7 @@ import { JarBudgetCard } from '../overview/JarBudgetCard';
 import { CategoryCapsCard } from '../overview/CategoryCapsCard';
 import { AutoPostedBanner } from '../overview/AutoPostedBanner';
 import { IncomeBufferCard } from '../overview/IncomeBufferCard';
-import { isDebtRepayment, recurringDueDate, recurringTxId, useFinance } from '../../context/FinanceContext';
+import { recurringDueDate, recurringTxId, useFinance } from '../../context/FinanceContext';
 import { GoalsMiniList } from '../overview/GoalsMiniList';
 import { CardsMiniRow } from '../overview/CardsMiniRow';
 import { spendingByCap } from '../../utils/categoryCaps';
@@ -116,24 +117,29 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     () => data.records.filter(r => r.date && r.date.startsWith(currentMonth)),
     [data.records, currentMonth]
   );
-
-  // Transactions included in statistical reports
-  // Đơn mua rồi huỷ / trả hàng (chi + hoàn cùng số tiền) triệt tiêu nhau → không tính
-  const cancelledIds = useMemo(() => cancelledOrderIds(reportRecords), [reportRecords]);
-  const reportMonthTransactions = useMemo(
-    () => monthTransactions.filter(r => !r.excludeFromReport && !cancelledIds.has(r.id)),
-    [monthTransactions, cancelledIds]
+  // Thu / chi từng ngày trên lịch: CÙNG hàm tính với Sổ thu chi (tách từng món: món mua hộ, món huỷ không tính)
+  // Chi tiêu tính vào ngân sách của từng dòng gốc (sau tách món) — để chi tiết ngày giải thích đơn gộp
+  const spendByBase = useMemo(() => {
+    const m = new Map<string, number>();
+    reportRecords.forEach(l => {
+      if (!l.date || !l.date.startsWith(currentMonth)) return;
+      const k = baseTxId(l.id);
+      m.set(k, (m.get(k) || 0) + lineSpend(l, categoryMap));
+    });
+    return m;
+  }, [reportRecords, currentMonth, categoryMap]);
+  const calendarTotals = useMemo(
+    () => periodTotals(reportRecords, `${currentMonth}-01`, `${currentMonth}-31`, categoryMap),
+    [reportRecords, currentMonth, categoryMap]
   );
 
-  // Thu nhập thật (không gồm thu hồi mua hộ / đi vay); chi tiêu thật (không gồm gửi tiết kiệm, đầu tư, cho vay)
-  const incomeList = reportMonthTransactions.filter(r => countsAsIncome(r));
-  // Hoàn tiền = khoản chi âm cùng danh mục → tổng chi tự trừ ngược
-  const expenseList = reportMonthTransactions
-    .filter(r => countsAsSpending(r, categoryMap))
-    .map(r => (r.type === 'refund' ? { ...r, type: 'out' as const, amount: -r.amount } : r));
-
-  const totalIncome = incomeList.reduce((sum, r) => sum + r.amount, 0);
-  const totalExpense = expenseList.reduce((sum, r) => sum + r.amount, 0);
+  // Tổng thu / chi kỳ đang xem — CÙNG bộ hàm tính với Sổ thu chi, Lịch, Báo cáo (utils/ledgerMath)
+  const periodSum = useMemo(
+    () => periodTotals(reportRecords, periodRange.start, periodRange.end, categoryMap),
+    [reportRecords, periodRange.start, periodRange.end, categoryMap]
+  );
+  const totalIncome = periodSum.income;
+  const totalExpense = periodSum.spend;
   const netSavings = totalIncome - totalExpense;
 
   // 5-Month Flow Comparison
@@ -141,26 +147,27 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const months = [-4, -3, -2, -1, 0].map(offset => shiftMonthString(currentMonth, offset));
     const items = months.map(m => {
       const range = getRangeForMonth(m);
-      const mRecords = reportRecords.filter(
-        r => r.date && r.date >= range.start && r.date <= range.end && !r.excludeFromReport
-      );
-      const inc = mRecords.filter(r => countsAsIncome(r)).reduce((s, r) => s + r.amount, 0);
-      const exp = mRecords.reduce((s, r) => s + reportSpend(r, categoryMap), 0);
+      const tot = periodTotals(reportRecords, range.start, range.end, categoryMap);
+      const inc = tot.income;
+      const exp = tot.spend;
       const parts = m.split('-');
       return {
         monthKey: m,
         label: `T${parseInt(parts[1], 10)}`,
         inc,
         exp,
+        partialFrom: incompleteDataFrom(plus.openings, range.start, range.end),
       };
     });
     const maxVal = Math.max(1, ...items.map(i => Math.max(i.inc, i.exp)));
     const prevExp = items[3]?.exp || 0;
     const curExp = items[4]?.exp || 0;
+    // Tháng trước thiếu dữ liệu (VD ngân hàng chỉ có từ 22/11) → không so % để tránh hiểu sai
+    const prevPartial = items[3]?.partialFrom || null;
     const expChangePct =
-      prevExp > 0 ? Math.round(((curExp - prevExp) / prevExp) * 100) : null;
-    return { items, maxVal, expChangePct };
-  }, [reportRecords, currentMonth, getRangeForMonth, categoryMap]);
+      prevExp > 0 && !prevPartial ? Math.round(((curExp - prevExp) / prevExp) * 100) : null;
+    return { items, maxVal, expChangePct, prevPartial, prevLabel: items[3]?.label || '' };
+  }, [reportRecords, currentMonth, getRangeForMonth, categoryMap, plus.openings]);
 
   // Monthly Calendar Matrix (Monday - Sunday)
   const calendarGrid = useMemo(() => {
@@ -174,8 +181,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         byDate[tx.date] = { inSum: 0, outSum: 0, txs: [] };
       }
       byDate[tx.date].txs.push(tx);
-      if (countsAsIncome(tx)) byDate[tx.date].inSum += tx.amount;
-      else byDate[tx.date].outSum += reportSpend(tx, categoryMap);
+    });
+    Object.entries(calendarTotals.byDay).forEach(([d, v]) => {
+      if (!byDate[d]) byDate[d] = { inSum: 0, outSum: 0, txs: [] };
+      byDate[d].inSum = v.income;
+      byDate[d].outSum = v.spend;
     });
 
     const cells: Array<{
@@ -203,7 +213,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
 
     return { cells, byDate };
-  }, [currentMonth, calendarMonthTransactions]);
+  }, [currentMonth, calendarMonthTransactions, calendarTotals]);
 
   // Total balance & net worth breakdown
   const paymentAccounts = data.accts.filter(a => a.type !== 'invest');
@@ -266,16 +276,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   data.deps
     .filter(d => !d.closed)
     .forEach(dep => {
-      const { daysLeft, accrued } = calculateDepositAccrued(dep);
-      if (daysLeft <= 14) {
+      const { daysToMaturity, accrued } = calculateDepositAccrued(dep);
+      if (daysToMaturity <= 14) {
+        const overdue = daysToMaturity < 0;
         dueItems.push({
           id: dep.id,
           type: 'dep',
-          title: `Sổ tiết kiệm ${dep.bank} sắp đáo hạn`,
-          subtitle: `Gốc ${formatVNDShort(dep.amount)} + Lãi dự tính ${formatVNDShort(accrued)}`,
+          title: overdue
+            ? `Sổ tiết kiệm ${dep.bank} đã đáo hạn ${-daysToMaturity} ngày — cần cập nhật tái tục / tất toán`
+            : daysToMaturity === 0
+            ? `Sổ tiết kiệm ${dep.bank} đáo hạn hôm nay`
+            : `Sổ tiết kiệm ${dep.bank} sắp đáo hạn`,
+          subtitle: `Gốc ${formatVNDShort(dep.amount)} + Lãi ${overdue ? 'tới ngày đáo hạn' : 'dự tính'} ${formatVNDShort(accrued)}`,
           amount: dep.amount,
-          badge: daysLeft === 0 ? 'Đáo hạn hôm nay' : `Còn ${daysLeft} ngày`,
-          isUrgent: false,
+          badge: overdue ? `Đã đáo hạn ${-daysToMaturity} ngày` : daysToMaturity === 0 ? 'Đáo hạn hôm nay' : `Còn ${daysToMaturity} ngày`,
+          isUrgent: overdue || daysToMaturity === 0,
         });
       }
     });
@@ -296,7 +311,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     });
 
   // ----- TẦNG 1: KPI (chi tiêu thực: bỏ "không tính báo cáo", trả nợ thẻ, mua hộ) -----
-  const kpiSpent = expenseList.filter(r => r.cat !== 'cho_vay' && !isDebtRepayment(r)).reduce((s, r) => s + r.amount, 0);
+  const kpiSpent = totalExpense;
   const kpiBudget = data.settings.budget || 0;
   const kpiLeft = kpiBudget - kpiSpent;
   const kpiPct = kpiBudget > 0 ? Math.round((kpiSpent / kpiBudget) * 100) : 0;
@@ -453,19 +468,28 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 )}
               </p>
             </div>
-            {/* 3. Tiết kiệm mục tiêu */}
+            {/* 3. Tiết kiệm: tách THEO KẾ HOẠCH và THỰC TẾ ĐẾN HÔM NAY */}
             <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm min-w-0">
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Tiết kiệm mục tiêu</p>
-              <p className="money-mask text-base sm:text-lg font-black tabular-nums text-violet-700 dark:text-violet-300 truncate">{formatVND(kpiSaveTarget)}</p>
-              <p className={`text-[10.5px] font-semibold mt-0.5 ${kpiLeft < 0 ? 'text-rose-600' : 'text-green-600 dark:text-green-400'}`}>
-                {kpiLeft < 0 ? (
-                  <>
-                    Nguy cơ hụt <span className="money-mask">{formatVNDShort(-kpiLeft)}</span>
-                  </>
-                ) : (
-                  '✓ Đạt mục tiêu (dự kiến)'
-                )}
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Tiết kiệm thực tế đến hôm nay</p>
+              <p
+                className={`money-mask text-base sm:text-lg font-black tabular-nums truncate ${
+                  netSavings >= 0 ? 'text-violet-700 dark:text-violet-300' : 'text-rose-600'
+                }`}
+              >
+                {netSavings < 0 ? '−' : ''}
+                {formatVND(Math.abs(netSavings))}
               </p>
+              <p className="text-[10.5px] text-slate-400 mt-0.5 truncate">= thu − chi đã ghi</p>
+              {kpiSaveTarget > 0 && (
+                <p className={`text-[10.5px] font-semibold mt-0.5 ${kpiLeft < 0 ? 'text-rose-600' : 'text-slate-500 dark:text-slate-400'}`}>
+                  Kế hoạch <span className="money-mask">{formatVNDShort(kpiSaveTarget)}</span>
+                  {kpiLeft < 0 ? (
+                    <>
+                      {' '}· vượt chi → còn <span className="money-mask">{formatVNDShort(kpiSaveTarget + kpiLeft)}</span>
+                    </>
+                  ) : null}
+                </p>
+              )}
             </div>
             {/* 4. Tiền mặt khả dụng */}
             <button
@@ -795,6 +819,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       Chi {fiveMonthStats.expChangePct > 0 ? `+${fiveMonthStats.expChangePct}%` : `${fiveMonthStats.expChangePct}%`} vs T.trước
                     </span>
                   )}
+                  {fiveMonthStats.prevPartial && (
+                    <span className="font-semibold text-amber-600 dark:text-amber-400">
+                      {fiveMonthStats.prevLabel} dữ liệu chưa đủ (từ {fiveMonthStats.prevPartial.slice(8)}/{fiveMonthStats.prevPartial.slice(5, 7)}) — chưa so sánh
+                    </span>
+                  )}
                 </div>
 
                 <div className="h-28 flex items-end justify-between gap-2 pt-2">
@@ -966,6 +995,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     </p>
                     <p className="text-[11px] text-slate-500">
                       {selectedDayData?.txs.length || 0} giao dịch
+                      {selectedDayData && selectedDayData.outSum !== 0 && (
+                        <>
+                          {' '}· tính chi <span className="money-mask font-bold text-rose-500">{formatVND(selectedDayData.outSum)}</span>
+                        </>
+                      )}
+                      {selectedDayData && selectedDayData.inSum > 0 && (
+                        <>
+                          {' '}· thu <span className="money-mask font-bold text-green-600">{formatVND(selectedDayData.inSum)}</span>
+                        </>
+                      )}
                     </p>
                   </div>
                   <button
@@ -1006,6 +1045,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                                 {tx.counterparty ? ` · ${tx.counterparty}` : ''}
                                 {tx.tripName ? ` · ${tx.tripName}` : ''}
                               </p>
+                              {tx.type === 'out' && spendByBase.has(tx.id) && spendByBase.get(tx.id) !== tx.amount && ((spendByBase.get(tx.id) || 0) > 0 || Boolean(plus.txSplits?.[tx.id]?.length)) && (
+                                <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 truncate">
+                                  Tính vào chi: <span className="money-mask">{formatVND(spendByBase.get(tx.id) || 0)}</span> (món mua hộ / huỷ / hoàn không tính)
+                                </p>
+                              )}
                             </div>
                           </div>
                           <span

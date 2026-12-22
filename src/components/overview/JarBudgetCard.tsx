@@ -6,6 +6,7 @@ import { usePlus } from '../../context/PlusContext';
 import { computeJarStatuses, DEFAULT_JARS } from '../../utils/jars';
 import { formatVND, formatVNDShort, getTodayDateString } from '../../utils/formatters';
 import { diffDays, latestPaydayDate } from '../../utils/period';
+import { periodTotals } from '../../utils/ledgerMath';
 import { CloseoutModal } from '../modals/CloseoutModal';
 import { JarSettingsModal } from '../modals/JarSettingsModal';
 import { PaydayChecklistModal, paydayDoneKey } from '../modals/PaydayChecklistModal';
@@ -67,6 +68,23 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
     };
   }, [jars, todayStr, periodRange]);
 
+  // Mức gốc = "Ngân sách chi" (Cài đặt). Hũ chỉ là cách chia; khi ngân sách tổng đã vượt thì KHÔNG gợi ý tiêu thêm.
+  const budgetBase = data.settings.budget || 0;
+  const periodSpend = useMemo(
+    () => periodTotals(reportRecords, periodRange.start, periodRange.end, categoryMap).spend,
+    [reportRecords, periodRange.start, periodRange.end, categoryMap]
+  );
+  const overallLeft = budgetBase - periodSpend;
+  const overBudget = budgetBase > 0 && overallLeft < 0;
+  const safePerDay = burn
+    ? budgetBase > 0
+      ? Math.min(burn.perDay, Math.floor(overallLeft / burn.daysLeft / 1000) * 1000)
+      : burn.perDay
+    : 0;
+  // Tổng hũ CHI TIÊU (không gồm hũ tiết kiệm LTS / tự do tài chính FFA) so với mức gốc
+  const spendJarBudget = jars.filter(j => j.key !== 'lts' && j.key !== 'ffa').reduce((s, j) => s + j.budget, 0);
+  const jarGap = budgetBase > 0 ? spendJarBudget - budgetBase : 0;
+
   const variable = jars.filter(j => j.isVariable);
   const variableRemaining = variable.reduce((s, j) => s + j.remaining, 0);
 
@@ -96,25 +114,31 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
         </button>
       </div>
 
-      {/* Tốc độ tiêu tiền: hạn mức an toàn mỗi ngày cho các hũ tiêu dùng */}
-      {burn && (
+      {/* Tốc độ tiêu tiền: hạn mức an toàn mỗi ngày — không vượt phần còn lại của Ngân sách chi tổng */}
+      {burn && overBudget && (
+        <div className="p-3 rounded-2xl border bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+          🚨 Ngân sách chi tổng đã vượt <strong className="money-mask">{formatVND(-overallLeft)}</strong> — không còn hạn mức tiêu thêm mỗi ngày.
+          Chỉ chi khoản thật sự thiết yếu.
+        </div>
+      )}
+      {burn && !overBudget && (
         <div
           className={`p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${
-            burn.perDay <= 0
+            safePerDay <= 0
               ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800'
               : 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-900/60'
           }`}
         >
           <span className="text-xs text-slate-600 dark:text-slate-300">
-            Hạn mức an toàn còn lại (NEC + PLAY + EDUC, {burn.daysLeft} ngày):
+            Hạn mức an toàn mỗi ngày (hũ NEC + PLAY + EDUC, không quá ngân sách chi còn lại · {burn.daysLeft} ngày):
           </span>
           <span className="flex items-center gap-1.5">
             <strong
               className={`money-mask text-sm font-black tabular-nums ${
-                burn.perDay <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-green-700 dark:text-green-300'
+                safePerDay <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-green-700 dark:text-green-300'
               }`}
             >
-              {formatVND(Math.max(0, burn.perDay))}/ngày
+              {formatVND(Math.max(0, safePerDay))}/ngày
             </strong>
             {burn.fast && (
               <span className="px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[10px] font-bold whitespace-nowrap">
@@ -123,6 +147,13 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
             )}
           </span>
         </div>
+      )}
+      {jarGap !== 0 && (
+        <p className="px-0.5 text-[11px] text-amber-700 dark:text-amber-300">
+          ⚠️ Tổng hũ chi tiêu <span className="money-mask font-bold">{formatVNDShort(spendJarBudget)}</span>{' '}
+          {jarGap > 0 ? 'lớn hơn' : 'nhỏ hơn'} Ngân sách chi <span className="money-mask font-bold">{formatVNDShort(budgetBase)}</span> (lệch{' '}
+          <span className="money-mask">{formatVNDShort(Math.abs(jarGap))}</span>). Mức gốc là Ngân sách chi — chỉnh % hũ hoặc ngân sách cho khớp.
+        </p>
       )}
 
       <div className="grid grid-cols-2 gap-2">
@@ -161,7 +192,7 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
       )}
 
       <div className="flex items-center justify-between px-0.5 text-xs">
-        <span className="text-slate-500 dark:text-slate-400">Còn được tiêu (NEC + PLAY):</span>
+        <span className="text-slate-500 dark:text-slate-400">Còn lại trong hũ (NEC + PLAY):</span>
         <span
           className={`money-mask font-extrabold tabular-nums ${
             variableRemaining >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'

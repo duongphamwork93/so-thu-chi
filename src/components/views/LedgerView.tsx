@@ -29,6 +29,7 @@ import { EditTransactionModal } from '../modals/EditTransactionModal';
 import { ClearTransactionsModal } from '../modals/ClearTransactionsModal';
 import { CleanupDraftModal } from '../modals/CleanupDraftModal';
 import { isDebtRepayment } from '../../context/FinanceContext';
+import { snapshotAt } from '../../utils/openings';
 
 interface LedgerViewProps {
   onOpenAddModal: (type?: TransactionType) => void;
@@ -44,7 +45,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
     allExpenseCategories,
     allIncomeCategories,
   } = useFinance();
-  const { isInPeriod, plus } = usePlus();
+  const { isInPeriod, plus, periodRange } = usePlus();
   // Hoàn tiền ↔ khoản chi / món được hoàn: gộp vào dòng gốc, không hiện dòng hoàn riêng
   const refundTargets = useMemo(() => resolveRefundTargets(data.records, plus), [data.records, plus.txSplits, plus.refundLinks]);
   const bundleIndex = useMemo(() => buildBundleIndex(data.records, refundTargets), [data.records, refundTargets]);
@@ -120,17 +121,28 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
     );
   }, [data.settings.memberNames, data.settings.customMembers]);
 
-  // Current balance of selected account or all accounts
+  // Số dư: xem kỳ đã qua → số dư CUỐI KỲ đang xem; kỳ hiện tại → số dư hiện tại.
+  // "Tất cả" = các ví thanh toán (không gồm tài khoản đầu tư — giống "Tiền mặt khả dụng" ở Tổng quan).
+  const todayStr = getTodayDateString();
+  const isPastPeriod = periodRange.end < todayStr;
+  const balanceData = useMemo(
+    () => (isPastPeriod ? snapshotAt(data, periodRange.end, plus.deletedTxIds) : data),
+    [isPastPeriod, data, periodRange.end, plus.deletedTxIds]
+  );
   const activeAccountBalance = useMemo(() => {
     if (selectedAccount === 'all') {
-      return data.accts.reduce((sum, a) => sum + a.balance, 0);
+      return balanceData.accts.filter(a => a.type !== 'invest').reduce((sum, a) => sum + a.balance, 0);
     }
-    const target = data.accts.find(a => a.id === selectedAccount);
+    const target = balanceData.accts.find(a => a.id === selectedAccount);
     if (target) return target.balance;
-    const targetCard = data.cards.find(c => c.id === selectedAccount);
+    const targetCard = balanceData.cards.find(c => c.id === selectedAccount);
     if (targetCard) return targetCard.limit - targetCard.currentBalance;
     return 0;
-  }, [data.accts, data.cards, selectedAccount]);
+  }, [balanceData, selectedAccount]);
+  const isCardSelected = data.cards.some(c => c.id === selectedAccount);
+  const balanceLabel = `${isCardSelected ? 'Hạn mức còn lại' : 'Số dư'} ${
+    isPastPeriod ? `cuối ${periodRange.end.slice(8)}/${periodRange.end.slice(5, 7)}` : 'hiện tại'
+  }:`;
 
   // Group records by Date descending
   const groupedByDate = useMemo(() => {
@@ -233,7 +245,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
 
         {/* Bottom strip: Số dư hiện tại */}
         <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs sm:text-sm">
-          <span className="text-slate-600 dark:text-slate-400 font-medium">Số dư khả dụng:</span>
+          <span className="text-slate-600 dark:text-slate-400 font-medium">{balanceLabel}</span>
           <span className="money-mask font-black text-slate-900 dark:text-white">
             {formatVND(activeAccountBalance)}
           </span>

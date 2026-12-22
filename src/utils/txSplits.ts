@@ -50,12 +50,17 @@ export function resolveRefundTargets(records: Transaction[], plus: SplitPlus): M
       const gap = rd - dayNum(o.date);
       if (gap < -3 || gap > 60) continue;
       const items = splits[o.id];
-      const units: { key: string; itemId?: string; amount: number }[] = items?.length
-        ? items.map(i => ({ key: o.id + SPLIT_SEP + i.id, itemId: i.id, amount: i.amount }))
-        : [{ key: o.id, amount: o.amount }];
+      const units: { key: string; itemId?: string; amount: number; loan?: boolean }[] = items?.length
+        ? items.map(i => ({ key: o.id + SPLIT_SEP + i.id, itemId: i.id, amount: i.amount, loan: i.cat === 'cho_vay' }))
+        : [{ key: o.id, amount: o.amount, loan: o.cat === 'cho_vay' }];
+      // Khoản hoàn ghi TRƯỚC ngày mua (tối đa 3 ngày, do ngân hàng ghi sổ lệch ngày) chỉ được tự nối
+      // vào món của mình — KHÔNG tự nối vào món mua hộ chỉ vì trùng số tiền (dễ nối nhầm).
+      // Ưu tiên khoản mua trước / cùng ngày hoàn; trong đó gần ngày nhất.
+      const score = gap < 0 ? 1000 - gap : gap;
       for (const u of units) {
         if (taken.has(u.key) || u.amount !== rf.amount) continue;
-        if (!best || Math.abs(gap) < best.gap) best = { key: u.key, txId: o.id, itemId: u.itemId, gap: Math.abs(gap) };
+        if (gap < 0 && u.loan) continue;
+        if (!best || score < best.gap) best = { key: u.key, txId: o.id, itemId: u.itemId, gap: score };
       }
     }
     if (best) {

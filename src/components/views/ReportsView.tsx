@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { readStored, writeStored } from '../../hooks/usePersistentState';
 import { useReportRecords } from '../../hooks/useReportRecords';
-import { cancelledOrderIds, countsAsIncome, countsAsSpending, countsInAllocation, savingsAmount } from '../../utils/reportScope';
+import { countsAsIncome, countsAsSpending, countsInAllocation, savingsAmount } from '../../utils/reportScope';
 import {
   PieChart as PieIcon,
   ChevronLeft,
@@ -103,13 +103,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const meName = memberNames?.me?.trim() || 'Bản thân tôi';
   const spouseName = memberNames?.spouse?.trim() || 'Chồng';
 
-  // Đơn mua rồi huỷ / trả hàng (chi + hoàn cùng số tiền) → triệt tiêu, ẩn khỏi báo cáo
-  const cancelledIds = useMemo(() => cancelledOrderIds(reportRecords), [reportRecords]);
-
-  // Month transactions excluding records flagged "Không tính vào báo cáo"
+  // Bản ghi báo cáo (reportLines) đã tách món & trừ khoản hoàn đã nối vào đơn gốc — cùng nguồn với
+  // Tổng quan / Sổ thu chi / Lịch (utils/ledgerMath), nên các tổng luôn khớp nhau.
   const monthTransactions = useMemo(() => {
-    return reportRecords.filter(r => isInPeriod(r.date) && !r.excludeFromReport && !cancelledIds.has(r.id));
-  }, [reportRecords, isInPeriod, cancelledIds]);
+    return reportRecords.filter(r => isInPeriod(r.date) && !r.excludeFromReport);
+  }, [reportRecords, isInPeriod]);
 
   // Hoàn tiền đưa vào như khoản chi ÂM cùng danh mục → tổng chi, từng danh mục, hũ đều trừ ngược
   const expenseTransactions = useMemo(

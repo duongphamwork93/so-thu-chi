@@ -542,7 +542,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
           ) : (
             <div className="space-y-3">
               {data.deps.map(dep => {
-                const { accrued, maturityInterest, daysLeft } = calculateDepositAccrued(dep);
+                const { accrued, maturityInterest, daysLeft, daysToMaturity } = calculateDepositAccrued(dep);
                 const roll = computeRollover(dep, todayIso());
                 const matured = !dep.closed && dep.maturityDate <= todayIso();
                 return (
@@ -600,7 +600,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                                 : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400'
                             }`}
                           >
-                            {matured ? 'Đã đáo hạn' : `Còn ${daysLeft} ngày`}
+                            {matured ? (daysToMaturity < 0 ? `Đã đáo hạn ${-daysToMaturity} ngày · cần cập nhật tái tục` : 'Đáo hạn hôm nay') : `Còn ${daysLeft} ngày`}
                           </span>
                         )}
                       </div>

@@ -1,0 +1,96 @@
+// Bộ số mẫu mục D (BAO_CAO_RA_SOAT.md) — sai lệch cho phép 0 đồng.
+// Chạy: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { reportLines, periodTotals, todayVN, daysUntil } from '../src/utils/ledgerMath';
+import { spendingByCap, DEFAULT_CATEGORY_CAPS } from '../src/utils/categoryCaps';
+import { computeJarStatuses, DEFAULT_JARS } from '../src/utils/jars';
+import { calculateNetWorthBreakdown } from '../src/utils/formatters';
+import { ALL_CATEGORIES } from '../src/constants/categories';
+import type { Transaction } from '../src/types/finance';
+
+const M = 1_000_000;
+const catMap = Object.fromEntries(ALL_CATEGORIES.map(c => [c.key, c]));
+const START = '2026-12-01';
+const END = '2026-12-31';
+
+function sample(linkRefund: boolean) {
+  let n = 0;
+  const T = (type: Transaction['type'], cat: string, amt: number, acc: string, extra: Partial<Transaction> = {}): Transaction => {
+    n += 1;
+    return { id: 't' + n, type, cat, amount: amt * M, date: `2026-12-${String(n * 2).padStart(2, '0')}`, note: cat, accountId: acc, createdAt: n, ...extra } as Transaction;
+  };
+  const records: Transaction[] = [
+    T('in', 'luong', 25, 'bank'), // 1
+    T('in', 'luong', 15, 'bank'),
+    T('out', 'an_uong', 3, 'cash'), // 2
+    T('out', 'mua_sam', 6, 'card', { id: 'buy6' }), // 4
+    T('out', 'tra_no', 4, 'bank', { id: 'tx_pay_card', excludeFromReport: true }), // 5
+    T('out', 'tiet_kiem', 10, 'bank'), // 6
+    T('out', 'cho_vay', 2, 'cash'), // 7
+    T('in', 'thu_no', 1, 'cash'),
+    T('out', 'giao_duc', 5, 'bank'), // 8
+    T('refund', 'mua_sam', 1, 'card', { id: 'ref1' }), // 9 (trước đơn gộp 2 ngày)
+    T('out', 'mua_sam', 3, 'card', { id: 'bundle' }), // 10
+    T('in', 'thu_no', 1, 'bank'), // 11
+    T('out', 'dau_tu', 2, 'bank'), // 12
+    // 13: khoản chi 1tr đã xoá → không còn trong sổ
+  ];
+  const plus = {
+    txSplits: {
+      bundle: [
+        { id: 'mine', name: 'Mua sắm của mình', amount: 2 * M, cat: 'mua_sam' },
+        { id: 'forB', name: 'Mua hộ B', amount: 1 * M, cat: 'cho_vay', beneficiary: 'B' },
+      ],
+    },
+    refundLinks: linkRefund ? { ref1: { txId: 'buy6' } } : {},
+  };
+  return { records, plus };
+}
+
+for (const linked of [true, false]) {
+  test(`Mẫu D — hoàn tiền ${linked ? 'nối tay' : 'để app tự nối'}: mọi nơi ra thu 40, chi 15`, () => {
+    const { records, plus } = sample(linked);
+    const lines = reportLines(records, plus as any);
+    const t = periodTotals(lines, START, END, catMap);
+    assert.equal(t.income, 40 * M, 'Tổng thu');
+    assert.equal(t.spend, 15 * M, 'Tổng chi');
+    assert.deepEqual(t.byCat, { an_uong: 3 * M, mua_sam: 7 * M, giao_duc: 5 * M }, 'Theo danh mục');
+    // Lịch = cộng từng ngày
+    assert.equal(Object.values(t.byDay).reduce((s, d) => s + d.spend, 0), 15 * M, 'Tổng các ngày trên lịch');
+    // Theo người
+    assert.equal(Object.values(t.byPerson).reduce((s, v) => s + v, 0), 15 * M, 'Theo người');
+    // Theo nhóm trần
+    const caps = spendingByCap(DEFAULT_CATEGORY_CAPS, lines, catMap, START, END);
+    assert.equal(Object.values(caps).reduce((s, v) => s + v, 0), 15 * M, 'Theo nhóm trần');
+    // Theo hũ (không gồm tiền đưa vào tiết kiệm / đầu tư: LTS, FFA)
+    const jars = computeJarStatuses({ records: lines, range: { start: START, end: END, totalDays: 31 } as any, todayStr: END, jarTargets: DEFAULT_JARS, monthlyIncome: 40 * M, categoryMap: catMap });
+    assert.equal(jars.filter(j => j.key !== 'lts' && j.key !== 'ffa').reduce((s, j) => s + j.spent, 0), 15 * M, 'Theo hũ');
+    // Mua sắm vượt ngân sách 4tr đúng 3tr
+    assert.equal(t.byCat.mua_sam - 4 * M, 3 * M);
+  });
+}
+
+test('Mẫu D — tài sản ròng cuối 50,5 = 25 + 40 − 15 + 0,5', () => {
+  const data: any = {
+    accts: [{ id: 'cash', balance: 5 * M }, { id: 'bank', balance: 36 * M }],
+    cards: [{ id: 'card', currentBalance: 4 * M }],
+    deps: [{ amount: 10 * M, startDate: '2026-12-12', maturityDate: '2027-06-12', rate: 0, closed: false }],
+    holds: [{ quantity: 1, buyPrice: 2 * M, currentPrice: 2.5 * M, type: 'fund' }],
+    assets: [],
+    debts: [{ dir: 'lend', amount: 2 * M, paidAmount: 1 * M, closed: false }],
+  };
+  const nw = calculateNetWorthBreakdown(data);
+  assert.equal(nw.netWorth, 50.5 * M);
+  assert.equal(nw.netWorth, 25 * M + 40 * M - 15 * M + 0.5 * M);
+});
+
+test('Ngày theo giờ Việt Nam', () => {
+  // 23:30 ngày 21/12 giờ UTC = 06:30 sáng 22/12 giờ VN
+  assert.equal(todayVN(new Date('2026-12-21T23:30:00Z')), '2026-12-22');
+  assert.equal(todayVN(new Date('2026-12-22T16:59:00Z')), '2026-12-22');
+  assert.equal(todayVN(new Date('2026-12-22T17:00:00Z')), '2026-12-23');
+  // Sổ đáo hạn 17/12, hôm nay 22/12 → đã quá 5 ngày
+  assert.equal(daysUntil('2026-12-17', '2026-12-22'), -5);
+  assert.equal(daysUntil('2026-12-22', '2026-12-22'), 0);
+});
