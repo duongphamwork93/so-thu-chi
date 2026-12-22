@@ -676,8 +676,8 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                           : null;
 
                         return (
+                          <div key={tx.id}>
                           <div
-                            key={tx.id}
                             role="button"
                             tabIndex={0}
                             onClick={() => setEditingTx(tx)}
@@ -716,7 +716,6 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                                     ↩ Hoàn cho: {refundTargetLabel(refundTargets.get(tx.id), data.records, plus, formatDateVietnamese)}
                                   </p>
                                 )}
-                                <BundleDetails tx={tx} items={plus.txSplits?.[tx.id]} index={bundleIndex} catName={k => categoryMap[k]?.name || 'Khác'} />
                                 {cycle && (
                                   <button
                                     type="button"
@@ -759,6 +758,8 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                                 </p>
                               )}
                             </div>
+                          </div>
+                          <BundleDetails tx={tx} items={plus.txSplits?.[tx.id]} index={bundleIndex} catName={k => categoryMap[k]?.name || 'Khác'} className="px-4 pb-3 -mt-1.5 sm:pl-[4.25rem]" />
                           </div>
                         );
                       })}
