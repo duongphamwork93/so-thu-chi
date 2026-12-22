@@ -138,6 +138,7 @@ export function normalizePlus(raw: unknown): PlusData {
     categoryEducFixV1: Boolean(raw.categoryEducFixV1),
     familyPlanV6Applied: Boolean(raw.familyPlanV6Applied),
     categoryCapsV6Applied: Boolean(raw.categoryCapsV6Applied),
+    categoryCapsV7Applied: Boolean(raw.categoryCapsV7Applied),
     recurringFx: normalizeFxMap(raw.recurringFx),
     fxLastRate: Number(raw.fxLastRate) > 0 ? Number(raw.fxLastRate) : undefined,
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),
