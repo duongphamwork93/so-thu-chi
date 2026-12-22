@@ -47,3 +47,36 @@ export function savingsAmount(tx: Tx & Pick<Transaction, 'amount'>, categoryMap?
   if (tx.excludeFromReport || tx.cat === 'cho_vay' || !isCapitalOutflow(tx, categoryMap)) return 0;
   return tx.type === 'out' ? tx.amount : tx.type === 'refund' ? -tx.amount : 0;
 }
+
+/**
+ * Cặp "mua rồi huỷ / trả hàng": khoản chi + khoản hoàn tiền CÙNG ví/thẻ, CÙNG số tiền, hoàn trong 60 ngày.
+ * Hai dòng triệt tiêu nhau (đơn không thành) → ẩn khỏi báo cáo để danh sách chi sạch, đúng thực tế.
+ */
+export function cancelledOrderIds(records: Transaction[]): Set<string> {
+  const ids = new Set<string>();
+  const dayNum = (d: string) => Math.floor(Date.parse(d + 'T00:00:00Z') / 86_400_000);
+  const outs = records.filter(r => r.type === 'out' && !r.excludeFromReport && r.amount > 0 && r.date);
+  const refunds = records
+    .filter(r => r.type === 'refund' && !r.excludeFromReport && r.amount > 0 && r.date)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const rf of refunds) {
+    const rd = dayNum(rf.date);
+    let best: Transaction | null = null;
+    let bestGap = Infinity;
+    for (const o of outs) {
+      if (ids.has(o.id) || o.accountId !== rf.accountId || o.amount !== rf.amount) continue;
+      const gap = rd - dayNum(o.date);
+      if (gap < -3 || gap > 60) continue;
+      if (Math.abs(gap) < bestGap) { best = o; bestGap = Math.abs(gap); }
+    }
+    if (best) { ids.add(best.id); ids.add(rf.id); }
+  }
+  return ids;
+}
+
+/** Tiền ra được PHÂN BỔ vào hũ / 50-30-20: chi tiêu + tiền để dành (không gồm cho vay, trả nợ gốc). */
+export function countsInAllocation(tx: Tx, categoryMap?: CatMap): boolean {
+  if (tx.type !== 'out' && tx.type !== 'refund') return false;
+  if (tx.excludeFromReport || tx.cat === 'cho_vay' || DEBT_PRINCIPAL_CATS.has(tx.cat)) return false;
+  return countsAsSpending(tx, categoryMap) || isCapitalOutflow(tx, categoryMap);
+}

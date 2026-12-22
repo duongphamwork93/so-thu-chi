@@ -1,5 +1,5 @@
 import { spendAmount } from '../../utils/txKind';
-import { countsAsIncome, countsAsSpending, reportSpend } from '../../utils/reportScope';
+import { cancelledOrderIds, countsAsIncome, countsAsSpending, reportSpend } from '../../utils/reportScope';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   TrendingUp,
@@ -116,9 +116,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   );
 
   // Transactions included in statistical reports
+  // Đơn mua rồi huỷ / trả hàng (chi + hoàn cùng số tiền) triệt tiêu nhau → không tính
+  const cancelledIds = useMemo(() => cancelledOrderIds(data.records), [data.records]);
   const reportMonthTransactions = useMemo(
-    () => monthTransactions.filter(r => !r.excludeFromReport),
-    [monthTransactions]
+    () => monthTransactions.filter(r => !r.excludeFromReport && !cancelledIds.has(r.id)),
+    [monthTransactions, cancelledIds]
   );
 
   // Thu nhập thật (không gồm thu hồi mua hộ / đi vay); chi tiêu thật (không gồm gửi tiết kiệm, đầu tư, cho vay)
