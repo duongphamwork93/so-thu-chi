@@ -37,7 +37,8 @@ import { getPaymentTargetLabel } from '../../utils/paymentMatcher';
 import { COLOR_THEMES, ColorThemeId, getColorThemeOption } from '../../constants/themes';
 import { CategoryIcon } from '../CategoryIcon';
 import { AddCategoryModal } from '../modals/AddCategoryModal';
-import { ClearTransactionsModal } from '../modals/ClearTransactionsModal';
+import { DangerZoneCard } from '../DangerZoneCard';
+import { DataCheckCard } from '../DataCheckCard';
 
 interface SettingsViewProps {
   onOpenGitHubModal?: () => void;
@@ -77,7 +78,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isAddCatModalOpen, setIsAddCatModalOpen] = useState(false);
-  const [isClearTxModalOpen, setIsClearTxModalOpen] = useState(false);
   const [canInstallPWA, setCanInstallPWA] = useState<boolean>(
     () => typeof window !== 'undefined' && Boolean(window.__pwaInstallPrompt)
   );
@@ -1063,6 +1063,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
       </div>
 
+      {/* Kiểm tra số liệu (đối chiếu tự động) */}
+      <DataCheckCard />
+
+      {/* Vùng nguy hiểm: Xoá hết giao dịch (đã chuyển từ Sổ thu chi về đây) */}
+      <DangerZoneCard />
     </div>
   );
 };

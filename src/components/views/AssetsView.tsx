@@ -43,7 +43,7 @@ import { DepositActionModal } from '../modals/DepositActionModal';
 import { computeRollover } from '../../utils/depositRollover';
 import { GoldImportModal } from '../modals/GoldImportModal';
 import { HoldingImageImportModal } from '../modals/HoldingImageImportModal';
-import { HoldingsGrouped } from '../assets/HoldingsGrouped';
+import { countHoldingCodes, HoldingsGrouped } from '../assets/HoldingsGrouped';
 import { CardSelfLimitBar } from '../assets/CardSelfLimitBar';
 import { cardCycleSpentLikeBank, cycleLabel } from '../../utils/cardSelfLimit';
 import { holdingUnit, normalizeMetalPrice } from '../../utils/metalUnits';
@@ -140,7 +140,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   const [lastMarketTime, setLastMarketTime] = useState<string | null>(null);
 
   // Breakdown calculations
-  const breakdown = calculateNetWorthBreakdown(viewData);
+  const breakdown = calculateNetWorthBreakdown(viewData, plus, refDate);
 
   // Helper trigger celebration
   const triggerCelebration = () => {
@@ -243,6 +243,11 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               <span className="money-mask font-bold text-sm text-green-600 dark:text-green-300">
                 {formatVND(breakdown.totalGrossAssets + breakdown.receivables)}
               </span>
+              {breakdown.pendingLoans > 0 && (
+                <span className="block text-[10px] text-slate-500 dark:text-green-200/70">
+                  gồm mua hộ / cho vay chưa thu <span className="money-mask">{formatVNDShort(breakdown.pendingLoans)}</span>
+                </span>
+              )}
             </div>
             <div>
               <span className="text-slate-600 dark:text-rose-200/80 block font-medium">Tổng nợ & Thẻ (-):</span>
@@ -365,7 +370,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
           { key: 'card' as AssetCategoryType, label: 'Thẻ tín dụng', count: data.cards.length, icon: CardIcon },
           { key: 'account' as AssetCategoryType, label: 'Ví & Ngân hàng', count: data.accts.length, icon: Wallet },
           { key: 'deposit' as AssetCategoryType, label: 'Sổ tiết kiệm', count: data.deps.filter(d => !d.closed).length, icon: PiggyBank },
-          { key: 'holding' as AssetCategoryType, label: 'Đầu tư & Vàng', count: data.holds.length, icon: TrendingUp },
+          { key: 'holding' as AssetCategoryType, label: 'Đầu tư & Vàng', count: countHoldingCodes(data.holds), icon: TrendingUp },
           { key: 'debt' as AssetCategoryType, label: 'Vay & Nợ', count: data.debts.filter(d => !d.closed).length, icon: HandCoins },
           { key: 'goal' as AssetCategoryType, label: 'Quỹ mục tiêu', count: data.goals.length, icon: Target },
         ].map(tab => {
@@ -1069,7 +1074,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Sổ nợ (Phải thu: {formatVNDShort(breakdown.receivables)} • Phải trả: {formatVNDShort(breakdown.payables)})
+              Sổ nợ (Phải thu: {formatVNDShort(breakdown.debtReceivables)} • Phải trả: {formatVNDShort(breakdown.payables)})
             </span>
             <button
               onClick={() => onOpenAddAsset('debt')}

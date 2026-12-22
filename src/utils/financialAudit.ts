@@ -1,4 +1,4 @@
-import { countsAsIncome, countsAsSpending } from './reportScope';
+import { lineIncome, lineSpend, reportLines } from './ledgerMath';
 import { CategoryInfo, removeVietnameseAccents } from '../constants/categories';
 import { JarTargets, StorageData, Transaction } from '../types/finance';
 import { PlusData } from '../types/plus';
@@ -110,8 +110,10 @@ export function buildAuditSnapshot(params: {
     cashTotal < dueSoonTotal || realSpendable < 0 ? 'danger' : realSpendable < plus.monthlyIncome * 0.1 ? 'warning' : 'safe';
 
   // 2) 6 hũ theo ngân sách định mức
+  // Bản ghi báo cáo chung (tách từng món, trừ hoàn tiền) — cùng nguồn với Tổng quan / Sổ thu chi (utils/ledgerMath)
+  const lines = reportLines(data.records, plus);
   const jars = computeJarStatuses({
-    records: data.records,
+    records: lines,
     range,
     todayStr,
     jarTargets,
@@ -124,18 +126,18 @@ export function buildAuditSnapshot(params: {
     .sort((a, b) => a.remaining - b.remaining || b.usedPct - a.usedPct)[0];
 
   // 3) Tổng thu/chi kỳ (tách Trung tính)
-  const periodTx = data.records.filter(inPeriod);
+  const periodTx = lines.filter(inPeriod);
   let income = 0;
   let expense = 0;
   let neutral = 0;
-  // Chuẩn báo cáo chung (reportScope): gửi tiết kiệm / đầu tư / cho vay & thu hồi nợ / đi vay → Trung tính
+  // Cùng bộ hàm tính với app: thu = lineIncome, chi = lineSpend; phần còn lại (chuyển tiền, tiết kiệm, mua hộ…) là Trung tính
   periodTx.forEach(t => {
     if (t.excludeFromReport) return;
-    if (t.type === 'in') {
-      if (countsAsIncome(t)) income += t.amount;
-      else neutral += t.amount;
-    } else if (countsAsSpending(t, categoryMap) && classifyJar(t, categoryMap) !== null) expense += spendAmountSigned(t);
-    else neutral += spendAmountSigned(t);
+    const inc = lineIncome(t);
+    const sp = lineSpend(t, categoryMap);
+    income += inc;
+    expense += sp;
+    if (!inc && !sp) neutral += t.type === 'in' ? t.amount : spendAmountSigned(t);
   });
 
   // 4) Khoản treo: cho vay / mua hộ chưa thấy thu nợ

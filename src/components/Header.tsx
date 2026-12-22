@@ -28,9 +28,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAccountSync,
 }) => {
   const { currentMonth, shiftMonth, data, togglePrivacyMask, syncStatus } = useFinance();
-  const { periodMode, setPeriodMode, periodRange } = usePlus();
+  const { periodMode, setPeriodMode, periodRange, plus } = usePlus();
   const { user } = useAuth();
-  const netWorthData = calculateNetWorthBreakdown(data);
+  const netWorthData = calculateNetWorthBreakdown(data, plus);
 
   const [yearStr, monthStr] = currentMonth.split('-');
   const monthLabel =

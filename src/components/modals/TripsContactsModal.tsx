@@ -1,3 +1,5 @@
+import { useReportRecords } from '../../hooks/useReportRecords';
+import { lineIncome, lineSpend } from '../../utils/ledgerMath';
 import { spendAmount } from '../../utils/txKind';
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -54,6 +56,7 @@ export const TripsContactsModal: React.FC<TripsContactsModalProps> = ({
     }
   }, [isOpen, initialTab]);
 
+  const lines = useReportRecords();
   const savedTrips = data.settings.savedTrips || [];
   const savedContacts = data.settings.savedContacts || [];
 
@@ -80,8 +83,10 @@ export const TripsContactsModal: React.FC<TripsContactsModalProps> = ({
       const txs = data.records
         .filter(r => r.tripName && r.tripName.trim().toLowerCase() === trip.name.trim().toLowerCase())
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      const totalOut = txs.reduce((s, r) => s + spendAmount(r), 0);
-      const totalIn = txs.filter(r => r.type === 'in').reduce((s, r) => s + r.amount, 0);
+      // Chi phí chuyến đi = cùng hàm tính với app (tách món: món mua hộ, chuyển tiền, gửi tiết kiệm không tính)
+      const tripLines = lines.filter(r => r.tripName && r.tripName.trim().toLowerCase() === trip.name.trim().toLowerCase());
+      const totalOut = tripLines.reduce((s, r) => s + lineSpend(r, categoryMap), 0);
+      const totalIn = tripLines.reduce((s, r) => s + lineIncome(r), 0);
       return {
         ...trip,
         transactions: txs,
@@ -89,7 +94,7 @@ export const TripsContactsModal: React.FC<TripsContactsModalProps> = ({
         totalIn,
       };
     });
-  }, [savedTrips, data.records]);
+  }, [savedTrips, data.records, lines, categoryMap]);
 
   const displayedTrips = useMemo(
     () => allTrips.filter(t => (tripStatusFilter === 'ended' ? Boolean(t.ended) : !t.ended)),

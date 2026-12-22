@@ -2,6 +2,7 @@ import { removeVietnameseAccents } from '../constants/categories';
 import { StorageData, Transaction } from '../types/finance';
 import { PlusData } from '../types/plus';
 import { diffDays } from './period';
+import { expandReportRecords } from './txSplits';
 
 export interface PendingLoan {
   txId: string;
@@ -51,7 +52,9 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
     data.cards.find(c => c.id === id)?.name || data.accts.find(a => a.id === id)?.name || '';
   // Mỗi khoản thu nợ có "sức chứa" = số tiền − các khoản đã gạch bằng nó (plus.loanSettled):
   // nhận gộp 1 lần từ 1 người gạch được nhiều khoản (cũ nhất trước), kể cả khi danh sách đã gạch chưa đồng bộ hết sang máy này
-  const byId = new Map(data.records.map(r => [r.id, r]));
+  // Tính theo TỪNG MÓN: món mua hộ nằm trong đơn gộp nhiều món cũng là khoản phải thu (mục B4, B5)
+  const lines = expandReportRecords(data.records, plus);
+  const byId = new Map([...data.records, ...lines].map(r => [r.id, r]));
   const used: Record<string, number> = {};
   Object.entries(plus.loanSettled).forEach(([loanId, repId]) => {
     used[repId] = (used[repId] || 0) + (byId.get(loanId)?.amount ?? Infinity) /* khoản cho vay đã xoá / gộp vào đơn → coi như đã dùng hết khoản thu */;
@@ -61,24 +64,43 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
   );
   const left = new Map(repayments.map(r => [r.id, r.amount - (used[r.id] || 0)]));
 
-  return data.records
+  const pending: { t: Transaction; rem: number }[] = [];
+  lines
     .filter(t => t.type === 'out' && t.cat === 'cho_vay' && !plus.loanSettled[t.id])
     .sort((a, b) => a.date.localeCompare(b.date))
-    .filter(t => {
+    .forEach(t => {
       const { person } = splitLoanParty(t);
       const who = norm(person);
       const named = Boolean(who && who !== 'chua ghi ten');
-      const byPerson = (r: Transaction) => named && (norm(r.counterparty) === who || norm(r.note).includes(who));
-      const match =
-        repayments.find(r => r.date >= t.date && byPerson(r) && (left.get(r.id) || 0) >= t.amount - 1000) ||
-        repayments.find(r => r.date >= t.date && !byPerson(r) && Math.abs((left.get(r.id) || 0) - t.amount) < 1000);
-      if (match) {
-        left.set(match.id, (left.get(match.id) || 0) - t.amount);
-        return false;
+      // So khớp tên theo TỪ (tránh "a" khớp nhầm mọi ghi chú có chữ a)
+      const esc = who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const wordRe = new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`);
+      const byPerson = (r: Transaction) => named && (norm(r.counterparty) === who || wordRe.test(norm(r.note)));
+      let rem = t.amount;
+      // Cùng người: trừ dần các khoản đã trả (trả thiếu → phần còn lại vẫn là nợ)
+      if (named) {
+        for (const r of repayments) {
+          if (rem <= 1000) break;
+          if (r.date < t.date || !byPerson(r)) continue;
+          const l = left.get(r.id) || 0;
+          if (l <= 0) continue;
+          const take = Math.min(l, rem);
+          left.set(r.id, l - take);
+          rem -= take;
+        }
       }
-      return true;
-    })
-    .map(t => {
+      // Không rõ người: chỉ khớp khoản thu nợ ĐÚNG số tiền
+      if (rem > 1000 && rem === t.amount) {
+        const m = repayments.find(r => r.date >= t.date && !byPerson(r) && Math.abs((left.get(r.id) || 0) - t.amount) < 1000);
+        if (m) {
+          left.set(m.id, (left.get(m.id) || 0) - t.amount);
+          rem = 0;
+        }
+      }
+      if (rem > 1000) pending.push({ t, rem: Math.round(rem) });
+    });
+  return pending
+    .map(({ t, rem }) => {
       const { person, item } = splitLoanParty(t);
       return {
         txId: t.id,
@@ -86,9 +108,29 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
         item,
         date: t.date,
         daysAgo: Math.max(0, diffDays(t.date, todayStr)),
-        amount: t.amount,
+        amount: rem,
         sourceName: sourceName(t.accountId),
       };
     })
     .reverse();
+}
+
+/**
+ * Tiền MUA HỘ / CHO VAY chưa thu lại — là khoản PHẢI THU, cộng vào tài sản (mục B4).
+ * Bỏ các khoản đã có trong Sổ nợ (tạo từ "Cho vay" ở Sổ nợ → đã tính trong phải thu của Sổ nợ), tránh cộng 2 lần.
+ */
+export function pendingLoanReceivable(data: StorageData, plus: PlusData, todayStr: string): number {
+  const openLends = (data.debts || []).filter(d => d.dir === 'lend' && !d.closed);
+  const used = new Set<string>();
+  return getPendingLoans(data, plus, todayStr).reduce((s, l) => {
+    const tx = data.records.find(r => r.id === l.txId);
+    if (tx && /^cho vay: /i.test(tx.note || '')) {
+      const d = openLends.find(x => !used.has(x.id) && Math.round(x.amount) === Math.round(tx.amount) && (tx.note || '').includes(x.targetName));
+      if (d) {
+        used.add(d.id);
+        return s;
+      }
+    }
+    return s + Math.round(l.amount);
+  }, 0);
 }

@@ -221,7 +221,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   // Tiền đang "giữ chỗ" để trả thẻ: mỗi lần quẹt thẻ, dư nợ thẻ tăng → tiền mặt thực giảm tương ứng
   const heldForCards = data.cards.reduce((sum, c) => sum + Math.max(0, c.currentBalance || 0), 0);
   const realSpendableCash = totalLiquidCash - heldForCards;
-  const netWorthData = calculateNetWorthBreakdown(data);
+  const netWorthData = calculateNetWorthBreakdown(data, plus);
   const totalAssetsPlus = netWorthData.totalGrossAssets + netWorthData.receivables;
   const totalDebtMinus = netWorthData.totalLiabilities;
 

@@ -1,4 +1,6 @@
 import { todayVN, daysUntil } from './ledgerMath';
+import { pendingLoanReceivable } from './loans';
+import type { PlusData } from '../types/plus';
 import { Account, CreditCard, DebtItem, InvestmentHolding, SavingsDeposit, StorageData } from '../types/finance';
 
 const numberFormatter = new Intl.NumberFormat('vi-VN');
@@ -162,7 +164,12 @@ export function calculateHoldingValue(holding: InvestmentHolding): { value: numb
 }
 
 // Calculate overall Net Worth
-export function calculateNetWorthBreakdown(data: StorageData) {
+export function calculateNetWorthBreakdown(
+  data: StorageData,
+  /** Có plus → cộng thêm tiền mua hộ / cho vay chưa thu (từng món) vào phải thu */
+  plus?: PlusData,
+  refDate?: string
+) {
   // 1. Bank Accounts & Wallets & Cash
   const accountsTotal = data.accts.reduce((sum, a) => sum + (a.balance || 0), 0);
 
@@ -186,9 +193,12 @@ export function calculateNetWorthBreakdown(data: StorageData) {
   const totalGrossAssets = accountsTotal + depositsTotal + investmentsTotal + otherAssetsTotal;
 
   // 5. Receivables (Money lent to others - Cho vay)
-  const receivables = data.debts
+  const debtReceivables = data.debts
     .filter(d => d.dir === 'lend' && !d.closed)
     .reduce((sum, d) => sum + Math.max(0, (d.amount || 0) - (d.paidAmount || 0)), 0);
+  // 5b. Mua hộ / cho vay ghi bằng giao dịch, chưa thu lại (không trùng Sổ nợ)
+  const pendingLoans = plus ? pendingLoanReceivable(data, plus, refDate || todayVN()) : 0;
+  const receivables = debtReceivables + pendingLoans;
 
   // 6. Liabilities (Money borrowed from others - Đi vay / nợ)
   const payables = data.debts
@@ -210,6 +220,8 @@ export function calculateNetWorthBreakdown(data: StorageData) {
     otherAssetsTotal,
     totalGrossAssets,
     receivables,
+    debtReceivables,
+    pendingLoans,
     payables,
     creditCardsDebt,
     totalLiabilities,

@@ -195,3 +195,46 @@ Bạn chưa trả lời các câu hỏi ở mục 6, nên mình làm theo **đ�
 - N7: Excel tách món.
 - Chuyển nốt Tư vấn, Chuyến đi và Excel sang bộ hàm chung.
 - Thêm mục **"Kiểm tra số liệu"** trong Cài đặt (C1–C5 và danh sách nghi nhập trùng).
+
+---
+
+# BƯỚC 3: ĐÃ LÀM (nhánh `claude/ra-soat-so-lieu`, chưa đưa lên bản chính)
+
+## Chuyển sang bộ hàm chung
+| Màn hình | Trước | Sau |
+|---|---|---|
+| Tư vấn / Kiểm toán (`financialAudit.ts`) | Dùng bản ghi gốc (chưa tách món), bỏ những khoản có danh mục "trung tính" | Dùng `reportLines`, `lineSpend` / `lineIncome` |
+| Chuyến đi (`TripsContactsModal.tsx`) | Chi chuyến đi cộng cả món mua hộ, gửi tiết kiệm | Chi theo từng món, dùng `lineSpend` |
+| Excel | Chỉ có trang sao kê đối soát (dòng tiền ra/vào) | Thêm trang **"Thu chi theo món"**: mỗi món một dòng, cột "Tính vào chi" và "Tính vào thu", tổng cộng tính bằng công thức, kèm bảng chi theo danh mục. Số tổng khớp app tới từng đồng. Trang sao kê cũ giữ nguyên để tính năng đồng bộ file vẫn chạy. |
+
+## Lỗi đã sửa
+| # | Đã sửa thế nào |
+|---|---|
+| A10 | Bỏ nút "Xóa hết" khỏi Sổ thu chi (giữ "Dọn nháp"). Thêm khu **Cài đặt → Vùng nguy hiểm**. Muốn xóa phải **gõ "XOA HET"**. Trước khi xóa, app **tự sao lưu**: lưu một bản trong máy và tải file .json về. Sau đó có nút **"Khôi phục bản trước khi xoá"**. Đã thử: xóa 18 giao dịch rồi khôi phục lại đủ 18. |
+| A11 | Tab "Đầu tư & Vàng" đếm theo **số mã** (cùng cách gộp với danh sách). Thử: 3 lần mua của 2 mã thì hiện 2. |
+| N4 | Tài sản ròng giờ cộng thêm **tiền mua hộ / cho vay chưa thu**, tính theo từng món, kể cả món mua hộ trong đơn gộp. Những khoản đã có trong Sổ nợ thì không cộng lại lần nữa. Nếu người ta mới trả **một phần** thì phần còn lại vẫn tính là phải thu. Tên người được so theo cả từ, nên chữ "A" không còn khớp nhầm vào mọi ghi chú. Trang Tài sản ghi rõ "gồm mua hộ / cho vay chưa thu X". |
+| C | Thêm **Cài đặt → Kiểm tra số liệu** (chỉ đọc dữ liệu, không sửa gì). Xem chi tiết bảng bên dưới. |
+
+## Mục "Kiểm tra số liệu" làm được gì
+- **C2:** so tổng chi ở 7 nơi (Sổ thu chi, lịch, danh mục, người, nhóm trần, hũ, Excel) và tổng thu ở 4 nơi với số trên Tổng quan. Chỗ nào lệch thì bấm vào để xem **giao dịch gây lệch**.
+- **C1:** với mỗi ví/thẻ, kiểm tra đầu kỳ + vào − ra có bằng số dư hiện tại không. Nếu lệch thì báo số tiền lệch; phần lệch này thường là chỗ sửa tay số dư hoặc gửi tiết kiệm mà không có giao dịch đi kèm.
+- **C5:** dư nợ thẻ được tách thành: còn phải trả theo sao kê + chi mới sau ngày sao kê.
+- **C3:** liệt kê từng phần cấu thành tài sản ròng và kiểm tra tổng.
+- **Nghi nhập trùng:** gom các giao dịch cùng ngày, cùng số tiền, cùng tài khoản, cùng loại, cùng nội dung. Chỉ cảnh báo, không tự xóa.
+- **Cashback về thẻ đang tính là thu nhập:** liệt kê riêng các khoản cũ để bạn quyết (câu hỏi số 2).
+
+## Kiểm tra
+- `npx tsc --noEmit` ✔ · `npm run build` ✔ · `npm test` **7/7** ✔:
+  - Bộ mẫu D: tổng chi và tổng thu khớp ở mọi nơi. Số dư Tiền mặt 5, Ngân hàng 36, Thẻ 4 đều khớp 0 đồng. A còn nợ 1, B còn nợ 0. Tài sản ròng 50,5.
+  - Cài thêm một khoản nhập trùng: app phát hiện được, và số dư tiền mặt báo lệch đúng 3tr.
+- Thử giao diện bằng Playwright, điện thoại giả lập, không có lỗi trang:
+  - Kiểm tra số liệu: 7 nơi tính chi đều ra 22.584.776. Phát hiện được khoản nhập trùng và ví có số dư lệch.
+  - Xóa hết: nút bị khoá cho tới khi gõ chữ xác nhận; app tải file .json; khôi phục lại đủ dữ liệu.
+  - Tab Đầu tư đếm theo mã.
+
+## Còn lại / cần bạn quyết
+- **C4** (tài sản ròng cuối kỳ = đầu kỳ + thu − chi + …): chưa tự động. Muốn làm được thì cần lưu ảnh số dư tiết kiệm và đầu tư theo từng ngày. Hiện app chỉ có giá trị hiện tại của hai khoản này, nên mình chưa làm để tránh ép số cho khớp.
+- **B6** (hoàn tiền khác tháng): hiện app trừ vào **tháng mua** nếu khoản hoàn đã nối được vào đơn, và trừ vào **tháng hoàn** nếu chưa nối được. Chưa có nút để chọn từng khoản (câu hỏi số 3).
+- **N5** (mã GitHub lưu trong trình duyệt): chờ bạn trả lời câu hỏi số 7.
+- **E** (đồng bộ hai máy, mất mạng, nhập lại cùng một file sao kê): chưa kiểm thử tự động, cần một tài khoản thử riêng trên đám mây.
+- Cashback cũ và khoản 5tr ngày 04/12: vẫn để nguyên.

@@ -6,6 +6,7 @@ import { reportLines, periodTotals, todayVN, daysUntil } from '../src/utils/ledg
 import { spendingByCap, DEFAULT_CATEGORY_CAPS } from '../src/utils/categoryCaps';
 import { computeJarStatuses, DEFAULT_JARS } from '../src/utils/jars';
 import { calculateNetWorthBreakdown } from '../src/utils/formatters';
+import { getPendingLoans } from '../src/utils/loans';
 import { ALL_CATEGORIES } from '../src/constants/categories';
 import type { Transaction } from '../src/types/finance';
 
@@ -27,12 +28,12 @@ function sample(linkRefund: boolean) {
     T('out', 'mua_sam', 6, 'card', { id: 'buy6' }), // 4
     T('out', 'tra_no', 4, 'bank', { id: 'tx_pay_card', excludeFromReport: true }), // 5
     T('out', 'tiet_kiem', 10, 'bank'), // 6
-    T('out', 'cho_vay', 2, 'cash'), // 7
-    T('in', 'thu_no', 1, 'cash'),
+    T('out', 'cho_vay', 2, 'cash', { counterparty: 'A', note: 'Cho A vay' }), // 7
+    T('in', 'thu_no', 1, 'cash', { counterparty: 'A', note: 'A trả' }),
     T('out', 'giao_duc', 5, 'bank'), // 8
     T('refund', 'mua_sam', 1, 'card', { id: 'ref1' }), // 9 (trước đơn gộp 2 ngày)
     T('out', 'mua_sam', 3, 'card', { id: 'bundle' }), // 10
-    T('in', 'thu_no', 1, 'bank'), // 11
+    T('in', 'thu_no', 1, 'bank', { note: 'B trả tiền mua hộ' }), // 11
     T('out', 'dau_tu', 2, 'bank'), // 12
     // 13: khoản chi 1tr đã xoá → không còn trong sổ
   ];
@@ -44,6 +45,7 @@ function sample(linkRefund: boolean) {
       ],
     },
     refundLinks: linkRefund ? { ref1: { txId: 'buy6' } } : {},
+    loanSettled: {},
   };
   return { records, plus };
 }
@@ -93,4 +95,22 @@ test('Ngày theo giờ Việt Nam', () => {
   // Sổ đáo hạn 17/12, hôm nay 22/12 → đã quá 5 ngày
   assert.equal(daysUntil('2026-12-17', '2026-12-22'), -5);
   assert.equal(daysUntil('2026-12-22', '2026-12-22'), 0);
+});
+
+test('Mẫu D — mua hộ / cho vay ghi bằng giao dịch: A còn nợ 1, B còn nợ 0; tài sản ròng 50,5', () => {
+  const { records, plus } = sample(true);
+  const data: any = {
+    records,
+    accts: [{ id: 'cash', name: 'Tiền mặt', balance: 5 * M }, { id: 'bank', name: 'Ngân hàng', balance: 36 * M }],
+    cards: [{ id: 'card', name: 'Thẻ', currentBalance: 4 * M }],
+    deps: [{ amount: 10 * M, startDate: '2026-12-12', maturityDate: '2027-06-12', rate: 0, closed: false }],
+    holds: [{ quantity: 1, buyPrice: 2 * M, currentPrice: 2.5 * M, type: 'fund' }],
+    assets: [],
+    debts: [],
+  };
+  const loans = getPendingLoans(data, plus as any, END);
+  assert.deepEqual(loans.map(l => [l.person, l.amount]), [['A', 1 * M]]);
+  const nw = calculateNetWorthBreakdown(data, plus as any, END);
+  assert.equal(nw.pendingLoans, 1 * M);
+  assert.equal(nw.netWorth, 50.5 * M);
 });
