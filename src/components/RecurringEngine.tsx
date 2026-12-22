@@ -856,6 +856,25 @@ export const RecurringEngine: React.FC = () => {
     if (vib) showToast('success', 'Trần quẹt VIB Max: 9,5 triệu/kỳ', '7,5tr tự tiêu + ~2tr đồ mua hộ (tính giống sao kê ngân hàng)');
   }, [ready, user, plusCloudState, plus.cardLimitVib95Applied]);
 
+  // 1o3) MỘT LẦN: VIB — các khoản ngân hàng hạch toán SAU ngày chốt 15/11 (ngày ghi sổ 14–15/11) → chuyển sang kỳ sau,
+  //      để sao kê T11 khớp ngân hàng 7.060.201đ: 19.070 · 35.700 · 176.695 · 56.182 (chi) và hoàn 55.200.
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.vibStmtShift1511V1) return;
+    const vib = data.cards.find(c => removeVietnameseAccents(`${c.name} ${c.bank || ''}`).toLowerCase().includes('vib'));
+    const set: Record<string, 'next'> = {};
+    if (vib) {
+      const pick = (type: string, date: string, amount: number) =>
+        data.records.find(r => r.accountId === vib.id && r.type === type && r.date === date && Math.round(r.amount) === amount && !set[r.id]);
+      ([['out', '2026-11-14', 19_070], ['out', '2026-11-15', 35_700], ['out', '2026-11-15', 176_695], ['out', '2026-11-15', 56_182], ['refund', '2026-11-15', 55_200]] as const).forEach(
+        ([t, d, a]) => {
+          const r = pick(t, d, a);
+          if (r) set[r.id] = 'next';
+        }
+      );
+    }
+    updatePlus(prev => ({ vibStmtShift1511V1: true, stmtOverrides: { ...prev.stmtOverrides, ...set } }));
+  }, [ready, user, plusCloudState, plus.vibStmtShift1511V1]);
+
   // 2) Tự động ghi sổ
   useEffect(() => {
     if (!ready) return;

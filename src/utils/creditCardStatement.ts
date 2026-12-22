@@ -42,12 +42,13 @@ export function computeOverrideShift(
   if (!overrides) return 0;
   let shift = 0;
   for (const r of records) {
-    if (r.accountId !== card.id || r.type !== 'out' || !overrides[r.id]) continue;
+    if (r.accountId !== card.id || (r.type !== 'out' && r.type !== 'refund') || !overrides[r.id]) continue;
     if (!isNearStatementDate(r.date, latestStatementDate)) continue;
     const natural = r.date <= latestStatementDate ? 'current' : 'next';
     const ov = overrides[r.id];
     if (ov === natural) continue;
-    shift += ov === 'current' ? r.amount : -r.amount;
+    const amt = r.type === 'refund' ? -r.amount : r.amount;
+    shift += ov === 'current' ? amt : -amt;
   }
   return shift;
 }
@@ -168,7 +169,8 @@ export function cardActivityAfter(
       continue;
     }
     net += r.type === 'out' ? amt : -amt;
-    if (r.type === 'in' && r.cat === 'tra_no') paid += amt;
+    // Ngân hàng trừ mọi khoản ghi có (trả thẻ, hoàn tiền, cashback) vào số phải trả của sao kê đã chốt
+    if (r.type !== 'out') paid += amt;
   }
   return { net, paid };
 }
@@ -244,7 +246,17 @@ export function getCardStatementSummary(
     baseStatementBalance + computeOverrideShift(card, records, latestStatementDate, overrides)
   );
 
-  const paidAmount = Math.max(0, Math.round(activity.paid));
+  // Hoàn tiền chuyển kỳ thủ công: ghi ngày trước chốt nhưng ngân hàng hạch toán sau chốt → cũng trừ vào số phải trả
+  let creditShift = 0;
+  if (overrides) {
+    for (const r of records) {
+      if (r.accountId !== card.id || r.type !== 'refund' || !overrides[r.id] || !isNearStatementDate(r.date, latestStatementDate)) continue;
+      const natural = r.date <= latestStatementDate ? 'current' : 'next';
+      if (overrides[r.id] === natural) continue;
+      creditShift += overrides[r.id] === 'next' ? r.amount : -r.amount;
+    }
+  }
+  const paidAmount = Math.max(0, Math.round(activity.paid + creditShift));
 
   const unpaidRaw = Math.max(0, statementBalance - paidAmount);
   // Remaining due cannot exceed current total debt on the card
