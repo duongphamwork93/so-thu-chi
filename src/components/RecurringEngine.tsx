@@ -360,6 +360,19 @@ export const RecurringEngine: React.FC = () => {
       showToast('success', `Đã chuyển ${ids.length} đơn Shopee 14–15/12 sang Kỳ sao kê sau`, 'VIB chưa hạch toán 2 đơn này → số chốt sao kê T12 khớp app VIB.');
   }, [ready, user, plusCloudState, plus.vibStmtNextDec2026V1]);
 
+  // 1t) Kế hoạch V6 — MỘT LẦN (theo chi tiêu thật T11–T12/2026):
+  //     NEC 22 (10,5tr) · EDUC 18 (8,6tr) · PLAY 3 · GIVE 3 · FFA 0 · LTS 54 (gồm Quỹ Tết); chi tối đa ~22tr/tháng
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.familyPlanV6Applied) return;
+    updateSettings({
+      jarTargets: { nec: 22, educ: 18, play: 3, give: 3, ffa: 0, lts: 54 },
+      budget: 22_000_000,
+      goal: 'Chi tối đa 22 triệu/tháng, để dành phần còn lại (gồm Quỹ Tết)',
+    });
+    updatePlus({ familyPlanV6Applied: true });
+    showToast('success', 'Đã áp mức 6 hũ mới', 'NEC 22 · EDUC 18 · PLAY 3 · GIVE 3 · FFA 0 · LTS 54');
+  }, [ready, user, plusCloudState, plus.familyPlanV6Applied]);
+
   // 1s) MỘT LẦN: "Học can thiệp" (con) là chi GIÁO DỤC → hũ EDUC. Bỏ gán tay hũ NEC cũ nếu có.
   useEffect(() => {
     if (!ready || (user && plusCloudState === 'off') || plus.categoryEducFixV1) return;
