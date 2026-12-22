@@ -170,6 +170,7 @@ export function normalizePlus(raw: unknown): PlusData {
     vibShopeeBundle1212V2: Boolean(raw.vibShopeeBundle1212V2),
     vibBodyShopRefundV1: Boolean(raw.vibBodyShopRefundV1),
     shopeeNamesV1: Boolean(raw.shopeeNamesV1),
+    vib530BundleV1: Boolean(raw.vib530BundleV1),
     recurringFx: normalizeFxMap(raw.recurringFx),
     fxLastRate: Number(raw.fxLastRate) > 0 ? Number(raw.fxLastRate) : undefined,
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),

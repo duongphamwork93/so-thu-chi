@@ -615,6 +615,36 @@ export const RecurringEngine: React.FC = () => {
     }, 3000);
   }, [ready, user, plusCloudState, plus.shopeeNamesV1]);
 
+  // 1z) MỘT LẦN: VIB 12/12 530.236đ = 3 món đặt lại sau khi huỷ trong đơn gộp 1.109.400đ (cùng ngày, voucher khác):
+  //     HIOHYU 213.935 + AONIJIE 253.704 + haostonetiu 62.597. Hai dòng lẻ HIOHYU (19/12) & AONIJIE (20/12) là ghi trùng
+  //     (sao kê VIB không có khoản riêng) → gộp vào đơn & gỡ dòng lẻ.
+  const vib530Timer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.vib530BundleV1) return;
+    const plain = (x?: string) => removeVietnameseAccents(x || '').toLowerCase();
+    const vibIds = new Set(data.cards.filter(c => plain(`${c.name} ${c.bank || ''}`).includes('vib')).map(c => c.id));
+    const onVib = (r: Transaction) => Boolean(r.accountId && vibIds.has(r.accountId));
+    const main = data.records.find(r => onVib(r) && r.type === 'out' && r.date === '2026-12-12' && Math.round(r.amount) === 530_236);
+    if (!main || plus.txSplits?.[main.id]?.length) return void updatePlus({ vib530BundleV1: true });
+    const dup = (a: number) => data.records.find(r => onVib(r) && r.type === 'out' && r.id !== main.id && Math.round(r.amount) === a && r.date >= '2026-12-12' && r.date <= '2026-12-31');
+    const h = dup(213_935), a = dup(253_704);
+    const nm = (r: Transaction | undefined, fb: string) => (r?.note || '').replace(/^Shopee\s*-\s*/, '') || fb;
+    const items: TxSplitItem[] = [
+      { id: 'it_vib530_0', name: nm(h, 'HIOHYU - Trò chơi cầm tay cho trẻ 6-12 tuổi (lưới Schulte)'), amount: 213_935, cat: h?.cat || 'con_do_dung', ...((h?.beneficiary || main.beneficiary) ? { beneficiary: h?.beneficiary || main.beneficiary } : {}) },
+      { id: 'it_vib530_1', name: nm(a, 'AONIJIE Running Store - Túi Trekking E4432 chống nước'), amount: 253_704, cat: a?.cat || 'cho_vay', ...(a?.beneficiary ? { beneficiary: a.beneficiary } : {}) },
+      { id: 'it_vib530_2', name: 'haostonetiu.vn - Đồ chơi phân loại màu sắc cảm giác (đặt lại)', amount: 62_597, cat: main.cat, ...(main.beneficiary ? { beneficiary: main.beneficiary } : {}) },
+    ];
+    const del = [h, a].filter(Boolean).map(x => x!.id);
+    updatePlus(prev => {
+      const ov = { ...prev.stmtOverrides };
+      del.forEach(id => delete ov[id]);
+      return { vib530BundleV1: true, stmtOverrides: ov, txSplits: { ...prev.txSplits, [main.id]: items } };
+    });
+    updateTransaction(main.id, { note: 'Mua Hàng / Shopee – đơn 3 món đặt lại sau khi huỷ (12/12)' });
+    if (del.length) vib530Timer.current = window.setTimeout(() => deleteTransactions(del), 1500);
+    showToast('success', 'Đơn Shopee 530.236đ (VIB 12/12) đã tách 3 món', del.length ? `Gỡ ${del.length} dòng ghi trùng (HIOHYU / AONIJIE) — dư nợ thẻ khớp sao kê hơn.` : 'HIOHYU · AONIJIE · haostonetiu.');
+  }, [ready, user, plusCloudState, plus.vib530BundleV1]);
+
   // 1t) Kế hoạch V6 — MỘT LẦN (theo chi tiêu thật T11–T12/2026):
   //     NEC 22 (10,5tr) · EDUC 18 (8,6tr) · PLAY 3 · GIVE 3 · FFA 0 · LTS 54 (gồm Quỹ Tết); chi tối đa ~22tr/tháng
   useEffect(() => {
