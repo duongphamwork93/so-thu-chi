@@ -25,7 +25,7 @@ export const EXPENSE_CATEGORIES: CategoryInfo[] = [
   { key: 'con_sua_bim', name: 'Sữa, bỉm, đồ ăn bé', shortName: 'Sữa, bỉm', color: '#EC4899', group: 'need', section: 'Con cái', isKid: true, iconName: 'Baby' },
   { key: 'giao_duc', name: 'Học phí', shortName: 'Học phí', color: '#16A34A', group: 'need', section: 'Con cái', isKid: true, iconName: 'GraduationCap' },
   { key: 'con_sach_vo', name: 'Sách vở', shortName: 'Sách vở', color: '#0D9488', group: 'need', section: 'Con cái', isKid: true, iconName: 'BookOpen' },
-  { key: 'con_do_dung', name: 'Đồ chơi, đồ dùng bé', shortName: 'Đồ chơi', color: '#F59E0B', group: 'want', section: 'Con cái', isKid: true, iconName: 'ToyBrick' },
+  { key: 'con_do_dung', name: 'Đồ chơi, đồ dùng bé', shortName: 'Đồ chơi', color: '#F59E0B', group: 'need', section: 'Con cái', isKid: true, iconName: 'ToyBrick', jar: 'educ' },
   { key: 'con_y_te', name: 'Khám bệnh, tiêm chủng', shortName: 'Y tế bé', color: '#0891B2', group: 'need', section: 'Con cái', isKid: true, iconName: 'Stethoscope' },
   { key: 'con_hoc_can_thiep', name: 'Học can thiệp', shortName: 'Học can thiệp', color: '#7C3AED', group: 'need', section: 'Con cái', isKid: true, iconName: 'HeartHandshake', jar: 'educ' },
   { key: 'con_quan_ao', name: 'Quần áo, đồ dùng bé', shortName: 'Quần áo bé', color: '#DB2777', group: 'need', section: 'Con cái', isKid: true, iconName: 'Shirt', jar: 'nec' },
@@ -35,7 +35,7 @@ export const EXPENSE_CATEGORIES: CategoryInfo[] = [
   { key: 'di_lai', name: 'Taxi / Thuê xe / Đi lại', shortName: 'Taxi/Đi lại', color: '#2563EB', group: 'need', section: 'Đi lại', iconName: 'Car' },
   { key: 'xang_xe', name: 'Xăng xe', shortName: 'Xăng xe', color: '#DC2626', group: 'need', section: 'Đi lại', iconName: 'Fuel' },
   { key: 'gui_xe', name: 'Gửi xe', shortName: 'Gửi xe', color: '#0284C7', group: 'need', section: 'Đi lại', iconName: 'ParkingCircle' },
-  { key: 'rua_xe', name: 'Rửa xe', shortName: 'Rửa xe', color: '#06B6D4', group: 'want', section: 'Đi lại', iconName: 'Droplets' },
+  { key: 'rua_xe', name: 'Rửa xe', shortName: 'Rửa xe', color: '#06B6D4', group: 'need', section: 'Đi lại', iconName: 'Droplets' },
   { key: 'sua_xe', name: 'Sửa chữa, bảo dưỡng xe', shortName: 'Sửa xe', color: '#475569', group: 'need', section: 'Đi lại', iconName: 'Wrench' },
   { key: 'bao_hiem_xe', name: 'Bảo hiểm xe', shortName: 'BH xe', color: '#16A34A', group: 'need', section: 'Đi lại', iconName: 'Shield' },
 
@@ -50,7 +50,7 @@ export const EXPENSE_CATEGORIES: CategoryInfo[] = [
 
   // 5. Nhà cửa
   { key: 'do_sinh_hoat', name: 'Đồ dùng sinh hoạt', shortName: 'Đồ sinh hoạt', color: '#0D9488', group: 'need', section: 'Nhà cửa & Sinh hoạt', iconName: 'Package', jar: 'nec' },
-  { key: 'mua_sam_do_dac', name: 'Mua sắm đồ đạc', shortName: 'Đồ đạc', color: '#B45309', group: 'want', section: 'Nhà cửa & Sinh hoạt', iconName: 'Sofa' },
+  { key: 'mua_sam_do_dac', name: 'Mua sắm đồ đạc', shortName: 'Đồ đạc', color: '#B45309', group: 'need', section: 'Nhà cửa & Sinh hoạt', iconName: 'Sofa' },
   { key: 'sua_chua_nha', name: 'Sửa chữa nhà cửa', shortName: 'Sửa nhà', color: '#DC2626', group: 'need', section: 'Nhà cửa & Sinh hoạt', iconName: 'Hammer' },
 
   // 6. Sức khỏe
@@ -81,7 +81,8 @@ export const EXPENSE_CATEGORIES: CategoryInfo[] = [
   { key: 'ma_chay', name: 'Ma chay', shortName: 'Ma chay', color: '#64748B', group: 'want', section: 'Hiếu hỉ', iconName: 'HeartHandshake' },
 
   // 10. Ngân hàng & Tài chính khác
-  { key: 'tra_no', name: 'Trả nợ, trả góp', shortName: 'Trả góp/Nợ', color: '#DC2626', group: 'need', section: 'Tài chính & Đầu tư', iconName: 'CreditCard' },
+  { key: 'tra_no', name: 'Trả nợ gốc, trả góp, trả thẻ', shortName: 'Trả nợ gốc', color: '#DC2626', group: 'need', section: 'Tài chính & Đầu tư', iconName: 'CreditCard', jar: 'none' },
+  { key: 'lai_vay', name: 'Lãi vay, phí trả chậm', shortName: 'Lãi vay', color: '#B91C1C', group: 'need', section: 'Tài chính & Đầu tư', iconName: 'Landmark', jar: 'nec' },
   { key: 'phi_chuyen_khoan', name: 'Phí chuyển khoản', shortName: 'Phí CK', color: '#D97706', group: 'need', section: 'Tài chính & Đầu tư', iconName: 'ArrowLeftRight' },
   { key: 'cho_vay', name: 'Cho vay / Mua hộ', shortName: 'Cho vay / Mua hộ', color: '#059669', group: 'save', section: 'Tài chính & Đầu tư', iconName: 'HandCoins', jar: 'none' },
   { key: 'mua_vang', name: 'Mua vàng tích trữ', shortName: 'Mua vàng', color: '#CA8A04', group: 'save', section: 'Tài chính & Đầu tư', iconName: 'Coins', jar: 'ffa' },
@@ -223,6 +224,7 @@ export const KEYWORD_RULES: [string, string[]][] = [
   ['cuoi_xin', ['dam cuoi', 'mung cuoi']],
   ['hieu_hi', ['phung vieng', 'qua tang', 'sinh nhat', 'mung tho', 'phong bi', 'bieu tang']],
   ['phi_chuyen_khoan', ['phi chuyen khoan', 'phi ngan hang', 'phi duy tri']],
+  ['lai_vay', ['lai vay', 'tra lai vay', 'phi tra cham', 'lai qua han', 'phi phat tra cham']],
   ['tra_no', ['tra no', 'tra gop', 'fe credit', 'home credit', 'tra the', 'du no']],
   ['tiet_kiem', ['gui tiet kiem', 'tich luy', 'gui ngan hang']],
   ['cho_vay', ['cho vay', 'cho muon', 'tam ung', 'ung truoc', 'mua ho', 'tra ho', 'mua giup']],
