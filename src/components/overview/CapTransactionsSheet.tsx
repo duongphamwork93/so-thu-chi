@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useFinance } from '../../context/FinanceContext';
 import { CategoryCap } from '../../types/plus';
 import { capGroupOf } from '../../utils/categoryCaps';
+import { capNeutralIds } from '../../utils/reportScope';
 import { spendAmount } from '../../utils/txKind';
 import { formatVND } from '../../utils/formatters';
 import { Transaction } from '../../types/finance';
@@ -25,7 +26,10 @@ export const CapTransactionsSheet: React.FC<{
 
   const rows = useMemo(() => {
     if (!cap) return [];
-    const list = data.records.filter(r => r.date && r.date >= start && r.date <= end && capGroupOf(r, caps, categoryMap) === cap.id);
+    const neutral = capNeutralIds(data.records);
+    const list = data.records.filter(
+      r => r.date && r.date >= start && r.date <= end && !neutral.has(r.id) && capGroupOf(r, caps, categoryMap) === cap.id
+    );
     return list.sort((a, b) =>
       sort === 'amount'
         ? spendAmount(b) - spendAmount(a)

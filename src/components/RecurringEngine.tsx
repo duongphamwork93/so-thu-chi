@@ -9,7 +9,7 @@ import { formatVND, getTodayDateString } from '../utils/formatters';
 import { showToast } from '../utils/toast';
 import { DEFAULT_JARS } from '../utils/jars';
 import { computeRollover } from '../utils/depositRollover';
-import { DEFAULT_CATEGORY_CAPS } from '../utils/categoryCaps';
+import { DEFAULT_CATEGORY_CAPS, CAPS_V6 } from '../utils/categoryCaps';
 import { holdingUnit, normalizeMetalPrice } from '../utils/metalUnits';
 import { migrateOpening, OpeningMap } from '../utils/openings';
 
@@ -372,6 +372,19 @@ export const RecurringEngine: React.FC = () => {
     updatePlus({ familyPlanV6Applied: true });
     showToast('success', 'Đã áp mức 6 hũ mới', 'NEC 22 · EDUC 18 · PLAY 3 · GIVE 3 · FFA 0 · LTS 54');
   }, [ready, user, plusCloudState, plus.familyPlanV6Applied]);
+
+  // 1u) MỘT LẦN: trần chi theo nhóm V6 — tổng 22tr (= ngân sách chi), khớp 6 hũ V6 & chi tiêu thật
+  useEffect(() => {
+    if (!ready || (user && plusCloudState === 'off') || plus.categoryCapsV6Applied) return;
+    updatePlus(prev => ({
+      categoryCaps: (prev.categoryCaps?.length ? prev.categoryCaps : DEFAULT_CATEGORY_CAPS).map(c =>
+        CAPS_V6[c.id] !== undefined ? { ...c, amount: CAPS_V6[c.id], cats: [...c.cats] } : c
+      ),
+      categoryCapsReviewedMonth: getTodayDateString().slice(0, 7),
+      categoryCapsV6Applied: true,
+    }));
+    showToast('success', 'Đã chỉnh trần chi tiêu theo nhóm', 'Tổng 22.000.000đ · Sữa bỉm & đồ bé 4,8tr · Cá nhân 1tr · Ăn ngoài 500k');
+  }, [ready, user, plusCloudState, plus.categoryCapsV6Applied]);
 
   // 1s) MỘT LẦN: "Học can thiệp" (con) là chi GIÁO DỤC → hũ EDUC. Bỏ gán tay hũ NEC cũ nếu có.
   useEffect(() => {
