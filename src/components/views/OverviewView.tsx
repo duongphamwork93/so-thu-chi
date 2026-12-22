@@ -97,6 +97,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   // Khung "Cần chú ý ngay" mặc định thu gọn cho trang Tổng quan ngắn
   const [alertOpen, setAlertOpen] = useState(false);
   const [showFinDetail, setShowFinDetail] = useState(false);
+  // Lịch mặc định chỉ hiện tuần có hôm nay; bấm để mở cả tháng
+  const [calExpanded, setCalExpanded] = useState(false);
   const detailRef = useRef<HTMLDivElement>(null);
   const goDetail = (t: 'caps' | 'jars' | 'cards') => {
     setDetailTab(t);
@@ -419,6 +421,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const selectedDayData = selectedCalendarDate ? calendarGrid.byDate[selectedCalendarDate] : null;
 
+  // Lịch thu gọn: chỉ hàng tuần chứa ngày đang chọn / hôm nay (không có thì tuần đầu)
+  const calendarVisibleCells = (() => {
+    const all = calendarGrid.cells.map((cell, idx) => ({ cell, idx }));
+    if (calExpanded) return all;
+    const focus = selectedCalendarDate || todayStr;
+    const at = calendarGrid.cells.findIndex(c => c.dateStr === focus);
+    const row = at >= 0 ? Math.floor(at / 7) : 0;
+    return all.slice(row * 7, row * 7 + 7);
+  })();
+
   return (
     <div className="space-y-4 pb-6">
       {/* 0. Top Section Segmented Bar */}
@@ -487,7 +499,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
             {/* 2. Còn được tiêu */}
             <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm min-w-0">
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Còn được tiêu</p>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                Còn được tiêu <span className="font-normal text-slate-400">· ngân sách</span>
+              </p>
               <p
                 className={`money-mask text-base sm:text-lg font-black tabular-nums truncate ${
                   kpiLeft < 0 ? 'text-rose-600' : kpiBudget > 0 && kpiLeft < kpiBudget * 0.15 ? 'text-amber-600' : 'text-green-600 dark:text-green-400'
@@ -526,38 +540,44 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </p>
               )}
             </div>
-            {/* 4. Tiền mặt khả dụng */}
+            {/* 4. Tiền thực được tiêu (= tiền mặt khả dụng − giữ chờ trả thẻ); bấm để xem chi tiết */}
             <button
               type="button"
-              onClick={() => onNavigateTab('assets')}
+              onClick={() => setShowFinDetail(v => !v)}
+              aria-expanded={showFinDetail}
               className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm min-w-0 text-left cursor-pointer"
             >
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Tiền mặt khả dụng</p>
-              <p className="money-mask text-base sm:text-lg font-black tabular-nums text-cyan-700 dark:text-cyan-300 truncate">{formatVND(totalLiquidCash)}</p>
-              <p className="text-[10.5px] text-slate-400 mt-0.5 truncate">{paymentAccounts.map(a => a.name).join(' + ') || 'Chưa có ví'}</p>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between gap-1">
+                <span className="truncate">Tiền thực được tiêu</span>
+                <ChevronRight size={13} className={`shrink-0 transition-transform ${showFinDetail ? '-rotate-90' : 'rotate-90'}`} />
+              </p>
+              <p
+                className={`money-mask text-base sm:text-lg font-black tabular-nums truncate ${
+                  realSpendableCash >= 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-rose-600'
+                }`}
+              >
+                {realSpendableCash < 0 ? '−' : ''}
+                {formatVND(Math.abs(realSpendableCash))}
+              </p>
+              <p className="text-[10.5px] text-slate-400 mt-0.5 truncate">
+                Tiền mặt <span className="money-mask">{formatVNDShort(totalLiquidCash)}</span> − giữ trả thẻ{' '}
+                <span className="money-mask">{formatVNDShort(heldForCards)}</span>
+              </p>
             </button>
           </div>
 
           {/* Tài chính chi tiết (gọn) + thao tác nhanh */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5 text-[10.5px]">
-              <div className={`p-2 rounded-xl flex items-center justify-between gap-2 ${realSpendableCash >= 0 ? 'bg-cyan-50/70 dark:bg-cyan-950/30' : 'bg-rose-50 dark:bg-rose-950/40'}`}>
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-500 dark:text-slate-400">Tiền thực được tiêu</p>
-                  <p className={`money-mask text-[13px] font-black tabular-nums ${realSpendableCash >= 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-rose-600'}`}>
-                    {formatVND(realSpendableCash)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowFinDetail(v => !v)}
-                  className="sm:hidden shrink-0 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-0.5 cursor-pointer"
-                  aria-expanded={showFinDetail}
-                >
-                  {showFinDetail ? 'Thu gọn' : 'Xem thêm'} <ChevronRight size={12} className={showFinDetail ? '-rotate-90' : 'rotate-90'} />
-                </button>
-              </div>
-              <div className={`${showFinDetail ? 'grid' : 'hidden'} grid-cols-2 gap-1.5 sm:contents`}>
+            <div className={`${showFinDetail ? 'grid' : 'hidden'} grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10.5px]`}>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('assets')}
+                className="p-2 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/30 text-left cursor-pointer min-w-0"
+              >
+                <p className="font-semibold text-cyan-700 dark:text-cyan-300 truncate">Tiền mặt khả dụng</p>
+                <p className="money-mask text-[12px] font-extrabold tabular-nums text-cyan-700 dark:text-cyan-300">{formatVND(totalLiquidCash)}</p>
+                <p className="text-slate-400 truncate">{paymentAccounts.map(a => a.name).join(' + ') || 'Chưa có ví'}</p>
+              </button>
               <div className="p-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30">
                 <p className="font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1">
                   <Lock size={10} /> Giữ chờ trả thẻ
@@ -575,7 +595,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div className="p-2 rounded-xl bg-rose-50/60 dark:bg-rose-950/30">
                 <p className="font-semibold text-rose-700 dark:text-rose-300">Tổng nợ</p>
                 <p className="money-mask text-[12px] font-extrabold tabular-nums text-rose-600 dark:text-rose-400">{formatVND(totalDebtMinus)}</p>
-              </div>
               </div>
             </div>
             {realSpendableCash < 0 && (
@@ -945,7 +964,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <IncomeBufferCard onOpenRecurring={onOpenRecurring} onPayCard={onPayCard} onOpenGoals={onOpenGoals} />
 
           {/* 2. CARD 2: TÌNH HÌNH THU CHI THÁNG NÀY + SO SÁNH 5 THÁNG */}
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <BarChart3 size={16} className="text-emerald-600 dark:text-emerald-400" />
@@ -964,7 +983,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* 5-Month Comparison + This Month Totals */}
-            <div className="grid grid-cols-12 gap-4 items-center">
+            <div className="grid grid-cols-12 gap-3 items-center">
               {/* Compact 5-month grouped vertical bars */}
               <div className="col-span-12 sm:col-span-6 bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-3.5 border border-slate-100 dark:border-slate-700/60 space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
@@ -1023,42 +1042,31 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </div>
               </div>
 
-              {/* Side Legend & Numbers */}
-              <div className="col-span-12 sm:col-span-6 space-y-2">
-                <div className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-green-500 shrink-0" />
-                    <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                      Tổng thu
-                    </span>
-                  </div>
-                  <span className="money-mask text-xs sm:text-sm font-black text-green-600 dark:text-green-400 tabular-nums">
-                    +{formatVND(totalIncome)}
-                  </span>
+              {/* Tổng thu · Tổng chi · Chênh lệch — gộp thành một hàng nhỏ */}
+              <div className="col-span-12 sm:col-span-6 grid grid-cols-3 gap-1.5 text-center">
+                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40">
+                  <p className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-green-500" /> Thu
+                  </p>
+                  <p className="money-mask text-[12.5px] font-black text-green-600 dark:text-green-400 tabular-nums truncate">
+                    +{formatVNDShort(totalIncome)}
+                  </p>
                 </div>
-
-                <div className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-                    <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                      Tổng chi
-                    </span>
-                  </div>
-                  <span className="money-mask text-xs sm:text-sm font-black text-rose-500 tabular-nums">
-                    -{formatVND(totalExpense)}
-                  </span>
+                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40">
+                  <p className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-rose-500" /> Chi
+                  </p>
+                  <p className="money-mask text-[12.5px] font-black text-rose-500 tabular-nums truncate">
+                    -{formatVNDShort(totalExpense)}
+                  </p>
                 </div>
-
-                <div className="flex items-center justify-between p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${netSavings >= 0 ? 'bg-cyan-500' : 'bg-amber-500'}`} />
-                    <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                      Chênh lệch (Tích lũy)
-                    </span>
-                  </div>
-                  <span className={`money-mask text-xs sm:text-sm font-black tabular-nums ${netSavings >= 0 ? 'text-cyan-600 dark:text-cyan-400' : 'text-amber-500'}`}>
-                    {formatVND(netSavings)}
-                  </span>
+                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40">
+                  <p className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1">
+                    <span className={`w-2 h-2 rounded-full ${netSavings >= 0 ? 'bg-cyan-500' : 'bg-amber-500'}`} /> Chênh lệch
+                  </p>
+                  <p className={`money-mask text-[12.5px] font-black tabular-nums truncate ${netSavings >= 0 ? 'text-cyan-600 dark:text-cyan-400' : 'text-amber-500'}`}>
+                    {netSavings < 0 ? '-' : ''}{formatVNDShort(Math.abs(netSavings))}
+                  </p>
                 </div>
               </div>
             </div>
@@ -1094,7 +1102,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
             {/* Days Matrix */}
             <div className="grid grid-cols-7 gap-1">
-              {calendarGrid.cells.map((cell, idx) => {
+              {calendarVisibleCells.map(({ cell, idx }) => {
                 if (!cell.dateStr || !cell.day) {
                   return <div key={`empty_${idx}`} className="h-14 sm:h-16 rounded-xl bg-slate-50/40 dark:bg-slate-800/20" />;
                 }
@@ -1145,6 +1153,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 );
               })}
             </div>
+            <button
+              type="button"
+              onClick={() => setCalExpanded(v => !v)}
+              className="w-full py-1 text-[12px] font-bold text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1 cursor-pointer"
+              aria-expanded={calExpanded}
+            >
+              {calExpanded ? 'Chỉ xem tuần này' : 'Xem cả tháng'}
+              <ChevronRight size={14} className={calExpanded ? '-rotate-90' : 'rotate-90'} />
+            </button>
 
             {/* Selected Day Inspector Drawer */}
             {selectedCalendarDate && (
@@ -1237,9 +1254,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {/* 4. 6-TILE ANALYTICS & UTILITIES HUB (MISA REPORT SHORTCUTS IN SYSTEM THEME) */}
           <div className="space-y-2">
             <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider px-1 block">
-              Phân Tích & Tiện Ích Sổ Thu Chi
+              Phân Tích & Tiện Ích
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 gap-2">
               {[
                 {
                   title: 'Phân tích chi tiêu',
@@ -1290,19 +1307,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     key={tile.title}
                     type="button"
                     onClick={tile.onClick}
-                    className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-emerald-400/70 hover:shadow-sm transition-all text-left flex items-start gap-2.5 active:scale-[0.98] cursor-pointer"
+                    title={tile.sub}
+                    className="bg-white dark:bg-slate-900 px-1.5 py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs hover:border-emerald-400/70 hover:shadow-sm transition-all flex flex-col items-center gap-1.5 text-center active:scale-[0.98] cursor-pointer"
                   >
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${tile.color}`}>
-                      <Icon size={18} />
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${tile.color}`}>
+                      <Icon size={16} />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate">
-                        {tile.title}
-                      </p>
-                      <p className="text-[10px] text-slate-400 mt-0.5 leading-tight truncate">
-                        {tile.sub}
-                      </p>
-                    </div>
+                    <p className="text-[11px] font-bold text-slate-900 dark:text-white leading-tight">{tile.title}</p>
                   </button>
                 );
               })}

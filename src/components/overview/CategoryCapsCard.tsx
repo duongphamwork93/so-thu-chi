@@ -29,8 +29,8 @@ export const CategoryCapsCard: React.FC = () => {
   const [editVal, setEditVal] = useState('');
   const [showSuggest, setShowSuggest] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
-  // Linh hoạt mở sẵn để theo dõi hằng ngày, Thiết yếu thu gọn
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ flex: true, ess: false });
+  // Cả hai nhóm mặc định thu gọn cho trang Tổng quan ngắn; bấm để mở
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ flex: false, ess: false });
 
   const spent = useMemo(
     () => spendingByCap(caps, reportRecords, categoryMap, periodRange.start, periodRange.end),
