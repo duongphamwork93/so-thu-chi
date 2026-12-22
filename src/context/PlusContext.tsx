@@ -287,16 +287,32 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
             });
             return { out, changed };
           };
+          // Khoản mua hộ đã gạch & giao dịch đã xoá: gộp hợp của 2 bên (không mất dấu khi máy kia chưa đồng bộ)
+          const mergeSets = (a: PlusData, b: PlusData) => {
+            const loanSettled = { ...b.loanSettled, ...a.loanSettled };
+            const deletedTxIds = { ...b.deletedTxIds };
+            Object.entries(a.deletedTxIds || {}).forEach(([id, t]) => (deletedTxIds[id] = Math.max(Number(t) || 0, deletedTxIds[id] || 0)));
+            const changed =
+              Object.keys(loanSettled).length !== Object.keys(a.loanSettled || {}).length ||
+              Object.keys(deletedTxIds).length !== Object.keys(a.deletedTxIds || {}).length;
+            return { loanSettled, deletedTxIds, changed };
+          };
           if (parsed.updatedAtMs > plusRef.current.updatedAtMs) {
             const { out, changed } = mergeOps(parsed.openings || {}, local);
+            const sets = mergeSets(parsed, plusRef.current);
             lastCloudStampRef.current = parsed.updatedAtMs;
             setOpeningRegistry(out);
-            setPlus(changed ? { ...parsed, openings: out, updatedAtMs: Date.now() } : parsed);
+            setPlus(
+              changed || sets.changed
+                ? { ...parsed, openings: out, loanSettled: sets.loanSettled, deletedTxIds: sets.deletedTxIds, updatedAtMs: Date.now() }
+                : parsed
+            );
           } else {
             const { out, changed } = mergeOps(local, parsed.openings || {});
-            if (changed) {
+            const sets = mergeSets(plusRef.current, parsed);
+            if (changed || sets.changed) {
               setOpeningRegistry(out);
-              setPlus(prev => ({ ...prev, openings: out, updatedAtMs: Date.now() }));
+              setPlus(prev => ({ ...prev, openings: out, loanSettled: sets.loanSettled, deletedTxIds: sets.deletedTxIds, updatedAtMs: Date.now() }));
             }
           }
         }
