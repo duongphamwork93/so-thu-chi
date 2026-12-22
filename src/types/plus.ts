@@ -183,6 +183,8 @@ export interface TxSplitItem {
   amount: number;
   cat: string;
   beneficiary?: string;
+  /** Người nhờ mua hộ (món mua hộ trong đơn gộp) */
+  counterparty?: string;
 }
 
 export interface RefundLink {

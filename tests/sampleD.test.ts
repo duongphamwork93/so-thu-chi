@@ -168,3 +168,14 @@ test('Khoản thu gộp 4 món, 1 món ghi tên khác trong sổ (AONIJIE 21/12)
   const short = records.map(r => (r.id === 'rep' ? { ...r, amount: 1435438 - 253704 } : r));
   assert.deepEqual(getPendingLoans({ ...data, records: short }, plus, '2026-12-22').map(l => l.amount), [253704]);
 });
+
+test('Món mua hộ trong đơn gộp có ghi người nhờ → hiện đúng tên người', async () => {
+  const { getPendingLoans } = await import('../src/utils/loans');
+  const records: any[] = [{ id: 'b', type: 'out', cat: 'mua_sam', amount: 500000, date: '2026-12-12', note: 'Shopee – đơn gộp', accountId: 'card', createdAt: 1 }];
+  const plus: any = {
+    txSplits: { b: [{ id: 'm', name: 'Đồ của mình', amount: 246296, cat: 'mua_sam' }, { id: 'a', name: 'Túi Trekking', amount: 253704, cat: 'cho_vay', counterparty: 'C vân' }] },
+    refundLinks: {}, loanSettled: {}, deletedTxIds: {},
+  };
+  const loans = getPendingLoans({ records, accts: [], cards: [], debts: [] } as any, plus, '2026-12-22');
+  assert.deepEqual(loans.map(l => [l.person, l.item, l.amount]), [['C vân', 'Túi Trekking', 253704]]);
+});

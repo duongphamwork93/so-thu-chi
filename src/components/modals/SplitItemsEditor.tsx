@@ -104,7 +104,7 @@ export const SplitItemsEditor: React.FC<{ tx: Transaction }> = ({ tx }) => {
 
   const save = () => {
     const items: TxSplitItem[] = rows
-      .map(r => ({ id: r.id, name: r.name.trim(), amount: parseCurrencyInput(r.amountStr) || 0, cat: r.cat, beneficiary: r.beneficiary }))
+      .map(r => ({ id: r.id, name: r.name.trim(), amount: parseCurrencyInput(r.amountStr) || 0, cat: r.cat, beneficiary: r.beneficiary, ...(r.counterparty ? { counterparty: r.counterparty } : {}) }))
       .filter(i => i.amount > 0);
     if (items.reduce((s, i) => s + i.amount, 0) > tx.amount) {
       showToast('warning', 'Tổng các món lớn hơn số tiền thanh toán', 'Kiểm tra lại số tiền từng món.');

@@ -112,6 +112,7 @@ export function normalizePlus(raw: unknown): PlusData {
                   amount: Math.round(Number(it.amount)),
                   cat: String(it.cat || 'khac'),
                   beneficiary: typeof it.beneficiary === 'string' ? it.beneficiary : undefined,
+                  ...(typeof it.counterparty === 'string' && it.counterparty ? { counterparty: it.counterparty } : {}),
                 })),
             ])
         )
