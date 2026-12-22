@@ -362,7 +362,13 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
       )}
 
       {/* Khoản mua hộ / cho vay chờ thu hồi */}
-      <PendingLoansCard />
+      <PendingLoansCard
+        pastNote={
+          isPastView
+            ? `Danh sách tính đến HÔM NAY (để bấm "Đã nhận tiền"). Tài sản cuối ${refDate.slice(8)}/${refDate.slice(5, 7)} ở trên dùng số còn chưa thu tại ngày đó.`
+            : undefined
+        }
+      />
 
       {/* 2. Sub Category Navigation Tabs */}
       <div className="flex gap-1.5 overflow-x-auto p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl no-scrollbar sm:grid sm:grid-cols-3 sm:overflow-visible">

@@ -114,3 +114,22 @@ test('Mẫu D — mua hộ / cho vay ghi bằng giao dịch: A còn nợ 1, B c�
   assert.equal(nw.pendingLoans, 1 * M);
   assert.equal(nw.netWorth, 50.5 * M);
 });
+
+test('Mua hộ trong đơn gộp, chưa ghi tên người: khoản thu ghi rõ tên món → gạch đúng món (dữ liệu thật 21/12)', async () => {
+  const { getPendingLoans } = await import('../src/utils/loans');
+  const records: any[] = [
+    { id: 'bun', type: 'out', cat: 'mua_sam', amount: 600000, date: '2026-12-12', note: 'Shopee – đơn gộp 2 món', accountId: 'card', createdAt: 1 },
+    { id: 'cv', type: 'out', cat: 'cho_vay', amount: 830835, date: '2026-12-07', note: 'Shopee - Viên canh ăn liền C vân', counterparty: 'C vân', accountId: 'card', createdAt: 2 },
+    { id: 'rep', type: 'in', cat: 'thu_no', amount: 830835 + 251599, date: '2026-12-21', counterparty: 'C vân', excludeFromReport: true, accountId: 'bank', createdAt: 3,
+      note: 'Thu tiền mua hộ gộp 2 khoản: C vân – Shopee - Viên canh ăn liền; Shopee - VoiSportSaiGon - Bình nước mềm Sherpa Flask T8 (x2)' },
+  ];
+  const plus: any = {
+    txSplits: { bun: [{ id: 'm', name: 'Đồ của mình', amount: 348401, cat: 'mua_sam' }, { id: 'v', name: 'VoiSportSaiGon - Bình nước mềm Sherpa Flask T8 (x2)', amount: 251599, cat: 'cho_vay' }] },
+    refundLinks: {}, loanSettled: {}, deletedTxIds: {},
+  };
+  const data: any = { records, accts: [], cards: [], debts: [] };
+  assert.deepEqual(getPendingLoans(data, plus, '2026-12-22'), []);
+  // Chưa có khoản thu → món VoiSport vẫn là phải thu
+  const before = getPendingLoans({ ...data, records: records.slice(0, 2) }, plus, '2026-12-20');
+  assert.deepEqual(before.map(l => l.amount).sort(), [251599, 830835]);
+});

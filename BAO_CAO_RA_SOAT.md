@@ -271,3 +271,31 @@ Mình không đọc được dữ liệu thật trên đám mây. Dựa vào cá
 - **Chi tháng 12 (23.565.935):** con số mới bằng tổng chi thực theo từng món, và Tổng quan, Sổ, lịch, Excel sẽ ra cùng một số.
 - **Tài sản ròng (396.325.050):** sẽ **tăng** đúng bằng tổng tiền mua hộ / cho vay chưa ai trả, khoản nào cũng được liệt kê ở Tài sản. Ví, tiết kiệm, đầu tư, nợ thẻ không đổi.
 - Muốn giải thích lệch từng đồng theo từng giao dịch thì cần file sao lưu JSON của bạn (Cài đặt → Sao lưu).
+
+## So trước / sau trên DỮ LIỆU THẬT (file sao lưu 22/12 15:38)
+Mình chạy trên một bản sao dữ liệu trong máy thử. Máy thử không đăng nhập và đã chặn mọi kết nối ra ngoài, nên không có gì được ghi lên đám mây. Bản cũ ra đúng các số bạn gửi.
+
+| Số | Trước | Sau | Giải thích |
+|---|---|---|---|
+| Thu T12 | 24.552.214 | 24.552.214 | Không đổi |
+| Chi T12 | 23.565.935 | 23.565.935 | Không đổi |
+| Thu T11 | 21.578.362 | 21.578.362 | Không đổi |
+| Chi T11 | 10.978.774 | 10.978.774 | Không đổi |
+| Ví / Tiết kiệm / Đầu tư / Nợ thẻ | 5.026.044 / 34.249.932 / 373.418.277 / 16.369.203 | như cũ | Không đổi |
+| **Tài sản ròng hôm nay** | 396.325.050 | **396.325.050** | Không đổi. Các món mua hộ đều đã được trả (xem dòng dưới). |
+| Lịch ngày 12/12 | −1,8 tr | **−1,3 tr** | Bỏ 2 món mua hộ trong đơn Shopee gộp: AONIJIE 253.704 + VoiSport 251.599 = **505.303**. Giờ khớp với tổng chi. |
+| Tài sản ròng cuối 30/11 | 399.523.671 | **400.044.471** | **+520.800**: túi sơ cứu Aonijie mua hộ ngày 22/11 (thẻ VIB). Đến 03/12 mới nhận lại tiền, nên ngày 30/11 khoản này vẫn là tiền người khác còn nợ bạn. |
+| Số dư Sổ thu chi khi xem T11 | 5.026.044 (số hôm nay) | **24.038.938** (cuối 30/11) | Xem tháng cũ thì hiện số dư cuối tháng đó |
+| Tab Đầu tư | 17 | **10** | Đếm theo mã |
+| Thẻ Tiết kiệm T12 | "Mục tiêu 25tr · nguy cơ hụt 566k" | "Thực tế 986.279 (= 24.552.214 − 23.565.935) · kế hoạch 25tr, chi vượt → còn 24,4tr" | |
+| Sổ Techcombank 4,1tr | "Đáo hạn hôm nay" | "Đã đáo hạn 5 ngày" | Đáo hạn 17/12 |
+
+**Lỗi tìm thêm nhờ dữ liệu thật (đã sửa):** món VoiSport 251.599 trong đơn gộp chưa ghi tên người. Ngày 21/12 bạn thu 1.435.438 "gộp 4 khoản", bằng đúng 830.835 + 99.300 + 253.704 + 251.599, nhưng bản sửa vẫn coi món này là chưa thu. Giờ app ghép khoản thu với món mua hộ cả theo **tên món** ghi trong khoản thu. Đã thêm kiểm thử cho trường hợp này (8/8).
+
+## Kiểm tra số liệu trên dữ liệu thật (tháng 12)
+- 17/17 mục khớp, lệch 0 đồng. Cả 5 ví/thẻ đều đúng: đầu kỳ + vào − ra = số dư hiện tại.
+- VIB Max: dư nợ 12.382.754 = còn phải trả theo sao kê 10.567.154 + chi mới sau sao kê 1.815.600.
+- **Nghi nhập trùng (chỉ liệt kê, bạn tự quyết):**
+  1. 13/12 · Tech STK · "Mua ga bàn cho bố Long" 75.000 × 2. Hai mã giao dịch ngân hàng khác nhau, có thể là 2 lần thật.
+  2. 10/11 · VIB Max · Shopee sữa Nestle NAN Supremepro 2 800g, 650.000 × 2. Hai dòng sao kê khác nhau, có thể là mua 2 lần.
+- **Cashback đang tính là thu nhập:** 15/12 · HSBC · "CASHBACK CREDITED" 74.519. Chờ bạn quyết (câu hỏi số 2).

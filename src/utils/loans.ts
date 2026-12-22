@@ -42,6 +42,17 @@ export function splitLoanParty(tx: Pick<Transaction, 'counterparty' | 'note'>): 
   return { person: 'Chưa ghi tên', item: note || 'Cho vay / Mua hộ' };
 }
 
+/** Khoá so khớp tên món: bỏ dấu, chữ thường, chỉ giữ chữ + số; lấy tối đa `len` ký tự đầu. */
+function itemKey(s: string, len = 20): string {
+  return (s || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, len);
+}
+
 /**
  * Khoản "Cho vay / Mua hộ" chưa thu hồi:
  * - chưa được bấm "Đã nhận tiền" (plus.loanSettled), và
@@ -77,6 +88,19 @@ export function getPendingLoans(data: StorageData, plus: PlusData, todayStr: str
       const wordRe = new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`);
       const byPerson = (r: Transaction) => named && (norm(r.counterparty) === who || wordRe.test(norm(r.note)));
       let rem = t.amount;
+      // Khoản thu ghi rõ TÊN MÓN (vd "Thu tiền mua hộ gộp 4 khoản: …; VoiSportSaiGon …") → gạch đúng món đó, kể cả món chưa ghi tên người
+      const key = itemKey(splitLoanParty(t).item);
+      if (key.length >= 8) {
+        for (const r of repayments) {
+          if (rem <= 1000) break;
+          if (r.date < t.date || !itemKey(r.note || '', 100000).includes(key)) continue;
+          const l = left.get(r.id) || 0;
+          if (l <= 0) continue;
+          const take = Math.min(l, rem);
+          left.set(r.id, l - take);
+          rem -= take;
+        }
+      }
       // Cùng người: trừ dần các khoản đã trả (trả thiếu → phần còn lại vẫn là nợ)
       if (named) {
         for (const r of repayments) {
