@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { readStored, writeStored } from '../../hooks/usePersistentState';
 import { useReportRecords } from '../../hooks/useReportRecords';
 import { cancelledOrderIds, countsAsIncome, countsAsSpending, countsInAllocation, savingsAmount } from '../../utils/reportScope';
 import {
@@ -47,8 +48,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const { data, currentMonth, shiftMonth, categoryMap, updateSettings } = useFinance();
   const { isInPeriod, periodRange, plus } = usePlus();
   const reportRecords = useReportRecords();
-  const [reportMode, setReportMode] = useState<ReportMode>(initialMode || 'member');
-  const [reportType, setReportType] = useState<'out' | 'in'>(initialType || 'out');
+  const [reportMode, setReportMode] = useState<ReportMode>(() => initialMode || readStored<ReportMode>('stc.reportMode', 'member'));
+  const [reportType, setReportType] = useState<'out' | 'in'>(() => initialType || readStored<'out' | 'in'>('stc.reportType', 'out'));
+  useEffect(() => writeStored('stc.reportMode', reportMode), [reportMode]);
+  useEffect(() => writeStored('stc.reportType', reportType), [reportType]);
   const [expandedMemberKey, setExpandedMemberKey] = useState<string | null>(null);
   const [expandedCategoryKey, setExpandedCategoryKey] = useState<string | null>(null);
   const [expandedRuleGroup, setExpandedRuleGroup] = useState<'need' | 'want' | 'save' | null>(null);
