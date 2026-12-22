@@ -238,3 +238,36 @@ Bạn chưa trả lời các câu hỏi ở mục 6, nên mình làm theo **đ�
 - **N5** (mã GitHub lưu trong trình duyệt): chờ bạn trả lời câu hỏi số 7.
 - **E** (đồng bộ hai máy, mất mạng, nhập lại cùng một file sao kê): chưa kiểm thử tự động, cần một tài khoản thử riêng trên đám mây.
 - Cashback cũ và khoản 5tr ngày 04/12: vẫn để nguyên.
+
+---
+
+# BƯỚC 4: KIỂM TRA CUỐI VÀ SO SÁNH TRƯỚC / SAU
+
+## Kiểm thử
+- `npx tsc --noEmit` ✔ · `npm run build` ✔ · `npm test` 7/7 ✔. Không có lỗi trang nào khi chạy.
+
+## So trước / sau trên cùng một bộ dữ liệu thử
+Bản chính (main) và bản đã sửa được chạy trên cùng dữ liệu thử, giả lập ngày 22/12/2026. Bộ dữ liệu thử có:
+- đơn Shopee gộp 1.005.303 ngày 12/12, trong đó 505.303 là đồ mua hộ;
+- cashback HSBC 74.519;
+- sổ MSB đáo hạn 17/12.
+
+| Chỗ | Trước | Sau | Vì sao |
+|---|---|---|---|
+| Đã chi tháng 12 (Tổng quan, Sổ, nhóm trần) | 21.792.388 | 21.792.388 | Không đổi; các nơi vốn đã khớp nhau |
+| Lịch ngày 12/12 | −1,8 tr | −1,3 tr | Bỏ 2 món mua hộ AONIJIE 253.704 + VoiSport 251.599 = 505.303 |
+| Tài sản ròng | 204.474.849 | 204.980.152 | +505.303: 2 món mua hộ trên chưa được trả tiền nên tính là khoản phải thu |
+| Thẻ "Tiết kiệm" | "Tiết kiệm mục tiêu 1tr ✓ Đạt" | "Tiết kiệm thực tế 2.282.131 (thu − chi) · kế hoạch 1tr" | Hiện số thật thay vì chỉ hiện số dự kiến |
+| Sổ MSB | "Đáo hạn hôm nay" | "Đã đáo hạn 5 ngày — cần cập nhật" | Ngày tính theo giờ Việt Nam |
+| So với tháng 11 | "Chi −5%" | "T11 dữ liệu chưa đủ — chưa so sánh" | Tháng 11 chưa có đủ dữ liệu từ đầu tháng |
+| Nhóm trần | (không báo gì) | "Chưa phân bổ vào nhóm nào: 300.000" | Ngân sách 23tr, tổng các trần mới 22,7tr |
+| Tab Đầu tư | 3 | 2 | Đếm theo mã (VCB, FPT) thay vì theo lần mua |
+| Sổ thu chi | "Số dư khả dụng", có nút Xóa hết | "Số dư hiện tại", không còn nút Xóa hết | Chuyển nút Xóa hết vào Cài đặt |
+| Tài sản → Mua hộ chờ thu | (không có) | Liệt kê 2 món, tổng 505.303 | Món mua hộ nằm trong đơn gộp trước đây bị bỏ sót |
+
+## Với dữ liệu thật của bạn (từ số ngày 22/12)
+Mình không đọc được dữ liệu thật trên đám mây. Dựa vào cách mã chạy thì:
+- **Thu tháng 12 (24.552.214) và tháng 11:** không đổi. Cashback cũ vẫn để nguyên, chờ bạn quyết.
+- **Chi tháng 12 (23.565.935):** con số mới bằng tổng chi thực theo từng món, và Tổng quan, Sổ, lịch, Excel sẽ ra cùng một số.
+- **Tài sản ròng (396.325.050):** sẽ **tăng** đúng bằng tổng tiền mua hộ / cho vay chưa ai trả, khoản nào cũng được liệt kê ở Tài sản. Ví, tiết kiệm, đầu tư, nợ thẻ không đổi.
+- Muốn giải thích lệch từng đồng theo từng giao dịch thì cần file sao lưu JSON của bạn (Cài đặt → Sao lưu).
