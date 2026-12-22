@@ -33,7 +33,7 @@ import { isDebtRepayment, recurringDueDate, recurringTxId, useFinance } from '..
 import { GoalsMiniList } from '../overview/GoalsMiniList';
 import { CardsMiniRow } from '../overview/CardsMiniRow';
 import { spendingByCap } from '../../utils/categoryCaps';
-import { getCardCycleLimitSpending, cardLimitInputs } from '../../utils/cardSelfLimit';
+import { cardCycleSpentLikeBank } from '../../utils/cardSelfLimit';
 import { findManualPayment } from '../../utils/recurringMatch';
 import { addDays } from '../../utils/period';
 import { CATEGORY_MAP } from '../../constants/categories';
@@ -350,7 +350,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   data.cards.forEach(card => {
     const limit = plus.cardSelfLimits?.[card.id] || 0;
     if (!limit) return;
-    const spentCard = getCardCycleLimitSpending(card, cardLimitInputs(data.records, plus).records, cardLimitInputs(data.records, plus).overrides, todayStr).spent;
+    const spentCard = cardCycleSpentLikeBank(card, data, plus.stmtOverrides, todayStr, todayStr, plus.deletedTxIds).spent;
     if (spentCard < limit * 0.8) return;
     const pct = Math.round((spentCard / limit) * 100);
     alertChips.push({

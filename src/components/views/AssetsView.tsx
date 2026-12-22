@@ -45,7 +45,7 @@ import { GoldImportModal } from '../modals/GoldImportModal';
 import { HoldingImageImportModal } from '../modals/HoldingImageImportModal';
 import { HoldingsGrouped } from '../assets/HoldingsGrouped';
 import { CardSelfLimitBar } from '../assets/CardSelfLimitBar';
-import { cardLimitInputs, cycleLabel, getCardCycleLimitSpending } from '../../utils/cardSelfLimit';
+import { cardCycleSpentLikeBank, cycleLabel } from '../../utils/cardSelfLimit';
 import { holdingUnit, normalizeMetalPrice } from '../../utils/metalUnits';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
 import { snapshotAt } from '../../utils/openings';
@@ -141,7 +141,6 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
 
   // Breakdown calculations
   const breakdown = calculateNetWorthBreakdown(viewData);
-  const limitRecords = useMemo(() => cardLimitInputs(data.records, plus), [data.records, plus]);
 
   // Helper trigger celebration
   const triggerCelebration = () => {
@@ -841,7 +840,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               const stmt = getCardStatementSummary(card, viewData.records, refDate, plus.stmtOverrides);
               const selfLimit = plus.cardSelfLimits[card.id] || 0;
               // Trần quẹt: cả kỳ sao kê chứa ngày đang xem (kể cả phần sang tháng sau), theo từng món (món mua hộ / món huỷ không tính)
-              const limitCycle = getCardCycleLimitSpending(card, limitRecords.records, limitRecords.overrides, refDate);
+              const limitCycle = cardCycleSpentLikeBank(card, data, plus.stmtOverrides, refDate, todayStr, plus.deletedTxIds);
               const isUrgentDue = !stmt.isPaidInFull && stmt.remainingDue > 0 && stmt.daysUntilDue <= 5;
 
               return (
