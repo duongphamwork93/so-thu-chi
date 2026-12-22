@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Wallet,
   PiggyBank,
@@ -48,6 +48,7 @@ import { CardSelfLimitBar } from '../assets/CardSelfLimitBar';
 import { cycleLabel, getCardCycleLimitSpending } from '../../utils/cardSelfLimit';
 import { holdingUnit, normalizeMetalPrice } from '../../utils/metalUnits';
 import { getTodayDateString as todayIso } from '../../utils/formatters';
+import { snapshotAt } from '../../utils/openings';
 import { showToast } from '../../utils/toast';
 import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailView';
 import { SavingsDeposit } from '../../types/finance';
@@ -101,7 +102,12 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   } = useFinance();
 
   const [activeSubTab, setActiveSubTab] = useState<AssetCategoryType>(initialSubTab || 'card');
-  const { plus, updatePlus } = usePlus();
+  const { plus, updatePlus, periodRange } = usePlus();
+  // Xem lại tháng trước: số dư / dư nợ thẻ tại cuối kỳ đang chọn
+  const todayStr = todayIso();
+  const refDate = periodRange.end < todayStr ? periodRange.end : todayStr;
+  const isPastView = refDate < todayStr;
+  const viewData = useMemo(() => (isPastView ? snapshotAt(data, refDate, plus.deletedTxIds) : data), [isPastView, data, refDate, plus.deletedTxIds]);
   const [cashbackCardId, setCashbackCardId] = useState<string | null>(null);
   const [isGoldImportOpen, setIsGoldImportOpen] = useState(false);
   const [isImageImportOpen, setIsImageImportOpen] = useState(false);
@@ -132,7 +138,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   const [lastMarketTime, setLastMarketTime] = useState<string | null>(null);
 
   // Breakdown calculations
-  const breakdown = calculateNetWorthBreakdown(data);
+  const breakdown = calculateNetWorthBreakdown(viewData);
 
   // Helper trigger celebration
   const triggerCelebration = () => {
@@ -385,6 +391,16 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
         })}
       </div>
 
+      {isPastView && (
+        <div className="mx-1 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <Calendar size={14} className="mt-0.5 shrink-0" />
+          <span>
+            Đang xem số liệu <b>cuối ngày {refDate.slice(8)}/{refDate.slice(5, 7)}/{refDate.slice(0, 4)}</b>: số dư tài khoản, dư nợ thẻ, sao kê & trần quẹt
+            của kỳ đó. Đầu tư, vàng bạc vẫn theo giá hiện tại. Bấm › trên thanh tháng để về hôm nay.
+          </span>
+        </div>
+      )}
+
       {/* 3. Sub Tab Content */}
 
       {/* A. ACCOUNTS & WALLETS */}
@@ -413,8 +429,8 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {data.accts.map(acc => {
-              const txCount = data.records.filter(r => r.accountId === acc.id).length;
+            {viewData.accts.map(acc => {
+              const txCount = viewData.records.filter(r => r.accountId === acc.id).length;
               return (
                 <div
                   key={acc.id}
@@ -473,7 +489,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                       type="button"
                       onClick={e => {
                         e.stopPropagation();
-                        handleEditAsset('account', acc);
+                        handleEditAsset('account', data.accts.find(a => a.id === acc.id) || acc);
                       }}
                       className="w-9 h-9 rounded-xl flex items-center justify-center bg-slate-50 dark:bg-slate-800/80 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 active:scale-95 transition-all cursor-pointer"
                       title="Sửa tài khoản / số dư"
@@ -790,7 +806,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
             </span>
             <div className="flex items-center gap-2">
               <button
-                onClick={() => onOpenTransfer(data.cards[0]?.id)}
+                onClick={() => onOpenTransfer(viewData.cards[0]?.id)}
                 className="min-h-[38px] px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900 flex items-center gap-1.5 hover:bg-blue-100 active:scale-95 transition-all cursor-pointer"
               >
                 <ArrowRightLeft size={14} />
@@ -806,7 +822,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
             </div>
           </div>
 
-          {[...data.cards]
+          {[...viewData.cards]
             .sort((a, b) => {
               const aPrimary = data.settings.defaultPaymentAccountId === a.id ? 1 : 0;
               const bPrimary = data.settings.defaultPaymentAccountId === b.id ? 1 : 0;
@@ -814,14 +830,14 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
             })
             .map(card => {
               const usagePct = card.limit > 0 ? Math.round((card.currentBalance / card.limit) * 100) : 0;
-              const txCount = data.records.filter(r => r.accountId === card.id).length;
+              const txCount = viewData.records.filter(r => r.accountId === card.id).length;
               // Lần "Thanh toán thẻ" ghi ở ví nguồn (không nằm trong thẻ nhưng có trong file Excel xuất của thẻ)
-              const payCount = data.records.filter(
+              const payCount = viewData.records.filter(
                 r => r.accountId !== card.id && r.type === 'out' && r.id.startsWith('tx_pay_') && notesCardName(r.note, card.name)
               ).length;
-              const stmt = getCardStatementSummary(card, data.records, undefined, plus.stmtOverrides);
+              const stmt = getCardStatementSummary(card, viewData.records, refDate, plus.stmtOverrides);
               const selfLimit = plus.cardSelfLimits[card.id] || 0;
-              const limitCycle = getCardCycleLimitSpending(card, data.records, plus.stmtOverrides, todayIso());
+              const limitCycle = getCardCycleLimitSpending(card, viewData.records, plus.stmtOverrides, refDate);
               const isUrgentDue = !stmt.isPaidInFull && stmt.remainingDue > 0 && stmt.daysUntilDue <= 5;
 
               return (
@@ -872,7 +888,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className="text-xs text-slate-400 block">Dư nợ hiện tại:</span>
+                      <span className="text-xs text-slate-400 block">{isPastView ? `Dư nợ cuối ${refDate.slice(8)}/${refDate.slice(5, 7)}:` : 'Dư nợ hiện tại:'}</span>
                       <span className="money-mask font-bold text-base text-rose-500">
                         {formatVND(card.currentBalance)}
                       </span>
@@ -993,7 +1009,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                         type="button"
                         onClick={e => {
                           e.stopPropagation();
-                          handleEditAsset('card', card);
+                          handleEditAsset('card', data.cards.find(c => c.id === card.id) || card);
                         }}
                         className="min-h-[36px] px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
                         title="Sửa thẻ tín dụng"
