@@ -106,6 +106,8 @@ export interface PlusData {
   vibShopeeMerge1212V1?: boolean;
   /** Đã dựng lại đơn gộp VIB 12/12 đủ 8 món (máy đã chạy bản cũ) */
   vibShopeeBundle1212V2?: boolean;
+  /** Đã nối hoàn 197.460đ vào đơn The Body Shop 04/12 */
+  vibBodyShopRefundV1?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */
