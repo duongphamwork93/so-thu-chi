@@ -24,6 +24,9 @@ import {
   AlertTriangle,
   Lock,
   Camera,
+  CreditCard,
+  PiggyBank,
+  Repeat,
 } from 'lucide-react';
 import { usePlus } from '../../context/PlusContext';
 import { JarBudgetCard } from '../overview/JarBudgetCard';
@@ -322,14 +325,38 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     () => spendingByCap(plus.categoryCaps, reportRecords, categoryMap, periodRange.start, periodRange.end),
     [plus.categoryCaps, reportRecords, categoryMap, periodRange.start, periodRange.end]
   );
-  const alertChips: Array<{ key: string; tone: 'red' | 'amber'; label: string; onClick: () => void }> = [];
+  // Việc cần làm (đáo hạn, sao kê, nợ, khoản định kỳ) hiện thành dòng có biểu tượng;
+  // nhóm chi / thẻ gần hoặc vượt trần gom thành danh sách thanh tiến độ cho gọn.
+  type AlertTask = {
+    key: string;
+    tone: 'red' | 'amber';
+    kind: 'card' | 'dep' | 'debt' | 'rec';
+    title: string;
+    meta: string;
+    onClick: () => void;
+  };
+  type AlertCap = { key: string; name: string; pct: number; onClick: () => void };
+  const alertTasks: AlertTask[] = [];
+  const alertCaps: AlertCap[] = [];
   dueItems.forEach(item => {
-    alertChips.push({
+    const amountStr = item.amount !== undefined ? formatVNDShort(item.amount) : '';
+    let title = item.title;
+    let meta = [amountStr, item.badge].filter(Boolean).join(' · ');
+    if (item.type === 'card') {
+      title = item.title.replace(/^Sao kê thẻ /, '').replace(/\s*\(.*\)$/, '');
+      meta = [`Sao kê ${item.title.match(/\(([^)]*)\)$/)?.[1] || ''}`.trim(), amountStr, item.badge]
+        .filter(Boolean)
+        .join(' · ');
+    } else if (item.type === 'dep') {
+      title = item.title.replace(/\s+(đã đáo hạn|đáo hạn hôm nay|sắp đáo hạn).*$/, '');
+      meta = [item.badge, amountStr].filter(Boolean).join(' · ') + (item.isUrgent ? ' · cần tái tục / tất toán' : '');
+    }
+    alertTasks.push({
       key: `due_${item.id}`,
       tone: item.isUrgent ? 'red' : 'amber',
-      label: `${item.type === 'card' ? '💳' : item.type === 'dep' ? '🐷' : '🤝'} ${item.title.replace(/^Sao kê thẻ /, '')}${
-        item.amount !== undefined ? ` ${formatVNDShort(item.amount)}` : ''
-      } · ${item.badge}`,
+      kind: item.type,
+      title,
+      meta,
       onClick: () => (item.type === 'card' ? goDetail('cards') : onNavigateTab('assets')),
     });
   });
@@ -343,10 +370,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         const due = recurringDueDate(r.dayOfMonth, monthKey);
         if (due < todayStr || due > limitDate) return;
         if (existing.has(recurringTxId(r.id, monthKey)) || findManualPayment(r, monthKey, data.records)) return;
-        alertChips.push({
+        alertTasks.push({
           key: `rec_${r.id}`,
           tone: due <= addDays(todayStr, 2) ? 'red' : 'amber',
-          label: `📌 ${r.name} ${formatVNDShort(r.amount)} · ${due.slice(8, 10)}/${due.slice(5, 7)}`,
+          kind: 'rec',
+          title: r.name,
+          meta: `${formatVNDShort(r.amount)} · Định kỳ ngày ${due.slice(8, 10)}/${due.slice(5, 7)}`,
           onClick: () => onOpenRecurring?.(),
         });
       });
@@ -354,11 +383,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   plus.categoryCaps.forEach(c => {
     const used = capSpent[c.id] || 0;
     if (c.amount <= 0 || used < c.amount * 0.8) return;
-    const pct = Math.round((used / c.amount) * 100);
-    alertChips.push({
+    alertCaps.push({
       key: `cap_${c.id}`,
-      tone: pct >= 100 ? 'red' : 'amber',
-      label: `${pct >= 100 ? '🚨' : '⚠️'} ${c.name.replace(/\s*\(.*\)$/, '')} ${pct}%`,
+      name: c.name.replace(/\s*\(.*\)$/, ''),
+      pct: Math.round((used / c.amount) * 100),
       onClick: () => goDetail('caps'),
     });
   });
@@ -367,14 +395,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     if (!limit) return;
     const spentCard = cardCycleSpentLikeBank(card, data, plus.stmtOverrides, todayStr, todayStr, plus.deletedTxIds).spent;
     if (spentCard < limit * 0.8) return;
-    const pct = Math.round((spentCard / limit) * 100);
-    alertChips.push({
+    alertCaps.push({
       key: `lim_${card.id}`,
-      tone: pct >= 100 ? 'red' : 'amber',
-      label: `${pct >= 100 ? '🚨' : '⚠️'} Trần thẻ ${card.name} ${pct}%`,
+      name: `Trần thẻ ${card.name}`,
+      pct: Math.round((spentCard / limit) * 100),
       onClick: () => goDetail('cards'),
     });
   });
+  alertTasks.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === 'red' ? -1 : 1));
+  alertCaps.sort((x, y) => y.pct - x.pct);
+  const alertCount = alertTasks.length + alertCaps.length;
+  const alertCapsOver = alertCaps.filter(c => c.pct >= 100).length;
+  const ALERT_CAPS_SHOWN = 4;
 
   const openSpecificReport = (mode: ReportMode, type: 'out' | 'in' = 'out') => {
     setReportModeIntent(mode);
@@ -599,27 +631,97 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           {/* ========== TẦNG 2 — CẦN CHÚ Ý NGAY (tự ẩn khi không có) ========== */}
-          {alertChips.length > 0 && (
-            <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-900/60 space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1">
-                <AlertTriangle size={13} /> Cần chú ý ngay ({alertChips.length})
+          {alertCount > 0 && (
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/60 overflow-hidden">
+              <p className="px-3 pt-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                <AlertTriangle size={13} /> Cần chú ý ngay
+                <span className="ml-auto normal-case tracking-normal font-bold text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                  {alertCount} mục
+                </span>
               </p>
-              <div className="flex flex-wrap gap-1.5">
-                {alertChips.map(c => (
+
+              {alertTasks.length > 0 && (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
+                  {alertTasks.map(t => {
+                    const Icon = t.kind === 'card' ? CreditCard : t.kind === 'dep' ? PiggyBank : t.kind === 'debt' ? HandCoins : Repeat;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={t.onClick}
+                        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 transition-colors"
+                      >
+                        <span
+                          className={`shrink-0 w-8 h-8 rounded-xl flex items-center justify-center ${
+                            t.tone === 'red'
+                              ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300'
+                              : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                          }`}
+                        >
+                          <Icon size={16} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate">{t.title}</span>
+                          <span
+                            className={`block text-[11.5px] font-semibold leading-snug money-mask ${
+                              t.tone === 'red' ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {t.meta}
+                          </span>
+                        </span>
+                        <ChevronRight size={16} className="shrink-0 text-slate-300 dark:text-slate-600" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {alertCaps.length > 0 && (
+                <div className="border-t border-slate-100 dark:border-slate-800 px-3 pt-2.5 pb-2">
+                  <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                    {alertCapsOver > 0
+                      ? `${alertCapsOver} nhóm vượt trần${alertCaps.length > alertCapsOver ? `, ${alertCaps.length - alertCapsOver} nhóm sắp chạm trần` : ''}`
+                      : `${alertCaps.length} nhóm sắp chạm trần`}
+                  </p>
+                  <div className="space-y-1">
+                    {alertCaps.slice(0, ALERT_CAPS_SHOWN).map(c => {
+                      const over = c.pct >= 100;
+                      return (
+                        <button
+                          key={c.key}
+                          type="button"
+                          onClick={c.onClick}
+                          className="w-full grid grid-cols-[minmax(0,1fr)_4.5rem_3rem] items-center gap-2.5 py-1 text-left cursor-pointer active:opacity-70"
+                        >
+                          <span className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-200 truncate">{c.name}</span>
+                          <span className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <span
+                              className={`block h-full rounded-full ${over ? 'bg-rose-500' : 'bg-amber-400'}`}
+                              style={{ width: `${Math.min(100, c.pct)}%` }}
+                            />
+                          </span>
+                          <span
+                            className={`text-right text-[12.5px] font-bold tabular-nums ${
+                              over ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {c.pct}%
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                   <button
-                    key={c.key}
                     type="button"
-                    onClick={c.onClick}
-                    className={`max-w-full px-2.5 py-1 rounded-full text-[11px] font-bold border truncate cursor-pointer active:scale-95 transition-all ${
-                      c.tone === 'red'
-                        ? 'bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
-                        : 'bg-white text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800'
-                    }`}
+                    onClick={() => goDetail('caps')}
+                    className="mt-1.5 w-full flex items-center justify-center gap-1 py-1.5 rounded-xl text-[12px] font-bold text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                   >
-                    <span className="money-mask">{c.label}</span>
+                    {alertCaps.length > ALERT_CAPS_SHOWN ? `Xem cả ${alertCaps.length} nhóm` : 'Xem trần chi tiêu'}
+                    <ChevronRight size={14} />
                   </button>
-                ))}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
