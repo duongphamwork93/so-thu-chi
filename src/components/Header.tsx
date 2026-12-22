@@ -74,7 +74,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <img
-                src="./app-icon.png?v=4"
+                src="./heo-app-icon.png"
                 alt="Sổ Thu Chi"
                 referrerPolicy="no-referrer"
                 className="w-8 h-8 rounded-xl object-cover shadow-xs shrink-0"
@@ -192,7 +192,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Brand */}
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="./app-icon.png?v=4"
+              src="./heo-app-icon.png"
               alt="Sổ Thu Chi"
               referrerPolicy="no-referrer"
               className="w-10 h-10 rounded-2xl object-cover shadow-md shadow-emerald-500/20 shrink-0"
