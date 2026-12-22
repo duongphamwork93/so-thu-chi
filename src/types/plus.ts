@@ -94,6 +94,8 @@ export interface PlusData {
   categoryEducFixV1?: boolean;
   /** Đã áp kế hoạch 6 hũ V6 (22/18/3/3/0/54) */
   familyPlanV6Applied?: boolean;
+  /** Đã áp trần chi theo nhóm V6 (tổng 22tr) */
+  categoryCapsV6Applied?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */

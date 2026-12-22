@@ -80,3 +80,15 @@ export function countsInAllocation(tx: Tx, categoryMap?: CatMap): boolean {
   if (tx.excludeFromReport || tx.cat === 'cho_vay' || DEBT_PRINCIPAL_CATS.has(tx.cat)) return false;
   return countsAsSpending(tx, categoryMap) || isCapitalOutflow(tx, categoryMap);
 }
+
+/**
+ * Giao dịch không tính vào TRẦN chi tiêu: cặp mua-huỷ (triệt tiêu) và hoàn tiền không khớp khoản mua nào
+ * (khoản mua gốc không có trong sổ → không trừ vào nhóm nào để tránh "đã chi" âm).
+ */
+export function capNeutralIds(records: Transaction[]): Set<string> {
+  const ids = cancelledOrderIds(records);
+  records.forEach(r => {
+    if (r.type === 'refund' && !ids.has(r.id)) ids.add(r.id);
+  });
+  return ids;
+}
