@@ -36,7 +36,7 @@ import { CategorySelectDropdown } from '../CategorySelectDropdown';
 import { BudgetGuardrailNote, useBudgetGuardrail } from '../BudgetGuardrail';
 import { AlertTriangle } from 'lucide-react';
 import { usePlus } from '../../context/PlusContext';
-import { getCardCycleLimitSpending, selfLimitLevel } from '../../utils/cardSelfLimit';
+import { getCardCycleLimitSpending, cardLimitInputs, selfLimitLevel } from '../../utils/cardSelfLimit';
 import { parseQuickText } from '../../utils/quickParse';
 import { evaluateSpendNotices } from '../../utils/spendGuard';
 import { showToast } from '../../utils/toast';
@@ -778,7 +778,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               const card = (data?.cards || []).find(c => c.id === selectedAccount);
               const limit = card ? plus.cardSelfLimits?.[card.id] || 0 : 0;
               if (!card || !limit || type !== 'out') return null;
-              const spent = getCardCycleLimitSpending(card, data.records, plus.stmtOverrides, date || getTodayDateString()).spent;
+              const spent = getCardCycleLimitSpending(card, cardLimitInputs(data.records, plus).records, cardLimitInputs(data.records, plus).overrides, date || getTodayDateString()).spent;
               const after = spent + (currentAmountNum || 0);
               const lv = selfLimitLevel(after, limit);
               return (

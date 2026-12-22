@@ -1,7 +1,7 @@
 import React from 'react';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
-import { cycleLabel, getCardCycleLimitSpending, selfLimitLevel } from '../../utils/cardSelfLimit';
+import { cycleLabel, getCardCycleLimitSpending, cardLimitInputs, selfLimitLevel } from '../../utils/cardSelfLimit';
 import { getCardStatementSummary } from '../../utils/creditCardStatement';
 import { formatVNDShort, getTodayDateString } from '../../utils/formatters';
 
@@ -11,11 +11,12 @@ export const CardsMiniRow: React.FC<{ onPayCard?: (cardId: string) => void; onOp
   const { plus } = usePlus();
   const todayStr = getTodayDateString();
   if (data.cards.length === 0) return null;
+  const lim = cardLimitInputs(data.records, plus);
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
       {data.cards.map(card => {
         const limit = plus.cardSelfLimits?.[card.id] || 0;
-        const cyc = getCardCycleLimitSpending(card, data.records, plus.stmtOverrides, todayStr);
+        const cyc = getCardCycleLimitSpending(card, lim.records, lim.overrides, todayStr);
         const pct = limit > 0 ? Math.round((cyc.spent / limit) * 100) : 0;
         const lv = selfLimitLevel(cyc.spent, limit);
         const stmt = getCardStatementSummary(card, data.records, todayStr, plus.stmtOverrides);
