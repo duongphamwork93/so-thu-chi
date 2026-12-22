@@ -1,4 +1,5 @@
 import { spendAmount } from './txKind';
+import { baseTxId, expandReportRecords } from './txSplits';
 import { CreditCard, Transaction } from '../types/finance';
 import {
   STATEMENT_SHIFT_WINDOW_DAYS,
@@ -48,3 +49,20 @@ export const selfLimitLevel = (spent: number, limit: number): SelfLimitLevel =>
 
 const dm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 export const cycleLabel = (c: CycleSpend) => `kỳ ${dm(c.from)}–${dm(c.to)}`;
+
+/**
+ * Dữ liệu dùng tính trần quẹt: tách đơn nhiều món (món mua hộ / món đã huỷ không tính),
+ * hoàn tiền đã trừ vào đúng món; giữ việc chuyển kỳ thủ công cho từng món của đơn.
+ */
+export function cardLimitInputs(
+  records: Transaction[],
+  plus: Parameters<typeof expandReportRecords>[1] & { stmtOverrides?: StatementOverrides }
+): { records: Transaction[]; overrides: StatementOverrides } {
+  const out = expandReportRecords(records, plus);
+  const overrides = { ...(plus.stmtOverrides || {}) } as Record<string, any>;
+  out.forEach(r => {
+    const b = baseTxId(r.id);
+    if (b !== r.id && overrides[b] !== undefined) overrides[r.id] = overrides[b];
+  });
+  return { records: out, overrides: overrides as StatementOverrides };
+}

@@ -94,6 +94,9 @@ export const CardSelfLimitBar: React.FC<{
           <span className="money-mask text-green-600 dark:text-green-400">Còn được quẹt {formatVND(limit - spent)}</span>
         )}
       </p>
+      <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+        Chỉ tính tiền bạn tự chi trong kỳ — không gồm nợ kỳ trước chưa trả, đồ mua hộ, đơn đã huỷ/hoàn, cashback.
+      </p>
     </div>
   );
 };
