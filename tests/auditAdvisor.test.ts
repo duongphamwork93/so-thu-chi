@@ -124,9 +124,10 @@ test('Sữa cho bé không bị gom vào nhóm "Be"; so cùng số ngày kỳ tr
 });
 
 // Thói quen: ví ít tiền, dư thì gửi tiết kiệm, lương về gần hạn thẻ mới trả thẻ.
-function liquidityOf(opts: { recs?: any[]; deps?: any[] }) {
+function liquidityOf(opts: { recs?: any[]; deps?: any[]; extra?: any[] }) {
   const records: Transaction[] = [
     { id: 'c1', type: 'out', cat: 'mua_sam', amount: 10 * M, date: '2026-12-05', note: 'x', accountId: 'card', createdAt: 1 } as Transaction,
+    ...(opts.extra || []),
   ];
   const openings = { cash: { balance: 2 * M, date: '2026-11-30', setAt: 0 }, card: { balance: 0, date: '2026-11-30', setAt: 0 } };
   setOpeningRegistry(openings);
@@ -169,4 +170,14 @@ test('Thanh khoản: sổ đáo hạn trước hạn thẻ tính như tiền v�
   assert.equal(liquidityOf({ deps: [dep('2027-01-05')] }).level, 'safe');
   assert.equal(liquidityOf({ deps: [dep('2027-06-01')] }).level, 'warning');
   assert.equal(liquidityOf({}).level, 'danger');
+});
+
+test('Thanh khoản: lương trả 2 đợt, mới về đợt 1 → phần còn thiếu tính là lương chậm', () => {
+  const l = liquidityOf({
+    recs: [salary(20)],
+    extra: [{ id: 'p1', type: 'in', cat: 'luong', amount: 12 * M, date: '2026-12-20', accountId: 'cash', createdAt: 2 }],
+  });
+  assert.equal(l.sources.incomeLate.length, 1);
+  assert.equal(l.sources.incomeLate[0].amount, 13 * M);
+  assert.match(l.sources.incomeLate[0].name, /còn thiếu đợt sau/);
 });
