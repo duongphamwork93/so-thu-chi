@@ -196,20 +196,27 @@ export function buildAuditSnapshot(params: {
   // Đã về chưa: có khoản thu cùng danh mục, lệch ≤ 20% số tiền, ghi từ 7 ngày trước ngày dự kiến trở đi.
   // Mỗi khoản thu chỉ ghép với một lần lương (lương chậm sang tháng sau không bị ghép nhầm cho cả hai tháng).
   const usedIncome = new Set<string>();
-  const findReceived = (r: (typeof incomeRecs)[number], date: string, autoId: string) => {
-    const hit =
-      data.records.find(t => t.id === autoId) ||
-      data.records.find(
+  /** Số lương CÒN THIẾU của lần lương ngày `date` (0 = đã về đủ). Lương trả nhiều đợt: cộng các đợt lại. */
+  const remainingOf = (r: (typeof incomeRecs)[number], date: string, autoId: string) => {
+    if (data.records.some(t => t.id === autoId)) return 0;
+    let got = 0;
+    data.records
+      .filter(
         t =>
           !usedIncome.has(t.id) &&
           t.type === 'in' &&
           t.cat === r.cat &&
           (t.date || '') >= addDays(date, -7) &&
           (t.date || '') <= todayStr &&
-          Math.abs(t.amount - r.amount) <= r.amount * 0.2
-      );
-    if (hit) usedIncome.add(hit.id);
-    return Boolean(hit);
+          t.amount <= r.amount * 1.2
+      )
+      .sort((x, y) => x.date.localeCompare(y.date))
+      .forEach(t => {
+        if (got >= r.amount * 0.9) return;
+        got += t.amount;
+        usedIncome.add(t.id);
+      });
+    return got >= r.amount * 0.9 ? 0 : r.amount - got;
   };
   incomeRecs.forEach(r => {
     for (let i = -1; i <= 2; i++) {
@@ -220,8 +227,10 @@ export function buildAuditSnapshot(params: {
       const date = clampedDate(yy, mm, r.dayOfMonth);
       if (date > horizon || date < addDays(todayStr, -20)) continue;
       const autoId = `tx_rec_${r.id}_${monthKey.replace('-', '')}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-      if (findReceived(r, date, autoId)) continue;
-      (date > todayStr ? incomeOnTime : incomeLate).push({ name: r.name, amount: r.amount, date });
+      const left = remainingOf(r, date, autoId);
+      if (left <= 0) continue;
+      const name = left < r.amount ? `${r.name} (còn thiếu đợt sau)` : r.name;
+      (date > todayStr ? incomeOnTime : incomeLate).push({ name, amount: left, date });
     }
   });
   const depositsMaturing: AuditSnapshot['liquidity']['sources']['depositsMaturing'] = [];
