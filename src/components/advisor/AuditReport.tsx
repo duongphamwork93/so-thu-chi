@@ -212,7 +212,8 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
               ))}
             </ul>
           )}
-          <AiNote text={ai?.issues?.loansComment} pending={isLoading} />
+          {/* Sổ không còn khoản treo → không hiện lời AI nhắc đòi (tránh mâu thuẫn với số liệu của app) */}
+          {snap.pendingLoans.length > 0 && <AiNote text={ai?.issues?.loansComment} pending={isLoading} />}
         </div>
 
         <div className="space-y-1.5 pt-1">
