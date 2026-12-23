@@ -41,6 +41,9 @@ export interface IncomeBufferStatus {
   late: boolean;
   /** Ngày muộn nhất khoản thu giữa tháng lẽ ra đã về (chỉ có khi late) */
   expectedBy?: string;
+  /** Lương trả nhiều đợt: đã về bao nhiêu / còn thiếu bao nhiêu so với khoản thu định kỳ đã khai (chỉ khi biết số tiền) */
+  receivedSoFar?: number;
+  missing?: number;
   accountId?: string;
   accountName: string;
   accountBalance: number;
@@ -120,18 +123,29 @@ export function computeIncomeBuffer(params: {
   // Qua ngày midIncomeToDay mà khoản thu giữa tháng (lương) chưa về → vẫn nhắc, không tự tắt
   let late = false;
   let expectedBy: string | undefined;
+  let receivedSoFar: number | undefined;
+  let missing: number | undefined;
   if (!active) {
     const midRecs = (data.recs || []).filter(
       r => r.type === 'in' && r.amount > 0 && r.dayOfMonth >= cfg.midIncomeFromDay - 3 && r.dayOfMonth <= cfg.midIncomeToDay + 3
     );
-    const isMidIncome = (t: StorageData['records'][number]) =>
-      midRecs.length > 0
-        ? midRecs.some(r => r.cat === t.cat && Math.abs(t.amount - r.amount) <= r.amount * 0.2)
-        : t.cat === 'luong' || (plus.monthlyIncome > 0 && t.amount >= plus.monthlyIncome * 0.3);
     const from = addDays(midIncomeFrom, -3);
-    const received = data.records.some(
-      t => t.type === 'in' && !t.excludeFromReport && t.date >= from && t.date <= todayStr && isMidIncome(t)
-    );
+    const incomes = data.records.filter(t => t.type === 'in' && !t.excludeFromReport && t.date >= from && t.date <= todayStr);
+    let received: boolean;
+    if (midRecs.length > 0) {
+      // Biết số lương (đã khai Khoản định kỳ): cộng mọi đợt cùng danh mục từ đầu đợt chờ → trả 2 đợt vẫn nhận ra còn thiếu
+      const expected = midRecs.reduce((sum, r) => sum + r.amount, 0);
+      const cats = new Set(midRecs.map(r => r.cat));
+      const got = incomes.filter(t => cats.has(t.cat)).reduce((sum, t) => sum + t.amount, 0);
+      received = got >= expected * 0.9;
+      if (!received && got > 0) {
+        receivedSoFar = got;
+        missing = expected - got;
+      }
+    } else {
+      // Chưa khai số lương: có khoản thu Lương (hoặc ≥ 30% thu nhập định mức) là coi như đã về
+      received = incomes.some(t => t.cat === 'luong' || (plus.monthlyIncome > 0 && t.amount >= plus.monthlyIncome * 0.3));
+    }
     if (!received) {
       active = true;
       late = true;
@@ -221,6 +235,8 @@ export function computeIncomeBuffer(params: {
     active,
     late,
     expectedBy,
+    receivedSoFar,
+    missing,
     accountId,
     accountName: acct?.name || 'Ví thanh toán',
     accountBalance: balance,

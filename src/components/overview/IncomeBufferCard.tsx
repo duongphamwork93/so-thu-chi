@@ -66,7 +66,15 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
             </h3>
             {st.late && st.expectedBy ? (
               <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                Lương lẽ ra về trước {dm(st.expectedBy)} nhưng chưa thấy ghi sổ · đang tính cho 7 ngày tới, app nhắc đến khi bạn ghi khoản lương
+                {st.missing ? (
+                  <>
+                    Lương mới về <span className="money-mask">{formatVND(st.receivedSoFar || 0)}</span>, còn thiếu{' '}
+                    <span className="money-mask">{formatVND(st.missing)}</span> (đợt sau chưa thấy ghi)
+                  </>
+                ) : (
+                  <>Lương lẽ ra về trước {dm(st.expectedBy)} nhưng chưa thấy ghi sổ</>
+                )}{' '}
+                · đang tính cho 7 ngày tới, app nhắc đến khi bạn ghi đủ lương
               </p>
             ) : (
               <p className="text-[11px] text-slate-500 dark:text-slate-400">

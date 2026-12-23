@@ -39,3 +39,16 @@ test('Lương về chậm ngày 16 → từ lúc ghi sổ thì hết nhắc', ()
   const rec = { id: 'l1', type: 'in', cat: 'luong', amount: 26 * M, date: '2026-12-16', accountId: 'tech' };
   assert.equal(computeIncomeBuffer({ data: dataWith([rec]), plus, categoryMap: catMap, todayStr: '2026-12-16' }).active, false);
 });
+
+test('Lương trả 2 đợt (đã khai 26tr): mới về đợt 1 thì vẫn nhắc và ghi số còn thiếu; về đủ thì tắt', () => {
+  const rec = { id: 'r', type: 'in', name: 'Lương chồng', amount: 26 * M, cat: 'luong', cycle: 'monthly', dayOfMonth: 10 };
+  const part1 = { id: 'p1', type: 'in', cat: 'luong', amount: 13 * M, date: '2026-12-10', accountId: 'tech' };
+  const part2 = { id: 'p2', type: 'in', cat: 'luong', amount: 13 * M, date: '2026-12-15', accountId: 'tech' };
+  const withRec = (records: any[]) => ({ ...dataWith(records), recs: [rec] });
+  const st1 = computeIncomeBuffer({ data: withRec([part1]), plus, categoryMap: catMap, todayStr: '2026-12-14' });
+  assert.equal(st1.active, true);
+  assert.equal(st1.receivedSoFar, 13 * M);
+  assert.equal(st1.missing, 13 * M);
+  const st2 = computeIncomeBuffer({ data: withRec([part1, part2]), plus, categoryMap: catMap, todayStr: '2026-12-15' });
+  assert.equal(st2.active, false);
+});

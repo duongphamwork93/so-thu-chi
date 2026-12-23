@@ -199,7 +199,9 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
           >
             <p className="font-bold">
               {snap.buffer.late && snap.buffer.expectedBy
-                ? `Lương lẽ ra về trước ${dm(snap.buffer.expectedBy)}, chưa thấy ghi · vùng đệm 7 ngày tới: `
+                ? snap.buffer.missing
+                  ? `Lương mới về một phần, còn thiếu ${formatVND(snap.buffer.missing)} · vùng đệm 7 ngày tới: `
+                  : `Lương lẽ ra về trước ${dm(snap.buffer.expectedBy)}, chưa thấy ghi · vùng đệm 7 ngày tới: `
                 : `Vùng đệm chờ lương giữa tháng (đến ${dm(snap.buffer.bufferEnd)}): `}
               {snap.buffer.shortfall > 0 ? (
                 <span className="money-mask">thiếu {formatVND(snap.buffer.shortfall)}</span>
