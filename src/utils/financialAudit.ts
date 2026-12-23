@@ -3,7 +3,7 @@ import { CategoryInfo, removeVietnameseAccents } from '../constants/categories';
 import { JarTargets, StorageData, Transaction } from '../types/finance';
 import { PlusData } from '../types/plus';
 import { classifyJar, computeJarStatuses, DEFAULT_JARS, JAR_META, JarStatus } from './jars';
-import { PeriodRange, addDays, diffDays } from './period';
+import { PeriodRange, addDays, clampedDate, diffDays } from './period';
 import { getCardStatementSummary } from './creditCardStatement';
 import { calculateDepositAccrued } from './formatters';
 import { computeIncomeBuffer, IncomeBufferStatus } from './incomeBuffer';
@@ -36,6 +36,24 @@ export interface AuditSnapshot {
     cardDebtTotal: number;
     realSpendable: number;
     dueSoonTotal: number; // sao kê thẻ phải trả trong 35 ngày tới
+    /**
+     * Nguồn trả thẻ theo thói quen "ví ít tiền, dư thì gửi tiết kiệm, lương về mới trả thẻ":
+     * - incomeOnTime: khoản thu định kỳ (lương) sẽ về trước hạn thẻ, chưa ghi sổ
+     * - incomeLate: khoản thu định kỳ đã quá ngày mà chưa thấy ghi (lương chậm) — chưa chắc, không tính là an toàn
+     * - depositsMaturing: sổ tiết kiệm đáo hạn trước hạn thẻ (rút không mất lãi)
+     * - depositsLocked: sổ chưa đáo hạn (rút sớm mất lãi) — chỉ là phương án cuối
+     */
+    sources: {
+      incomeOnTime: Array<{ name: string; amount: number; date: string }>;
+      incomeLate: Array<{ name: string; amount: number; date: string }>;
+      depositsMaturing: Array<{ name: string; amount: number; date: string }>;
+      depositsLocked: Array<{ name: string; amount: number; date: string }>;
+      /** Có khai báo khoản thu định kỳ (lương) chưa — chưa có thì app không biết lương sắp về */
+      hasIncomeSchedule: boolean;
+    };
+    /** Hạn thẻ đầu tiên mà các nguồn "an toàn" không đủ trả (nếu có) */
+    shortDate?: string;
+    shortAmount: number;
     level: 'safe' | 'warning' | 'danger';
   };
   cards: Array<{
@@ -162,8 +180,88 @@ export function buildAuditSnapshot(params: {
   const cardDebtTotal = cards.reduce((s, c) => s + Math.max(0, c.currentBalance), 0);
   const dueSoonTotal = cards.filter(c => c.daysUntilDue <= 35).reduce((s, c) => s + c.statementDue, 0);
   const realSpendable = cashTotal - cardDebtTotal;
-  const level: AuditSnapshot['liquidity']['level'] =
-    cashTotal < dueSoonTotal || realSpendable < 0 ? 'danger' : realSpendable < plus.monthlyIncome * 0.1 ? 'warning' : 'safe';
+
+  // Nguồn trả thẻ: ví ít tiền là bình thường nếu lương / sổ tiết kiệm về kịp trước hạn thẻ.
+  const horizon = addDays(todayStr, 35);
+  const incomeOnTime: AuditSnapshot['liquidity']['sources']['incomeOnTime'] = [];
+  const incomeLate: AuditSnapshot['liquidity']['sources']['incomeLate'] = [];
+  const incomeRecs = (data.recs || []).filter(r => r.type === 'in' && r.amount > 0 && r.cycle !== 'weekly' && r.cycle !== 'yearly');
+  const [ty, tm] = todayStr.split('-').map(Number);
+  // Đã về chưa: có khoản thu cùng danh mục, lệch ≤ 20% số tiền, ghi từ 7 ngày trước ngày dự kiến trở đi.
+  // Mỗi khoản thu chỉ ghép với một lần lương (lương chậm sang tháng sau không bị ghép nhầm cho cả hai tháng).
+  const usedIncome = new Set<string>();
+  const findReceived = (r: (typeof incomeRecs)[number], date: string, autoId: string) => {
+    const hit =
+      data.records.find(t => t.id === autoId) ||
+      data.records.find(
+        t =>
+          !usedIncome.has(t.id) &&
+          t.type === 'in' &&
+          t.cat === r.cat &&
+          (t.date || '') >= addDays(date, -7) &&
+          (t.date || '') <= todayStr &&
+          Math.abs(t.amount - r.amount) <= r.amount * 0.2
+      );
+    if (hit) usedIncome.add(hit.id);
+    return Boolean(hit);
+  };
+  incomeRecs.forEach(r => {
+    for (let i = -1; i <= 2; i++) {
+      const mm0 = tm - 1 + i;
+      const yy = ty + Math.floor(mm0 / 12);
+      const mm = ((mm0 % 12) + 12) % 12 + 1;
+      const monthKey = `${yy}-${String(mm).padStart(2, '0')}`;
+      const date = clampedDate(yy, mm, r.dayOfMonth);
+      if (date > horizon || date < addDays(todayStr, -20)) continue;
+      const autoId = `tx_rec_${r.id}_${monthKey.replace('-', '')}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+      if (findReceived(r, date, autoId)) continue;
+      (date > todayStr ? incomeOnTime : incomeLate).push({ name: r.name, amount: r.amount, date });
+    }
+  });
+  const depositsMaturing: AuditSnapshot['liquidity']['sources']['depositsMaturing'] = [];
+  const depositsLocked: AuditSnapshot['liquidity']['sources']['depositsLocked'] = [];
+  data.deps
+    .filter(d => !d.closed && d.amount > 0)
+    .forEach(d => {
+      const item = { name: d.bank, amount: d.amount, date: d.maturityDate };
+      (d.maturityDate && d.maturityDate <= horizon ? depositsMaturing : depositsLocked).push(item);
+    });
+  // Kiểm tra từng hạn thẻ theo thứ tự: nguồn về trước hạn đó có đủ trả cộng dồn các sao kê đến hạn đó không
+  const dues = cards
+    .filter(c => c.daysUntilDue <= 35 && c.statementDue > 0)
+    .map(c => ({ date: c.dueDate, amount: c.statementDue }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  // Chỉ giữ lương / sổ về TRƯỚC hạn thẻ cuối cùng — về sau hạn thì không giúp trả thẻ kỳ này
+  const lastDue = dues.length ? dues[dues.length - 1].date : horizon;
+  const keepBefore = <T extends { date: string }>(arr: T[]) => arr.splice(0, arr.length, ...arr.filter(x => x.date <= lastDue));
+  keepBefore(incomeOnTime);
+  // Sổ đáo hạn sau hạn thẻ cuối: chuyển sang nhóm "rút sớm mất lãi"
+  depositsMaturing.filter(x => x.date > lastDue).forEach(x => depositsLocked.push(x));
+  keepBefore(depositsMaturing);
+  const sumBy = (arr: Array<{ amount: number; date: string }>, d: string) => arr.filter(x => x.date <= d).reduce((s, x) => s + x.amount, 0);
+  const sumAll = (arr: Array<{ amount: number }>) => arr.reduce((s, x) => s + x.amount, 0);
+  let level: AuditSnapshot['liquidity']['level'] = 'safe';
+  let shortDate: string | undefined;
+  let shortAmount = 0;
+  let needCum = 0;
+  for (const due of dues) {
+    needCum += due.amount;
+    const safeSrc = cashTotal + sumBy(incomeOnTime, due.date) + sumBy(depositsMaturing, due.date);
+    if (safeSrc >= needCum) continue;
+    // Dự phòng: lương chậm (chưa chắc về), sổ phải rút trước hạn (mất lãi)
+    const backup =
+      safeSrc + sumAll(incomeLate) + sumAll(depositsLocked) + sumAll(depositsMaturing.filter(x => x.date > due.date));
+    const lv = backup >= needCum ? 'warning' : 'danger';
+    if (!shortDate) {
+      shortDate = due.date;
+      shortAmount = needCum - safeSrc;
+    }
+    if (lv === 'danger') {
+      level = 'danger';
+      break;
+    }
+    level = 'warning';
+  }
 
   // 2) 6 hũ theo ngân sách định mức
   // Bản ghi báo cáo chung (tách từng món, trừ hoàn tiền) — cùng nguồn với Tổng quan / Sổ thu chi (utils/ledgerMath)
@@ -379,10 +477,10 @@ export function buildAuditSnapshot(params: {
     points: level === 'safe' ? 30 : level === 'warning' ? 15 : 0,
     note:
       level === 'safe'
-        ? 'Tiền trong ví đủ trả hết dư nợ thẻ và còn dư'
+        ? 'Ví + lương sắp về + sổ đáo hạn đủ trả thẻ đúng hạn'
         : level === 'warning'
-        ? 'Trả hết nợ thẻ xong thì còn rất ít tiền'
-        : 'Tiền trong ví không đủ trả sao kê / dư nợ thẻ',
+        ? 'Chỉ đủ trả thẻ nếu lương chậm về kịp hoặc rút sổ trước hạn'
+        : 'Kể cả rút hết tiết kiệm vẫn chưa đủ trả sao kê đúng hạn',
   });
   const spendLimit = budgetLimit > 0 ? budgetLimit : Math.max(0, plus.monthlyIncome - savingsGoal.targetAmount);
   if (spendLimit > 0) {
@@ -460,7 +558,17 @@ export function buildAuditSnapshot(params: {
     },
     monthlyIncome: plus.monthlyIncome,
     jarTargets,
-    liquidity: { cashAccounts, cashTotal, cardDebtTotal, realSpendable, dueSoonTotal, level },
+    liquidity: {
+      cashAccounts,
+      cashTotal,
+      cardDebtTotal,
+      realSpendable,
+      dueSoonTotal,
+      sources: { incomeOnTime, incomeLate, depositsMaturing, depositsLocked, hasIncomeSchedule: incomeRecs.length > 0 },
+      shortDate,
+      shortAmount,
+      level,
+    },
     cards,
     jars,
     worstJar,
