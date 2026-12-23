@@ -46,6 +46,7 @@ const AiNote: React.FC<{ text?: string; pending: boolean }> = ({ text, pending }
 export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | null; isLoading: boolean }> = ({ snap, ai, isLoading }) => {
   // Mức thanh khoản, điểm, số hụt, hạn mức/ngày: LUÔN lấy số app tự tính — AI chỉ nhận xét bằng lời
   const lv = LEVEL_STYLE[snap.liquidity.level];
+  const src = snap.liquidity.sources;
   const jarComment = (code: string) => ai?.jars?.items?.find(i => i.code?.toUpperCase() === code)?.comment;
   const score = snap.health?.score ?? null;
   const scoreColor = score === null ? '#94A3B8' : score >= 75 ? '#059669' : score >= 50 ? '#F59E0B' : '#E11D48';
@@ -97,7 +98,7 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
             <div className="flex sm:flex-col justify-between gap-1">
-              <span className="text-slate-500">Tiền mặt các ví</span>
+              <span className="text-slate-500">Tiền trong các ví</span>
               <strong className="money-mask tabular-nums text-slate-900 dark:text-white">{formatVND(snap.liquidity.cashTotal)}</strong>
             </div>
             <div className="flex sm:flex-col justify-between gap-1">
@@ -105,14 +106,56 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
               <strong className="money-mask tabular-nums text-rose-600 dark:text-rose-400">{formatVND(snap.liquidity.dueSoonTotal)}</strong>
             </div>
             <div className="flex sm:flex-col justify-between gap-1">
-              <span className="text-slate-500">Tiền mặt thực khả dụng</span>
-              <strong
-                className={`money-mask tabular-nums ${snap.liquidity.realSpendable < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}`}
-              >
-                {formatVND(snap.liquidity.realSpendable)}
+              <span className="text-slate-500">Lương & sổ về trước hạn thẻ</span>
+              <strong className="money-mask tabular-nums text-emerald-700 dark:text-emerald-300">
+                {formatVND(
+                  [...(src?.incomeOnTime || []), ...(src?.depositsMaturing || [])].reduce((s, x) => s + x.amount, 0)
+                )}
               </strong>
             </div>
           </div>
+          {src && (
+            <ul className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+              {src.incomeOnTime.map(x => (
+                <li key={'i' + x.name + x.date} className="flex justify-between gap-2">
+                  <span className="truncate">💰 {x.name} · dự kiến {dm(x.date)}</span>
+                  <span className="money-mask tabular-nums shrink-0">{formatVND(x.amount)}</span>
+                </li>
+              ))}
+              {src.depositsMaturing.map(x => (
+                <li key={'d' + x.name + x.date} className="flex justify-between gap-2">
+                  <span className="truncate">🏦 Sổ {x.name} · đáo hạn {dm(x.date)}</span>
+                  <span className="money-mask tabular-nums shrink-0">{formatVND(x.amount)}</span>
+                </li>
+              ))}
+              {src.incomeLate.map(x => (
+                <li key={'l' + x.name + x.date} className="flex justify-between gap-2 text-amber-700 dark:text-amber-300">
+                  <span className="truncate">⏳ {x.name} · lẽ ra về {dm(x.date)}, chưa thấy ghi</span>
+                  <span className="money-mask tabular-nums shrink-0">{formatVND(x.amount)}</span>
+                </li>
+              ))}
+              {src.depositsLocked.length > 0 && (
+                <li className="flex justify-between gap-2 text-slate-500">
+                  <span className="truncate">🔒 Sổ chưa đáo hạn (rút sớm mất lãi, chỉ dùng khi cần)</span>
+                  <span className="money-mask tabular-nums shrink-0">
+                    {formatVND(src.depositsLocked.reduce((s, x) => s + x.amount, 0))}
+                  </span>
+                </li>
+              )}
+              {!src.hasIncomeSchedule && (
+                <li className="text-slate-500 italic">
+                  Chưa khai báo lương trong Khoản định kỳ nên app chưa tính được lương sắp về.
+                </li>
+              )}
+            </ul>
+          )}
+          {snap.liquidity.shortDate && (
+            <p className={`text-[11px] font-semibold ${lv.text}`}>
+              Đến hạn thẻ {dm(snap.liquidity.shortDate)} còn thiếu{' '}
+              <span className="money-mask">{formatVND(snap.liquidity.shortAmount)}</span>
+              {snap.liquidity.level === 'warning' ? ' nếu lương chậm chưa về hoặc chưa rút sổ.' : ', kể cả khi rút hết tiết kiệm.'}
+            </p>
+          )}
           {snap.cards.length > 0 && (
             <ul className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
               {snap.cards.map(c => (

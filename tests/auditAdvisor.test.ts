@@ -122,3 +122,51 @@ test('Sữa cho bé không bị gom vào nhóm "Be"; so cùng số ngày kỳ tr
   assert.ok(h.score >= 0 && h.score <= 100);
   assert.equal(h.score, Math.round((h.criteria.reduce((s, c) => s + c.points, 0) / h.criteria.reduce((s, c) => s + c.max, 0)) * 100));
 });
+
+// Thói quen: ví ít tiền, dư thì gửi tiết kiệm, lương về gần hạn thẻ mới trả thẻ.
+function liquidityOf(opts: { recs?: any[]; deps?: any[] }) {
+  const records: Transaction[] = [
+    { id: 'c1', type: 'out', cat: 'mua_sam', amount: 10 * M, date: '2026-12-05', note: 'x', accountId: 'card', createdAt: 1 } as Transaction,
+  ];
+  const openings = { cash: { balance: 2 * M, date: '2026-11-30', setAt: 0 }, card: { balance: 0, date: '2026-11-30', setAt: 0 } };
+  setOpeningRegistry(openings);
+  const plus: any = {
+    txSplits: {}, refundLinks: {}, loanSettled: {}, openings, categoryCaps: DEFAULT_CATEGORY_CAPS, stmtOverrides: {}, deletedTxIds: {},
+    monthlyIncome: 40 * M, cardSelfLimits: {}, goalDepositLinks: {},
+    buffer: { midIncomeFromDay: 10, midIncomeToDay: 12, startDay: 25, dailyEssential: 100_000, fixedItems: [] },
+  };
+  const data: any = {
+    records, settings: {}, xfers: [], holds: [], assets: [], debts: [], goals: [],
+    accts: [{ id: 'cash', name: 'Tiền mặt', type: 'cash', balance: 2 * M }],
+    cards: [{ id: 'card', name: 'VIB', limit: 50 * M, currentBalance: 10 * M, statementDay: 15, dueDay: 10 }],
+    recs: opts.recs || [],
+    deps: opts.deps || [],
+  };
+  return buildAuditSnapshot({
+    data, plus, categoryMap: catMap,
+    range: { start: '2026-12-01', end: '2026-12-31', totalDays: 31, label: 'Tháng 12/2026', rangeLabel: '' },
+    todayStr: '2026-12-23',
+  }).liquidity;
+}
+const salary = (day: number) => ({ id: 'luong', type: 'in', name: 'Lương chồng', amount: 25 * M, cat: 'luong', cycle: 'monthly', dayOfMonth: day });
+
+test('Thanh khoản: ví ít tiền nhưng lương về trước hạn thẻ → An toàn', () => {
+  const l = liquidityOf({ recs: [salary(30)] });
+  assert.equal(l.dueSoonTotal, 10 * M);
+  assert.equal(l.level, 'safe');
+  assert.equal(l.sources.incomeOnTime[0].date, '2026-12-30');
+});
+
+test('Thanh khoản: lương quá ngày chưa về → Sát ngưỡng, chỉ ra hạn thẻ và số thiếu', () => {
+  const l = liquidityOf({ recs: [salary(20)] });
+  assert.equal(l.level, 'warning');
+  assert.equal(l.sources.incomeLate.length, 1);
+  assert.equal(l.shortAmount, 8 * M);
+});
+
+test('Thanh khoản: sổ đáo hạn trước hạn thẻ tính như tiền về; sổ chưa đáo hạn chỉ là dự phòng', () => {
+  const dep = (maturityDate: string) => ({ id: 'd', bank: 'TCB', amount: 20 * M, termMonths: 6, interestRate: 5, startDate: '2026-07-01', maturityDate });
+  assert.equal(liquidityOf({ deps: [dep('2027-01-05')] }).level, 'safe');
+  assert.equal(liquidityOf({ deps: [dep('2027-06-01')] }).level, 'warning');
+  assert.equal(liquidityOf({}).level, 'danger');
+});
