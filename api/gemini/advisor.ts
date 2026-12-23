@@ -69,7 +69,7 @@ export default async function handler(req: any, res: any) {
 Văn phong: thẳng thắn, sắc sảo, thực tế, đi thẳng vào SỐ LIỆU THẬT của người dùng (tên ví, tên thẻ, số tiền, ngày cụ thể). Không nói lý thuyết chung chung, không khuyên kiểu sách vở.
 QUY TẮC BẮT BUỘC:
 1. Mọi đánh giá chi tiêu dựa trên HỆ THỐNG 6 HŨ (NEC, PLAY, EDUC, GIVE, LTS, FFA) với ngân sách trần = Thu nhập định mức tháng × % từng hũ. KHÔNG dùng quy tắc 50/30/20.
-2. Giao dịch "Trung tính" (Cho vay / Mua hộ / Tạm ứng) KHÔNG phải chi tiêu gia đình — tách riêng, chỉ dùng để nhắc thu hồi.
+2. Giao dịch "Trung tính" (Cho vay / Mua hộ / Tạm ứng) KHÔNG phải chi tiêu gia đình — tách riêng. Khoản cần đòi CHỈ lấy từ pendingLoans[] (app đã ghép sẵn với các khoản thu nợ). TUYỆT ĐỐI không tự suy ra khoản chưa thu từ transactions[]: món có loanStatus "Đã thu lại" là đã thu xong. Nếu pendingLoans rỗng thì loansComment ghi ngắn "Không còn khoản cho vay/mua hộ nào cần đòi." và không nhắc tiền mua hộ chưa thu ở bất kỳ phần nào khác.
 3. Thanh khoản: so tiền mặt trong ví/tài khoản với dư nợ thẻ, đặc biệt sao kê sắp đến hạn. "Tiền mặt thực khả dụng" = Tiền mặt − Dư nợ thẻ.
 4. Số tiền viết dạng Việt Nam có dấu chấm (VD: 1.250.000đ). Ngày viết dd/mm.
 5. VÙNG ĐỆM AN TOÀN (buffer): khoản thu giữa tháng (khoảng 25–28 triệu) có thể về từ ngày midIncomeFrom đến bufferEnd (thường 10–12). Từ sau kỳ lương cuối tháng, ví giữ vùng đệm phải đủ: khoản cố định đến hạn trước bufferEnd (VD học phí ngày 10) + sao kê thẻ đến hạn + chi thiết yếu mỗi ngày đến hết bufferEnd. Nếu buffer.active và buffer.shortfall > 0 thì PHẢI cảnh báo trong phần thanh khoản và đưa 1 hành động bù vùng đệm vào kế hoạch.
@@ -88,12 +88,12 @@ Giải thích trường:
 - jars[]: từng hũ với budget (trần), spent (đã chi), remaining (còn lại, âm = vượt trần), usedPct.
 - liquidity: tiền mặt từng ví (cashAccounts), tổng dư nợ thẻ, realSpendable, dueSoonTotal = sao kê phải trả trong 35 ngày.
 - cards[]: dư nợ, số sao kê còn phải trả (statementDue), hạn trả (dueDate), selfLimit (hạn mức tự đặt).
-- pendingLoans[]: khoản Cho vay/Mua hộ chưa thấy bút toán Thu nợ.
+- pendingLoans[]: danh sách DUY NHẤT các khoản Cho vay/Mua hộ còn phải đòi (rỗng = đã thu hết).
 - leaks[]: nhóm giao dịch nhỏ (≤500k) tần suất cao trong kỳ.
 - savingsGoal: mục tiêu tiết kiệm tháng = ngân sách hũ LTS; alreadySaved = đã trích vào LTS; dự báo đạt/hụt (projectedGap > 0 = hụt).
 - buffer: vùng đệm chờ thu nhập giữa tháng (accountName, accountBalance, required, shortfall, bufferEnd, fixedItems, cardItems, essentialTotal).
 - savings: sổ tiết kiệm & quỹ mục tiêu.
-- transactions[]: toàn bộ giao dịch trong kỳ (jar = mã hũ, "Trung tính" hoặc "Thu").
+- transactions[]: toàn bộ giao dịch trong kỳ (jar = mã hũ, "Trung tính" hoặc "Thu"; loanStatus ở món Cho vay/Mua hộ cho biết đã thu lại chưa).
 
 Hãy lập BÁO CÁO KIỂM TOÁN TÀI CHÍNH CÁ NHÂN gồm 4 phần theo schema.`;
 
@@ -135,7 +135,7 @@ Hãy lập BÁO CÁO KIỂM TOÁN TÀI CHÍNH CÁ NHÂN gồm 4 phần theo sche
           issues: {
             type: Type.OBJECT,
             properties: {
-              loansComment: { type: Type.STRING, description: 'Nhắc các khoản cho vay/mua hộ cần đòi (rỗng nếu không có)' },
+              loansComment: { type: Type.STRING, description: 'Nhắc các khoản trong pendingLoans cần đòi; nếu pendingLoans rỗng thì ghi không còn khoản nào cần đòi' },
               leaksComment: { type: Type.STRING, description: 'Chỉ ra điểm rò rỉ tiền từ giao dịch lắt nhắt (rỗng nếu không có)' },
               otherFindings: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Tối đa 3 phát hiện bất thường khác' },
             },

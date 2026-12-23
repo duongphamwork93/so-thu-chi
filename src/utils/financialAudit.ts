@@ -66,6 +66,8 @@ export interface AuditSnapshot {
     type: 'Thu' | 'Chi';
     amount: number;
     source: string;
+    /** Chỉ có ở món Cho vay / Mua hộ: "Đã thu lại" hoặc "Chưa thu lại …đ" */
+    loanStatus?: string;
   }>;
 }
 
@@ -142,7 +144,9 @@ export function buildAuditSnapshot(params: {
 
   // 4) Khoản treo: cho vay / mua hộ chưa thấy thu nợ
   const norm = (s?: string) => removeVietnameseAccents(s || '').trim();
-  const pendingLoans: AuditSnapshot['pendingLoans'] = getPendingLoans(data, plus, todayStr).map(l => ({
+  const pendingTx = getPendingLoans(data, plus, todayStr);
+  const pendingAmountByTx = new Map(pendingTx.map(l => [l.txId, l.amount]));
+  const pendingLoans: AuditSnapshot['pendingLoans'] = pendingTx.map(l => ({
     title: [l.person, l.item].filter(Boolean).join(' · '),
     amount: l.amount,
     date: l.date,
@@ -209,6 +213,13 @@ export function buildAuditSnapshot(params: {
         type: (t.type === 'in' ? 'Thu' : 'Chi') as 'Thu' | 'Chi',
         amount: t.amount,
         source: sourceName(t.accountId),
+        // Món cho vay / mua hộ: ghi rõ đã thu lại hay chưa (cùng cách ghép với danh sách "chưa thu"),
+        // để AI không tự đoán từ giao dịch rồi nhắc đòi khoản đã thu
+        ...(t.type === 'out' && t.cat === 'cho_vay'
+          ? pendingAmountByTx.has(t.id)
+            ? { loanStatus: `Chưa thu lại ${pendingAmountByTx.get(t.id)}đ` }
+            : { loanStatus: 'Đã thu lại' }
+          : {}),
       };
     });
 
