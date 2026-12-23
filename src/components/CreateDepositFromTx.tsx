@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatVND, shiftMonthString } from '../utils/formatters';
 import { showToast } from '../utils/toast';
+import { detectBankBrand, detectBankBrands } from '../utils/bankBrand';
 
 const norm = (s: string) =>
   (s || '')
@@ -21,7 +22,7 @@ export const CreateDepositFromTx: React.FC<{ txId: string; amount: number; date:
   note,
   accountId,
 }) => {
-  const { data, addDeposit } = useFinance();
+  const { data, addDeposit, updateDeposit } = useFinance();
   const acc = data.accts.find(a => a.id === accountId);
   const accNoGuess = /:\s*(\d{8,})/.exec(note)?.[1] || /(\d{10,})/.exec(note)?.[1] || '';
   const last = useMemo(
@@ -36,7 +37,13 @@ export const CreateDepositFromTx: React.FC<{ txId: string; amount: number; date:
         (d.startDate === date && Math.round(d.amount) === Math.round(amount)) ||
         (d.note || '').includes(txId))
   );
-  const bankName = acc?.bankName || (acc && /tech/i.test(acc.name) ? 'Techcombank' : acc?.name) || 'Ngân hàng';
+  const sourceBank = acc?.bankName || (acc && /tech/i.test(acc.name) ? 'Techcombank' : acc?.name) || 'Ngân hàng';
+  // Ngân hàng của SỔ lấy từ ghi chú giao dịch (VD "Gửi sổ Vietcombank"), bỏ qua ngân hàng của tài khoản nguồn.
+  // Trước đây luôn lấy ngân hàng của tài khoản nguồn (Tech STK → "Techcombank") nên sổ VCB bị đặt tên Techcombank.
+  const sourceKey = detectBankBrand(acc?.bankName, acc?.name)?.key;
+  const noteBanks = detectBankBrands(note).filter(b => b.key !== sourceKey);
+  const noteBank = noteBanks.length === 1 ? noteBanks[0] : null;
+  const bankName = noteBank?.name || sourceBank;
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(`${bankName}${/linh hoat/.test(norm(note)) ? ' – Rút gốc linh hoạt' : ''}`);
   const [accNo, setAccNo] = useState(accNoGuess);
@@ -46,6 +53,28 @@ export const CreateDepositFromTx: React.FC<{ txId: string; amount: number; date:
   if (!(amount > 0) || !date) return null;
 
   if (existing) {
+    const depKey = detectBankBrand(existing.bank)?.key;
+    if (noteBank && depKey && depKey !== noteBank.key) {
+      return (
+        <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[12px] text-amber-900 dark:text-amber-200 space-y-2">
+          <p className="leading-snug">
+            ⚠️ Giao dịch ghi <strong>{noteBank.name}</strong> nhưng sổ tương ứng đang tên <strong>{existing.bank}</strong>
+            {existing.accountNumber ? ` (số ${existing.accountNumber})` : ''} · {formatVND(existing.amount)}. Thường do sổ được tạo với tên mặc
+            định theo tài khoản nguồn. Hãy xem giấy tờ/app ngân hàng: nếu sổ thật ở {noteBank.name} thì bấm đổi tên.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              updateDeposit(existing.id, { bank: noteBank.name });
+              showToast('success', `Đã đổi tên sổ thành ${noteBank.name}`, 'Số tiền, kỳ hạn, lãi suất giữ nguyên.');
+            }}
+            className="min-h-[36px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[12px] font-bold cursor-pointer"
+          >
+            Đổi tên sổ thành {noteBank.name}
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="p-3 rounded-2xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-900 text-[12px] font-semibold text-green-800 dark:text-green-300">
         🏦 Đã có sổ tiết kiệm tương ứng: {existing.bank}

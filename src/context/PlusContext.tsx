@@ -1,3 +1,4 @@
+import { markBackupDone } from '../utils/backupReminder';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { DEFAULT_CATEGORY_CAPS } from '../utils/categoryCaps';
@@ -188,6 +189,13 @@ export function normalizePlus(raw: unknown): PlusData {
     deletedTxIds: isObj(raw.deletedTxIds) ? { ...raw.deletedTxIds } : {},
     draftCleanupV1Applied: Boolean(raw.draftCleanupV1Applied),
     manualPrices: isObj(raw.manualPrices) ? { ...raw.manualPrices } : {},
+    priceUpdatedAt: isObj(raw.priceUpdatedAt)
+      ? (Object.fromEntries(
+          Object.entries(raw.priceUpdatedAt).filter(
+            ([, v]: [string, any]) => isObj(v) && Number(v.at) > 0 && (v.source === 'market' || v.source === 'manual')
+          )
+        ) as Record<string, { at: number; source: 'market' | 'manual' }>)
+      : {},
   };
 }
 
@@ -487,6 +495,7 @@ export const PlusProvider: React.FC<{ children: React.ReactNode }> = ({ children
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      markBackupDone();
     } catch (e) {
       console.error('Xuất sao lưu thất bại:', e);
     }

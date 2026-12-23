@@ -59,3 +59,10 @@ export function detectBankBrand(...texts: (string | undefined | null)[]): BankBr
   }
   return null;
 }
+
+/** Mọi ngân hàng/ví được nhắc tới trong một chuỗi (VD ghi chú "Tech STK gửi sổ Vietcombank" → TCB, VCB). */
+export function detectBankBrands(text: string | undefined | null): BankBrand[] {
+  if (!text) return [];
+  const s = normalize(text);
+  return BRANDS.filter(({ re }) => re.test(s)).map(b => b.brand);
+}

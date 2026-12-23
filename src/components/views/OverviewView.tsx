@@ -24,6 +24,7 @@ import {
   CreditCard,
   PiggyBank,
   Repeat,
+  Download,
 } from 'lucide-react';
 import { usePlus } from '../../context/PlusContext';
 import { JarBudgetCard } from '../overview/JarBudgetCard';
@@ -53,6 +54,7 @@ import {
 } from '../../utils/formatters';
 import { getCardStatementSummary } from '../../utils/creditCardStatement';
 import { buildAuditSnapshot } from '../../utils/financialAudit';
+import { BACKUP_REMIND_DAYS, daysSinceBackup } from '../../utils/backupReminder';
 
 interface OverviewViewProps {
   onNavigateTab: (tab: any) => void;
@@ -82,7 +84,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   initialSection = 'overview',
 }) => {
   const { data, currentMonth, recordRecurringNow, categoryMap } = useFinance();
-  const { isInPeriod, getRangeForMonth, periodRange, plus } = usePlus();
+  const { isInPeriod, getRangeForMonth, periodRange, plus, exportFullBackup } = usePlus();
   const reportRecords = useReportRecords();
   const [viewSection, setViewSection] = useState<'overview' | 'report'>(initialSection);
   const [reportModeIntent, setReportModeIntent] = useState<ReportMode>('member');
@@ -93,6 +95,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   // Khung "Cần chú ý ngay" mặc định thu gọn cho trang Tổng quan ngắn
   const [alertOpen, setAlertOpen] = useState(false);
   const [showFinDetail, setShowFinDetail] = useState(false);
+  const [, setBackupTick] = useState(0); // vẽ lại sau khi sao lưu để ẩn lời nhắc
   // Lịch mặc định chỉ hiện tuần có hôm nay; bấm để mở cả tháng
   const [calExpanded, setCalExpanded] = useState(false);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -349,7 +352,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   type AlertTask = {
     key: string;
     tone: 'red' | 'amber';
-    kind: 'card' | 'dep' | 'debt' | 'rec';
+    kind: 'card' | 'dep' | 'debt' | 'rec' | 'backup';
     title: string;
     meta: string;
     onClick: () => void;
@@ -413,6 +416,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           onClick: () => onOpenRecurring?.(),
         });
       });
+  }
+  {
+    // Nhắc sao lưu JSON định kỳ (mỗi 14 ngày, tính riêng trên máy này). Bấm = tải file sao lưu ngay.
+    const since = daysSinceBackup();
+    if (since === null || since >= BACKUP_REMIND_DAYS) {
+      alertTasks.push({
+        key: 'backup',
+        tone: 'amber',
+        kind: 'backup',
+        title: 'Sao lưu dữ liệu (JSON)',
+        meta: since === null ? 'Máy này · chưa sao lưu lần nào · bấm để tải file' : `Máy này · ${since} ngày chưa sao lưu · bấm để tải file`,
+        onClick: () => {
+          exportFullBackup();
+          setBackupTick(t => t + 1);
+        },
+      });
+    }
   }
   plus.categoryCaps.forEach(c => {
     const used = capSpent[c.id] || 0;
@@ -722,7 +742,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {alertTasks.length > 0 && (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
                   {(alertOpen ? alertTasks : alertTasks.slice(0, ALERT_TASKS_COLLAPSED)).map(t => {
-                    const Icon = t.kind === 'card' ? CreditCard : t.kind === 'dep' ? PiggyBank : t.kind === 'debt' ? HandCoins : Repeat;
+                    const Icon = t.kind === 'card' ? CreditCard : t.kind === 'dep' ? PiggyBank : t.kind === 'debt' ? HandCoins : t.kind === 'backup' ? Download : Repeat;
                     const toneText = t.tone === 'red' ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300';
                     return (
                       <button

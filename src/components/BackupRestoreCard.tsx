@@ -1,3 +1,4 @@
+import { BACKUP_REMIND_DAYS, daysSinceBackup, getLastBackupAt } from '../utils/backupReminder';
 import React, { useMemo, useRef, useState } from 'react';
 import { Download, FileInput, FileSpreadsheet, Upload } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
@@ -63,6 +64,17 @@ export const BackupRestoreCard: React.FC = () => {
         <p className="text-[11px] text-slate-400 mt-0.5">
           File JSON chứa toàn bộ sổ (kể cả kịch bản chia lương, hạn mức thẻ, quỹ mục tiêu). File Excel mở được bằng Excel / Google Sheets / Numbers.
         </p>
+        {(() => {
+          const at = getLastBackupAt();
+          const days = daysSinceBackup();
+          return (
+            <p className={`text-[11px] mt-1 font-semibold ${days === null || days >= BACKUP_REMIND_DAYS ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+              {at
+                ? `Sao lưu JSON gần nhất trên máy này: ${new Date(at).toLocaleDateString('vi-VN')} (${days} ngày trước). App nhắc lại sau ${BACKUP_REMIND_DAYS} ngày.`
+                : `Máy này chưa sao lưu JSON lần nào. Nên sao lưu ít nhất ${BACKUP_REMIND_DAYS} ngày một lần.`}
+            </p>
+          );
+        })()}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

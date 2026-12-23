@@ -140,6 +140,8 @@ export interface PlusData {
   draftCleanupV1Applied: boolean;
   /** Giá tự nhập tay theo mã: mã → { giá, ngày YYYY-MM-DD } — được giữ khi bấm cập nhật giá trong cùng ngày */
   manualPrices: Record<string, { price: number; date: string }>;
+  /** Thời điểm cập nhật giá gần nhất theo mã (VIẾT HOA): at = mili-giây, source = tự động (thị trường) / nhập tay */
+  priceUpdatedAt?: Record<string, { at: number; source: 'market' | 'manual' }>;
 }
 
 export interface BalanceCheckpoint {
