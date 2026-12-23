@@ -34,6 +34,16 @@ export interface WaterfallStep extends BufferItem {
 
 export interface IncomeBufferStatus {
   active: boolean;
+  /**
+   * Đã qua ngày muộn nhất khoản thu giữa tháng lẽ ra về (midIncomeToDay) mà chưa thấy ghi sổ:
+   * vẫn nhắc tiếp (vùng đệm tính thêm 7 ngày tới) cho đến khi bạn ghi khoản thu đó.
+   */
+  late: boolean;
+  /** Ngày muộn nhất khoản thu giữa tháng lẽ ra đã về (chỉ có khi late) */
+  expectedBy?: string;
+  /** Lương trả nhiều đợt: đã về bao nhiêu / còn thiếu bao nhiêu so với khoản thu định kỳ đã khai (chỉ khi biết số tiền) */
+  receivedSoFar?: number;
+  missing?: number;
   accountId?: string;
   accountName: string;
   accountBalance: number;
@@ -105,10 +115,44 @@ export function computeIncomeBuffer(params: {
   // Đang trong giai đoạn chờ thu nhập giữa tháng?
   const inLateMonth = d >= cfg.startDay;
   const inEarlyMonth = d <= cfg.midIncomeToDay;
-  const active = inLateMonth || inEarlyMonth;
+  let active = inLateMonth || inEarlyMonth;
   const [ey, em] = inLateMonth && !inEarlyMonth ? (m === 12 ? [y + 1, 1] : [y, m + 1]) : [y, m];
-  const bufferEnd = clampedDate(ey, em, cfg.midIncomeToDay);
+  let bufferEnd = clampedDate(ey, em, cfg.midIncomeToDay);
   const midIncomeFrom = clampedDate(ey, em, cfg.midIncomeFromDay);
+
+  // Qua ngày midIncomeToDay mà khoản thu giữa tháng (lương) chưa về → vẫn nhắc, không tự tắt
+  let late = false;
+  let expectedBy: string | undefined;
+  let receivedSoFar: number | undefined;
+  let missing: number | undefined;
+  if (!active) {
+    const midRecs = (data.recs || []).filter(
+      r => r.type === 'in' && r.amount > 0 && r.dayOfMonth >= cfg.midIncomeFromDay - 3 && r.dayOfMonth <= cfg.midIncomeToDay + 3
+    );
+    const from = addDays(midIncomeFrom, -3);
+    const incomes = data.records.filter(t => t.type === 'in' && !t.excludeFromReport && t.date >= from && t.date <= todayStr);
+    let received: boolean;
+    if (midRecs.length > 0) {
+      // Biết số lương (đã khai Khoản định kỳ): cộng mọi đợt cùng danh mục từ đầu đợt chờ → trả 2 đợt vẫn nhận ra còn thiếu
+      const expected = midRecs.reduce((sum, r) => sum + r.amount, 0);
+      const cats = new Set(midRecs.map(r => r.cat));
+      const got = incomes.filter(t => cats.has(t.cat)).reduce((sum, t) => sum + t.amount, 0);
+      received = got >= expected * 0.9;
+      if (!received && got > 0) {
+        receivedSoFar = got;
+        missing = expected - got;
+      }
+    } else {
+      // Chưa khai số lương: có khoản thu Lương (hoặc ≥ 30% thu nhập định mức) là coi như đã về
+      received = incomes.some(t => t.cat === 'luong' || (plus.monthlyIncome > 0 && t.amount >= plus.monthlyIncome * 0.3));
+    }
+    if (!received) {
+      active = true;
+      late = true;
+      expectedBy = bufferEnd;
+      bufferEnd = addDays(todayStr, 7);
+    }
+  }
   const days = Math.max(0, diffDays(todayStr, bufferEnd));
 
   const accountId = cfg.accountId && data.accts.some(a => a.id === cfg.accountId) ? cfg.accountId : defaultBufferAccountId(data);
@@ -189,6 +233,10 @@ export function computeIncomeBuffer(params: {
 
   return {
     active,
+    late,
+    expectedBy,
+    receivedSoFar,
+    missing,
     accountId,
     accountName: acct?.name || 'Ví thanh toán',
     accountBalance: balance,
