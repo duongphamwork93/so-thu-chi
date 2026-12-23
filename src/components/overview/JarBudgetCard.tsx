@@ -3,7 +3,8 @@ import { useReportRecords } from '../../hooks/useReportRecords';
 import { Gauge, HandCoins, Layers, PiggyBank, SlidersHorizontal } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
-import { computeJarStatuses, DEFAULT_JARS } from '../../utils/jars';
+import { computeJarStatuses, DEFAULT_JARS, JAR_META, JAR_ORDER, suggestJarRebalance } from '../../utils/jars';
+import { showToast } from '../../utils/toast';
 import { formatVND, formatVNDShort, getTodayDateString } from '../../utils/formatters';
 import { diffDays, latestPaydayDate } from '../../utils/period';
 import { periodTotals } from '../../utils/ledgerMath';
@@ -16,7 +17,7 @@ interface JarBudgetCardProps {
 }
 
 export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport }) => {
-  const { data, categoryMap } = useFinance();
+  const { data, categoryMap, updateSettings } = useFinance();
   const { plus, periodRange, paydayPlans } = usePlus();
   const reportRecords = useReportRecords();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -87,6 +88,14 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
 
   const variable = jars.filter(j => j.isVariable);
   const variableRemaining = variable.reduce((s, j) => s + j.remaining, 0);
+  // Số "còn được tiêu" phải khớp Ngân sách chi tổng: hũ còn tiền nhưng ngân sách chi đã hết thì cũng không tiêu thêm được
+  const spendableLeft = budgetBase > 0 ? Math.min(variableRemaining, overallLeft) : variableRemaining;
+  const rebalance = useMemo(
+    () => (jarGap !== 0 ? suggestJarRebalance(data.settings.jarTargets || DEFAULT_JARS, plus.monthlyIncome, budgetBase) : null),
+    [jarGap, data.settings.jarTargets, plus.monthlyIncome, budgetBase]
+  );
+  const rebalanceChanged =
+    rebalance && JAR_ORDER.some(k => rebalance.targets[k] !== (data.settings.jarTargets || DEFAULT_JARS)[k]);
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3.5">
@@ -149,11 +158,53 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
         </div>
       )}
       {jarGap !== 0 && (
-        <p className="px-0.5 text-[11px] text-amber-700 dark:text-amber-300">
-          ⚠️ Tổng hũ chi tiêu <span className="money-mask font-bold">{formatVNDShort(spendJarBudget)}</span>{' '}
-          {jarGap > 0 ? 'lớn hơn' : 'nhỏ hơn'} Ngân sách chi <span className="money-mask font-bold">{formatVNDShort(budgetBase)}</span> (lệch{' '}
-          <span className="money-mask">{formatVNDShort(Math.abs(jarGap))}</span>). Mức gốc là Ngân sách chi — chỉnh % hũ hoặc ngân sách cho khớp.
-        </p>
+        <div className="p-3 rounded-2xl border bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 space-y-2">
+          <p className="text-[11px] text-amber-800 dark:text-amber-200 leading-snug">
+            ⚠️ Tổng hũ chi tiêu <span className="money-mask font-bold">{formatVND(spendJarBudget)}</span>{' '}
+            {jarGap > 0 ? 'lớn hơn' : 'nhỏ hơn'} Ngân sách chi <span className="money-mask font-bold">{formatVND(budgetBase)}</span> (lệch{' '}
+            <span className="money-mask">{formatVND(Math.abs(jarGap))}</span>), vì % hũ tính trên thu nhập định mức{' '}
+            <span className="money-mask">{formatVNDShort(plus.monthlyIncome)}</span>. Mức gốc là Ngân sách chi.
+          </p>
+          {rebalance && rebalanceChanged && (
+            <>
+              <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-snug">
+                Gợi ý cân lại %:{' '}
+                {JAR_ORDER.filter(k => rebalance.targets[k] !== (data.settings.jarTargets || DEFAULT_JARS)[k])
+                  .map(k => `${JAR_META[k].code} ${(data.settings.jarTargets || DEFAULT_JARS)[k]}→${rebalance.targets[k]}%`)
+                  .join(' · ')}{' '}
+                → tổng hũ chi <span className="money-mask font-bold">{formatVNDShort(rebalance.spendTotal)}</span>
+                {rebalance.gap !== 0 && (
+                  <>
+                    {' '}(còn lệch <span className="money-mask">{formatVNDShort(Math.abs(rebalance.gap))}</span> vì % là số nguyên)
+                  </>
+                )}
+                . Hũ Tiết kiệm dài hạn (LTS) nhận phần chênh để tổng vẫn 100%.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateSettings({ jarTargets: rebalance.targets });
+                    showToast('success', 'Đã cân lại % 6 hũ', `Tổng hũ chi ${formatVND(rebalance.spendTotal)}`);
+                  }}
+                  className="min-h-[34px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Áp dụng % gợi ý
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateSettings({ budget: spendJarBudget });
+                    showToast('success', 'Đã đổi Ngân sách chi', formatVND(spendJarBudget));
+                  }}
+                  className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                >
+                  Hoặc đặt ngân sách chi = <span className="money-mask">{formatVNDShort(spendJarBudget)}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       )}
 
       <div className="grid grid-cols-2 gap-2">
@@ -191,15 +242,32 @@ export const JarBudgetCard: React.FC<JarBudgetCardProps> = ({ onOpenJarReport })
         </button>
       )}
 
-      <div className="flex items-center justify-between px-0.5 text-xs">
-        <span className="text-slate-500 dark:text-slate-400">Còn lại trong hũ (NEC + PLAY):</span>
-        <span
-          className={`money-mask font-extrabold tabular-nums ${
-            variableRemaining >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'
-          }`}
-        >
-          {formatVND(variableRemaining)}
-        </span>
+      <div className="px-0.5 text-xs space-y-0.5">
+        <div className="flex items-center justify-between">
+          <span className="text-slate-500 dark:text-slate-400">Còn được tiêu (hũ NEC + PLAY):</span>
+          <span
+            className={`money-mask font-extrabold tabular-nums ${
+              spendableLeft > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'
+            }`}
+          >
+            {formatVND(Math.max(0, spendableLeft))}
+          </span>
+        </div>
+        {budgetBase > 0 && variableRemaining > 0 && overallLeft < variableRemaining && (
+          <p className="text-[10.5px] text-slate-400 leading-snug">
+            Hũ NEC + PLAY còn <span className="money-mask">{formatVNDShort(variableRemaining)}</span> nhưng Ngân sách chi tổng{' '}
+            {overallLeft < 0 ? (
+              <>
+                đã vượt <span className="money-mask">{formatVNDShort(-overallLeft)}</span>
+              </>
+            ) : (
+              <>
+                chỉ còn <span className="money-mask">{formatVNDShort(overallLeft)}</span>
+              </>
+            )}{' '}
+            nên lấy số nhỏ hơn.
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-2">

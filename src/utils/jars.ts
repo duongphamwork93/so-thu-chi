@@ -147,3 +147,40 @@ export function computeJarStatuses(params: {
     };
   });
 }
+
+/** Hũ CHI TIÊU (so với Ngân sách chi). LTS / FFA là hũ để dành, không tính. */
+export const SPEND_JARS: JarKey[] = ['nec', 'play', 'educ', 'give'];
+
+export interface JarRebalance {
+  targets: JarTargets;
+  /** Tổng tiền các hũ chi tiêu sau khi cân lại */
+  spendTotal: number;
+  /** Còn lệch so với Ngân sách chi (do % là số nguyên) */
+  gap: number;
+}
+
+/**
+ * Gợi ý cân lại % 6 hũ để tổng hũ CHI TIÊU ≈ Ngân sách chi: giữ tỷ lệ giữa các hũ chi tiêu,
+ * phần % bớt ra (hoặc thêm vào) chuyển sang hũ Tiết kiệm dài hạn (LTS) để tổng vẫn 100%.
+ * Chỉ là gợi ý — app chỉ đổi khi bạn bấm Áp dụng.
+ */
+export function suggestJarRebalance(targets: JarTargets, monthlyIncome: number, spendBudget: number): JarRebalance | null {
+  if (!(monthlyIncome > 0) || !(spendBudget > 0)) return null;
+  const cur = SPEND_JARS.reduce((s, k) => s + (targets[k] ?? 0), 0);
+  if (cur <= 0) return null;
+  const want = Math.max(0, Math.min(100 - (targets.ffa ?? 0), Math.floor((spendBudget / monthlyIncome) * 100)));
+  // Chia `want` % theo tỷ lệ cũ, làm tròn kiểu phần dư lớn nhất để tổng đúng bằng `want`
+  const raw = SPEND_JARS.map(k => ({ k, v: ((targets[k] ?? 0) * want) / cur }));
+  const next: JarTargets = { ...targets };
+  raw.forEach(r => (next[r.k] = Math.floor(r.v)));
+  let left = want - raw.reduce((s, r) => s + Math.floor(r.v), 0);
+  [...raw].sort((a, b) => b.v - Math.floor(b.v) - (a.v - Math.floor(a.v))).forEach(r => {
+    if (left > 0) {
+      next[r.k] += 1;
+      left -= 1;
+    }
+  });
+  next.lts = 100 - SPEND_JARS.reduce((s, k) => s + next[k], 0) - (next.ffa ?? 0);
+  const spendTotal = SPEND_JARS.reduce((s, k) => s + Math.round((monthlyIncome * next[k]) / 100), 0);
+  return { targets: next, spendTotal, gap: spendTotal - spendBudget };
+}

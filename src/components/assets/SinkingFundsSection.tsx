@@ -6,7 +6,7 @@ import { SavingsGoal } from '../../types/finance';
 import { calculateDepositAccrued, formatVND, formatVNDShort, getTodayDateString } from '../../utils/formatters';
 import { countPaydaysBetween, diffDays } from '../../utils/period';
 import { GoalFundModal } from '../modals/GoalFundModal';
-import { computeFundStatuses } from '../../utils/funds';
+import { computeFundStatuses, planFundFeasibility } from '../../utils/funds';
 
 interface SinkingFundsSectionProps {
   onAddGoal: () => void;
@@ -26,6 +26,16 @@ export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddG
     () => computeFundStatuses(data, plus, paydayDays, todayStr),
     [data, plus, paydayDays, todayStr]
   );
+
+  // Khả năng tiết kiệm mỗi kỳ theo kế hoạch = (thu nhập định mức − Ngân sách chi) ÷ số kỳ lương mỗi tháng
+  const monthlySave = Math.max(0, (plus.monthlyIncome || 0) - (data.settings.budget || 0));
+  const perMonthPaydays = Math.max(1, paydayDays.length);
+  const feas = useMemo(
+    () => planFundFeasibility(funds, monthlySave / perMonthPaydays, perMonthPaydays, todayStr),
+    [funds, monthlySave, perMonthPaydays, todayStr]
+  );
+  const dmy = (d?: string) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
+  const my = (d?: string) => (d ? `${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
 
   const totalSaved = funds.reduce((s, f) => s + f.total, 0);
   const totalTarget = funds.reduce((s, f) => s + f.goal.targetAmount, 0);
@@ -62,6 +72,46 @@ export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddG
           <span>Quỹ mới</span>
         </button>
       </div>
+
+      {monthlySave > 0 && feas.rows.length > 0 && !feas.feasible && (
+        <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2 text-[11.5px] text-amber-900 dark:text-amber-100">
+          <p className="leading-snug">
+            ⚠️ Các quỹ cần trích tổng <strong className="money-mask">{formatVND(feas.totalPerPayday)}</strong>/kỳ lương, nhưng khả năng tiết kiệm theo
+            kế hoạch chỉ khoảng <strong className="money-mask">{formatVND(feas.capacityPerPayday)}</strong>/kỳ (thu định mức{' '}
+            <span className="money-mask">{formatVNDShort(plus.monthlyIncome)}</span> − ngân sách chi{' '}
+            <span className="money-mask">{formatVNDShort(data.settings.budget)}</span> = <span className="money-mask">{formatVNDShort(monthlySave)}</span>/tháng ÷{' '}
+            {perMonthPaydays} kỳ). Không thể kịp cả {feas.rows.length} quỹ.
+          </p>
+          <p className="font-bold">Gợi ý: ưu tiên quỹ có hạn gần trước</p>
+          <ol className="space-y-1.5 list-decimal pl-4">
+            {feas.rows.map(r => (
+              <li key={r.fund.goal.id} className="leading-snug">
+                <strong>{r.fund.goal.title}</strong> (hạn {dmy(r.fund.goal.targetDate)}):{' '}
+                {r.ok ? (
+                  <>
+                    đủ — trích <span className="money-mask">{formatVNDShort(r.fund.perPayday)}</span>/kỳ.
+                  </>
+                ) : (
+                  <>
+                    cần <span className="money-mask">{formatVNDShort(r.fund.perPayday)}</span>/kỳ, chỉ dành được{' '}
+                    <span className="money-mask">{formatVNDShort(r.alloc)}</span>/kỳ → giảm đích còn{' '}
+                    <span className="money-mask font-semibold">{formatVNDShort(Math.max(r.fund.total, r.reducedTarget || 0))}</span>
+                    {r.extendTo && (
+                      <>
+                        , hoặc giữ đích và giãn hạn đến khoảng <strong>{my(r.extendTo)}</strong>
+                      </>
+                    )}
+                    .
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
+          <p className="text-[10.5px] text-amber-800/80 dark:text-amber-200/80">
+            App chỉ gợi ý, không tự đổi quỹ. Muốn đổi thì bấm nút sửa (bút chì) ở từng quỹ.
+          </p>
+        </div>
+      )}
 
       {funds.length === 0 && (
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500">
