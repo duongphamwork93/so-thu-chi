@@ -28,10 +28,14 @@ import { buildAuditSnapshot } from '../../utils/financialAudit';
 
 export const AIAdvisorView: React.FC = () => {
   const { data, currentMonth, setCurrentMonth, addTransaction, allExpenseCategories, allIncomeCategories, categoryMap } = useFinance();
-  const { plus, periodRange } = usePlus();
+  const { plus, periodRange, getRangeForMonth } = usePlus();
+  const prevRange = React.useMemo(() => {
+    const [y, m] = currentMonth.split('-').map(Number);
+    return getRangeForMonth(m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`);
+  }, [currentMonth, getRangeForMonth]);
   const auditSnapshot = React.useMemo(
-    () => buildAuditSnapshot({ data, plus, categoryMap, range: periodRange, todayStr: getTodayDateString() }),
-    [data, plus, categoryMap, periodRange]
+    () => buildAuditSnapshot({ data, plus, categoryMap, range: periodRange, prevRange, todayStr: getTodayDateString() }),
+    [data, plus, categoryMap, periodRange, prevRange]
   );
 
   const beneficiariesList = React.useMemo(
@@ -46,6 +50,23 @@ export const AIAdvisorView: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [adviceResult, setAdviceResult] = useState<any | null>(null);
   const [adviceError, setAdviceError] = useState<string | null>(null);
+  // Dấu vân tay số liệu lúc AI nhận xét: số liệu đổi (thu nợ, thêm giao dịch, đổi tháng) → lời AI cũ không còn đúng
+  const snapshotSig = React.useMemo(
+    () =>
+      JSON.stringify([
+        auditSnapshot.period.start,
+        auditSnapshot.period.end,
+        auditSnapshot.totals,
+        auditSnapshot.pendingLoans.map(l => l.amount),
+        auditSnapshot.cards.map(c => [c.cycleSpent, c.statementDue]),
+        auditSnapshot.liquidity.cashTotal,
+      ]),
+    [auditSnapshot]
+  );
+  const [adviceSig, setAdviceSig] = useState<string | null>(null);
+  const adviceStale = Boolean(adviceResult) && adviceSig !== snapshotSig;
+  const adviceOtherPeriod =
+    adviceStale && adviceSig !== null && !adviceSig.startsWith(JSON.stringify([auditSnapshot.period.start, auditSnapshot.period.end]).slice(0, -1));
 
   // 2. Quick text state
   const [quickInput, setQuickInput] = useState<string>('');
@@ -88,6 +109,7 @@ export const AIAdvisorView: React.FC = () => {
       }
 
       setAdviceResult(json.data);
+      setAdviceSig(snapshotSig);
     } catch (err: any) {
       setAdviceError(err.message || 'Lỗi khi tạo lời khuyên tài chính');
     } finally {
@@ -293,7 +315,14 @@ export const AIAdvisorView: React.FC = () => {
             )}
           </div>
 
-          <AuditReport snap={auditSnapshot} ai={adviceResult} isLoading={isAnalyzing} />
+          {adviceStale && !adviceOtherPeriod && (
+            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2">
+              <AlertCircle size={15} className="shrink-0" />
+              <span>Số liệu trong sổ đã thay đổi sau lần kiểm toán trước. Lời nhận xét của AI có thể đã cũ, bấm "Kiểm toán lại" để cập nhật.</span>
+            </div>
+          )}
+          {/* Đổi sang tháng khác → ẩn lời AI của tháng cũ, tránh nhận xét lệch với số liệu đang xem */}
+          <AuditReport snap={auditSnapshot} ai={adviceOtherPeriod ? null : adviceResult} isLoading={isAnalyzing} />
         </div>
       )}
 

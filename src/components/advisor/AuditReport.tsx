@@ -4,13 +4,11 @@ import { AuditSnapshot } from '../../utils/financialAudit';
 import { formatVND, formatVNDShort } from '../../utils/formatters';
 
 export interface AuditAIResult {
-  healthScore?: number;
-  healthStatus?: string;
   headline?: string;
-  liquidity?: { level?: string; verdict?: string };
+  liquidity?: { verdict?: string };
   jars?: { verdict?: string; items?: Array<{ code: string; comment: string }> };
   issues?: { loansComment?: string; leaksComment?: string; otherFindings?: string[] };
-  savingsGate?: { progress?: string; gapAmount?: number; causes?: string[]; dailyCap?: number; freeze?: string[] };
+  savingsGate?: { progress?: string; causes?: string[]; freeze?: string[] };
   actionPlan?: Array<{ title: string; detail: string; amount?: number; deadline?: string }>;
 }
 
@@ -46,11 +44,14 @@ const AiNote: React.FC<{ text?: string; pending: boolean }> = ({ text, pending }
   );
 
 export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | null; isLoading: boolean }> = ({ snap, ai, isLoading }) => {
-  const level = (ai?.liquidity?.level as keyof typeof LEVEL_STYLE) || snap.liquidity.level;
-  const lv = LEVEL_STYLE[level] || LEVEL_STYLE[snap.liquidity.level];
+  // Mức thanh khoản, điểm, số hụt, hạn mức/ngày: LUÔN lấy số app tự tính — AI chỉ nhận xét bằng lời
+  const lv = LEVEL_STYLE[snap.liquidity.level];
   const jarComment = (code: string) => ai?.jars?.items?.find(i => i.code?.toUpperCase() === code)?.comment;
-  const score = typeof ai?.healthScore === 'number' ? Math.round(ai.healthScore) : null;
+  const score = snap.health?.score ?? null;
   const scoreColor = score === null ? '#94A3B8' : score >= 75 ? '#059669' : score >= 50 ? '#F59E0B' : '#E11D48';
+  const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const pctChange = (now: number, prev: number) => (prev > 0 ? Math.round(((now - prev) / prev) * 100) : null);
+  const hotCaps = (snap.capGroups || []).filter(c => c.pct >= 80 && c.cap > 0);
 
   return (
     <div className="space-y-3">
@@ -64,12 +65,31 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
             {score ?? '–'}
           </div>
           <div className="min-w-0">
-            <p className="text-base font-black text-slate-900 dark:text-white">
-              {ai?.healthStatus || (isLoading ? 'Đang chấm điểm…' : 'Chưa chấm điểm')}
-            </p>
-            {ai?.headline && <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-snug">{ai.headline}</p>}
+            <p className="text-base font-black text-slate-900 dark:text-white">{snap.health?.status || 'Chưa chấm điểm'}</p>
+            {ai?.headline ? (
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-snug">{ai.headline}</p>
+            ) : (
+              <p className="text-[11px] text-slate-500">App tự chấm theo các tiêu chí bên dưới.</p>
+            )}
           </div>
         </div>
+        {snap.health?.criteria?.length > 0 && (
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+            {snap.health.criteria.map(c => (
+              <li key={c.label} className="flex items-start justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                <span className="min-w-0">
+                  <span className="block font-semibold text-slate-800 dark:text-slate-100">{c.label}</span>
+                  <span className="text-slate-500">{c.note}</span>
+                </span>
+                <strong
+                  className={`tabular-nums shrink-0 ${c.points >= c.max ? 'text-emerald-600' : c.points > 0 ? 'text-amber-600' : 'text-rose-600'}`}
+                >
+                  {c.points}/{c.max}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div className={`p-3 rounded-2xl border ${lv.box} space-y-2`}>
           <p className={`text-xs font-bold flex items-center gap-1.5 ${lv.text}`}>
@@ -96,14 +116,31 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
           {snap.cards.length > 0 && (
             <ul className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
               {snap.cards.map(c => (
-                <li key={c.name} className="flex justify-between gap-2">
-                  <span className="truncate">
-                    💳 {c.name}
-                    {c.statementDue > 0 && ` · hạn ${c.dueDate.slice(8, 10)}/${c.dueDate.slice(5, 7)}`}
-                  </span>
-                  <span className="money-mask tabular-nums shrink-0">
-                    {c.statementDue > 0 ? `phải trả ${formatVND(c.statementDue)}` : `dư nợ ${formatVND(c.currentBalance)}`}
-                  </span>
+                <li key={c.name} className="space-y-0.5">
+                  <div className="flex justify-between gap-2">
+                    <span className="truncate">
+                      💳 {c.name}
+                      {c.statementDue > 0 && ` · hạn ${dm(c.dueDate)}`}
+                    </span>
+                    <span className="money-mask tabular-nums shrink-0">
+                      {c.statementDue > 0 ? `phải trả ${formatVND(c.statementDue)}` : `dư nợ ${formatVND(c.currentBalance)}`}
+                    </span>
+                  </div>
+                  {c.selfLimit > 0 && (
+                    <div
+                      className={`flex justify-between gap-2 pl-5 text-[10px] ${
+                        c.selfLimitStatus === 'over' ? 'text-rose-600' : c.selfLimitStatus === 'near' ? 'text-amber-600' : 'text-slate-500'
+                      }`}
+                    >
+                      <span>
+                        Đã quẹt kỳ {dm(c.cycleFrom)}–{dm(c.cycleTo)}
+                      </span>
+                      <span className="money-mask tabular-nums shrink-0">
+                        {formatVND(c.cycleSpent)} / trần {formatVND(c.selfLimit)}
+                        {c.selfLimitStatus === 'over' ? ' · vượt' : ''}
+                      </span>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -139,6 +176,39 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
           Trần theo <span className="money-mask font-semibold">{formatVNDShort(snap.monthlyIncome)}</span>/tháng · đã qua{' '}
           {snap.period.elapsedPct}% thời gian kỳ ({snap.period.label})
         </p>
+        {(snap.budget?.limit > 0 || snap.compare) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            {snap.budget?.limit > 0 && (
+              <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50">
+                <span className="text-slate-500 block">Ngân sách chi tháng</span>
+                <strong className="money-mask tabular-nums text-slate-900 dark:text-white">
+                  {formatVND(snap.budget.spent)} / {formatVND(snap.budget.limit)}
+                </strong>
+                <span className={`block text-[11px] money-mask ${snap.budget.projected > snap.budget.limit ? 'text-rose-600' : 'text-slate-500'}`}>
+                  Giữ tốc độ này, cả kỳ ≈ {formatVND(snap.budget.projected)}
+                </span>
+              </div>
+            )}
+            {snap.compare && snap.compare.prevExpense > 0 && (
+              <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50">
+                <span className="text-slate-500 block">
+                  So với {snap.compare.days} ngày đầu {snap.compare.label.toLowerCase()}
+                </span>
+                <strong className="money-mask tabular-nums text-slate-900 dark:text-white">
+                  {formatVND(snap.compare.expense)} so với {formatVND(snap.compare.prevExpense)}
+                </strong>
+                {(() => {
+                  const p = pctChange(snap.compare.expense, snap.compare.prevExpense);
+                  return p === null ? null : (
+                    <span className={`block text-[11px] ${p > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                      {p > 0 ? `Chi nhiều hơn ${p}%` : p < 0 ? `Chi ít hơn ${-p}%` : 'Ngang nhau'}
+                    </span>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        )}
         <div className="space-y-2">
           {snap.jars.map(j => {
             const over = j.remaining < 0;
@@ -183,6 +253,21 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
             );
           })}
         </div>
+        {hotCaps.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Nhóm chi vượt / sắp chạm trần</p>
+            <ul className="space-y-1">
+              {hotCaps.slice(0, 5).map(c => (
+                <li key={c.name} className="flex justify-between gap-2 text-xs p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                  <span className="min-w-0 font-semibold text-slate-800 dark:text-slate-100 leading-snug">{c.name}</span>
+                  <span className={`money-mask tabular-nums shrink-0 ${c.left < 0 ? 'text-rose-600' : 'text-amber-600'}`}>
+                    {formatVND(c.spent)} / {formatVND(c.cap)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {snap.totals.neutral > 0 && (
           <p className="text-[11px] text-slate-500">
             Đã tách riêng <strong className="money-mask">{formatVND(snap.totals.neutral)}</strong> giao dịch Trung tính (Cho vay / Mua hộ) — không tính vào 6 hũ.
@@ -252,7 +337,7 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
         <Card step={4} title="Gác Cổng Mục Tiêu Tiết Kiệm" icon={<PiggyBank size={16} className="text-indigo-600 shrink-0" />}>
           {(() => {
             const g = snap.savingsGoal;
-            const gap = typeof ai?.savingsGate?.gapAmount === 'number' ? ai.savingsGate.gapAmount : g.projectedGap;
+            const gap = g.projectedGap;
             const okGoal = gap <= 0;
             return (
               <>
@@ -300,9 +385,9 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
                     )}
                     <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60">
                       <strong className="text-rose-700 dark:text-rose-300">3. Mệnh lệnh cắt giảm đến cuối kỳ:</strong>
-                      {typeof ai.savingsGate.dailyCap === 'number' && ai.savingsGate.dailyCap > 0 && (
+                      {g.dailyCapToHitTarget > 0 && (
                         <p className="mt-1 text-slate-700 dark:text-slate-200">
-                          Chi tối đa <strong className="money-mask">{formatVND(ai.savingsGate.dailyCap)}/ngày</strong>
+                          Chi tối đa <strong className="money-mask">{formatVND(g.dailyCapToHitTarget)}/ngày</strong>
                         </p>
                       )}
                       {ai.savingsGate.freeze && ai.savingsGate.freeze.length > 0 && (
