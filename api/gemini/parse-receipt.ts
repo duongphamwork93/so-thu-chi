@@ -1,3 +1,4 @@
+import { verifyRequestUser } from '../_auth.js';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -186,7 +187,7 @@ export default async function handler(req: any, res: any) {
   // Enable CORS for Vercel
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -195,6 +196,10 @@ export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  // Chỉ người đã đăng nhập app mới được dùng AI (chặn người lạ dùng hết hạn mức)
+  const who = await verifyRequestUser(req);
+  if (!who.ok) return res.status(who.status).json({ error: who.error });
 
   try {
     const { imageBase64, mimeType, rawText, todayDate, categories } = req.body || {};

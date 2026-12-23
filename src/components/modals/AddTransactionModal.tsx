@@ -41,6 +41,7 @@ import { parseQuickText } from '../../utils/quickParse';
 import { evaluateSpendNotices } from '../../utils/spendGuard';
 import { showToast } from '../../utils/toast';
 import { computeFx, DEFAULT_FX_FEE_RATE, DEFAULT_USD_RATE, fmtPct, fmtRate, fmtUsd, parseRate, parseUsd } from '../../utils/fx';
+import { aiFetch } from '../../utils/aiFetch';
 
 interface AddTransactionModalProps {
   isOpen: boolean;
@@ -285,7 +286,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setIsParsingQuick(true);
 
     try {
-      const res = await fetch('/api/gemini/quick-text', {
+      const res = await aiFetch('/api/gemini/quick-text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
