@@ -76,7 +76,9 @@ export const HoldingsGrouped: React.FC<{
   onDelete: (h: InvestmentHolding) => void;
   /** Đặt giá thị trường hôm nay cho mọi lần mua của 1 mã */
   onSetPrice: (ids: string[], price: number) => void;
-}> = ({ holds, onEdit, onDelete, onSetPrice }) => {
+  /** Thời điểm cập nhật giá gần nhất theo mã */
+  priceTimes?: Record<string, { at: number; source: 'market' | 'manual' }>;
+}> = ({ holds, onEdit, onDelete, onSetPrice, priceTimes }) => {
   const [priceEdit, setPriceEdit] = useState<{ code: string; value: string } | null>(null);
   const sections = useMemo(() => {
     const byType = new Map<string, InvestmentHolding[]>();
@@ -146,6 +148,21 @@ export const HoldingsGrouped: React.FC<{
                             <Pencil size={11} className="text-emerald-600" />
                           </button>
                         </p>
+                        {(() => {
+                          const pt = priceTimes?.[g.code];
+                          if (!pt)
+                            return <p className="text-[10.5px] text-slate-400">Chưa rõ giá cập nhật lúc nào — bấm Cập nhật giá hoặc sửa giá</p>;
+                          const d = new Date(pt.at);
+                          const ageH = (Date.now() - pt.at) / 3_600_000;
+                          return (
+                            <p className={`text-[10.5px] ${ageH > 48 ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-slate-400'}`}>
+                              Giá cập nhật {d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}{' '}
+                              {d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })} ·{' '}
+                              {pt.source === 'market' ? 'tự động' : 'bạn nhập tay'}
+                              {ageH > 48 ? ' · đã cũ' : ''}
+                            </p>
+                          );
+                        })()}
                       </div>
                       <div className="text-right shrink-0">
                         <p className="money-mask text-[13px] font-extrabold tabular-nums text-slate-900 dark:text-white">{formatVND(g.t.value)}</p>

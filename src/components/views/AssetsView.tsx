@@ -139,7 +139,16 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   const [marketReport, setMarketReport] = useState<
     { code: string; name: string; found: boolean; manual?: boolean; oldPrice: number; newPrice: number; note: string }[] | null
   >(null);
-  const [lastMarketTime, setLastMarketTime] = useState<string | null>(null);
+  const [lastMarketTimeSession, setLastMarketTime] = useState<string | null>(null);
+  // Lần cập nhật giá thị trường gần nhất (lưu cùng dữ liệu, không mất khi tải lại trang)
+  const lastMarketTime = useMemo(() => {
+    const ats = Object.values(plus.priceUpdatedAt || {})
+      .filter(v => v.source === 'market')
+      .map(v => v.at);
+    if (ats.length === 0) return lastMarketTimeSession;
+    const d = new Date(Math.max(...ats));
+    return `${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`;
+  }, [plus.priceUpdatedAt, lastMarketTimeSession]);
 
   // Breakdown calculations
   const breakdown = calculateNetWorthBreakdown(viewData, plus, refDate);
@@ -199,6 +208,16 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
           report.push({ code: h.code, name: h.name, found: true, oldPrice: h.currentPrice, newPrice: price, note });
         });
         if (changes.length) updateHoldingsPrices(changes);
+        // Lưu thời điểm có giá thị trường cho từng mã tìm được (kể cả giá không đổi) → hiện "cập nhật lúc …"
+        const stamp = Date.now();
+        const foundCodes = report.filter(r => r.found && !r.manual).map(r => r.code.toUpperCase());
+        if (foundCodes.length)
+          updatePlus(prev => ({
+            priceUpdatedAt: {
+              ...(prev.priceUpdatedAt || {}),
+              ...Object.fromEntries(foundCodes.map(c => [c, { at: stamp, source: 'market' as const }])),
+            },
+          }));
         setMarketReport(report);
         const timeStr = json.updatedAt || new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
         setLastMarketTime(timeStr);
@@ -828,6 +847,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
           ) : (
             <HoldingsGrouped
               holds={data.holds}
+              priceTimes={plus.priceUpdatedAt}
               onEdit={h => handleEditAsset('holding', h)}
               onDelete={h => {
                 if (confirm(`Bạn có chắc chắn muốn xóa ${h.code} (${h.name})?`)) deleteHolding(h.id);
@@ -835,7 +855,11 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               onSetPrice={(ids, price) => {
                 updateHoldingsPrices(ids.map(id => ({ id, currentPrice: price })));
                 const code = data.holds.find(h => h.id === ids[0])?.code.toUpperCase();
-                if (code) updatePlus(prev => ({ manualPrices: { ...prev.manualPrices, [code]: { price, date: todayIso() } } }));
+                if (code)
+                  updatePlus(prev => ({
+                    manualPrices: { ...prev.manualPrices, [code]: { price, date: todayIso() } },
+                    priceUpdatedAt: { ...(prev.priceUpdatedAt || {}), [code]: { at: Date.now(), source: 'manual' } },
+                  }));
                 showToast('success', `Đã cập nhật giá ${formatVND(price)}`, `Áp dụng cho ${ids.length} lần mua`);
               }}
             />
