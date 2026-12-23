@@ -130,7 +130,8 @@ export const SinkingFundsSection: React.FC<SinkingFundsSectionProps> = ({ onAddG
                   {f.perPayday > 0 ? (
                     <>
                       Cần trích thêm <strong className="money-mask">{formatVND(f.perPayday)}</strong> / kỳ lương ({f.paydaysLeft} kỳ
-                      còn lại) để đạt mục tiêu.
+                      còn lại trước ngày đích: {f.paydayDates.map(d => `${d.slice(8, 10)}/${d.slice(5, 7)}`).join(', ')}) để đạt
+                      mục tiêu.
                     </>
                   ) : f.hasDate && f.missing > 0 ? (
                     <>

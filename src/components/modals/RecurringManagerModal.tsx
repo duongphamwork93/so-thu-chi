@@ -10,6 +10,7 @@ import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberForma
 import { showToast } from '../../utils/toast';
 import { usePlus } from '../../context/PlusContext';
 import { computeFx, DEFAULT_FX_FEE_RATE, DEFAULT_USD_RATE, fmtPct, fmtRate, fmtUsd, parseRate, parseUsd } from '../../utils/fx';
+import { recurringLinkKey, recurringMatchState, RecurringMatchState } from '../../utils/recurringMatch';
 
 interface RecurringManagerModalProps {
   isOpen: boolean;
@@ -75,9 +76,15 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
     .filter(r => r.autoRecord !== false && r.type === 'out')
     .reduce((s, r) => s + (r.amount || 0), 0);
 
-  const statusOf = (rec: RecurringItem) => {
+  const statusOf = (rec: RecurringItem): { tone: string; text: string; match?: RecurringMatchState } => {
     const due = recurringDueDate(rec.dayOfMonth, monthKey);
     if (recordIds.has(recurringTxId(rec.id, monthKey))) return { tone: 'done', text: `Đã ghi sổ tháng này` };
+    // Bạn đã tự ghi tay (đã xác nhận) hoặc có giao dịch giống → app KHÔNG tự ghi thêm, hỏi bạn xác nhận
+    const match = recurringMatchState(rec, monthKey, data.records, plus.recurringLinks);
+    if (match.kind === 'linked')
+      return { tone: 'done', text: `Đã ghi tay ngày ${shortDate(match.tx.date)} (đã liên kết)`, match };
+    if (match.kind === 'candidate' && rec.autoRecord !== false)
+      return { tone: 'ask', text: 'Có giao dịch giống — đã ghi rồi?', match };
     if (rec.autoRecord === false) return { tone: 'paused', text: 'Đang tạm dừng' };
     if ((rec.lastRecorded || '').slice(0, 7) >= monthKey) return { tone: 'skip', text: 'Tháng này bỏ qua · tự ghi từ tháng sau' };
     if (due <= todayStr) return { tone: 'pending', text: 'Đến hạn — sẽ tự ghi' };
@@ -183,6 +190,14 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
     setDraft(null);
   };
 
+  /** Bạn xác nhận giao dịch tự ghi chính là khoản định kỳ tháng này → liên kết, không ghi thêm */
+  const confirmLink = (rec: RecurringItem, txId: string) => {
+    updatePlus(prev => ({ recurringLinks: { ...(prev.recurringLinks || {}), [recurringLinkKey(rec.id, monthKey)]: txId } }));
+    // Đánh dấu cả trên khoản định kỳ (đồng bộ đám mây) để máy khác cũng không tự ghi tháng này
+    updateRecurring(rec.id, { lastRecorded: monthKey });
+    showToast('success', `Đã liên kết "${rec.name}" với giao dịch bạn tự ghi`, 'Tháng này app không tự ghi thêm.');
+  };
+
   const postNow = (rec: RecurringItem) => {
     const posted = postRecurring({ recIds: [rec.id], force: true });
     if (posted.length > 0) showToast('success', `Đã ghi sổ: ${rec.name} ${formatVND(rec.amount)}`, `Vào ${sourceName(rec.accountId)}`);
@@ -252,7 +267,7 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
             {recs.map(rec => {
               const st = statusOf(rec);
               const active = rec.autoRecord !== false;
-              const canPostNow = st.tone !== 'done';
+              const canPostNow = st.tone !== 'done' && st.tone !== 'ask';
               return (
                 <div
                   key={rec.id}
@@ -290,10 +305,45 @@ export const RecurringManagerModal: React.FC<RecurringManagerModalProps> = ({ is
                     </span>
                   </div>
 
+                  {st.match?.kind === 'candidate' && (() => {
+                    const m = st.match as Extract<RecurringMatchState, { kind: 'candidate' }>;
+                    const tx = m.tx;
+                    const sameAcc = tx.accountId && tx.accountId === rec.accountId;
+                    return (
+                      <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 space-y-2">
+                        <p className="text-[11.5px] text-sky-900 dark:text-sky-200 leading-snug">
+                          Ngày {shortDate(tx.date)} đã có giao dịch <strong>“{tx.note || categoryMap[tx.cat]?.shortName || tx.cat}”</strong>{' '}
+                          <span className="money-mask font-bold">{formatVND(tx.amount)}</span>
+                          {sameAcc ? ' cùng tài khoản' : ` · ${sourceName(tx.accountId)}`}. Đây có phải khoản {rec.name} tháng này không?
+                          App sẽ không tự ghi thêm cho đến khi bạn trả lời.
+                          {m.count > 1 ? ` (còn ${m.count - 1} giao dịch giống khác)` : ''}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => confirmLink(rec, tx.id)}
+                            className="min-h-[36px] px-3 rounded-xl bg-sky-600 text-white text-[11.5px] font-bold cursor-pointer"
+                          >
+                            Đúng, đã ghi rồi — liên kết
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => postNow(rec)}
+                            className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11.5px] font-bold cursor-pointer"
+                          >
+                            Không phải — ghi khoản định kỳ
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                        st.tone === 'done'
+                        st.tone === 'ask'
+                          ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+                          : st.tone === 'done'
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                           : st.tone === 'pending'
                           ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'

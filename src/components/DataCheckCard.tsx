@@ -46,7 +46,7 @@ const Row: React.FC<{ c: CheckItem }> = ({ c }) => {
 
 /** Cài đặt → "Kiểm tra số liệu": đối chiếu tự động mục C (CLAUDE.md). Chỉ đọc, không sửa dữ liệu. */
 export const DataCheckCard: React.FC = () => {
-  const { data, categoryMap } = useFinance();
+  const { data, categoryMap, markExcludedFromReport } = useFinance();
   const { plus, periodRange } = usePlus();
   const [run, setRun] = useState(false);
   const res = useMemo(
@@ -173,7 +173,11 @@ export const DataCheckCard: React.FC = () => {
           {res.cashbackAsIncome.length > 0 && (
             <section>
               <p className="font-bold text-amber-700 dark:text-amber-300">
-                Cashback về thẻ đang tính là THU NHẬP (dữ liệu cũ — chờ bạn quyết, app chưa đổi)
+                Cashback về thẻ đang tính là THU NHẬP (khoản cũ — app không tự đổi)
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                Từ nay hoàn tiền về thẻ ghi mới mặc định không tính là thu. Khoản cũ dưới đây: bấm “Không tính là thu” nếu
+                bạn đồng ý. Dư nợ thẻ và số dư không đổi, chỉ tổng Thu giảm đúng số đó.
               </p>
               <ul className="text-[11px] space-y-0.5">
                 {res.cashbackAsIncome.map(c => (
@@ -181,7 +185,16 @@ export const DataCheckCard: React.FC = () => {
                     <span className="truncate">
                       {dm(c.date)} · {c.account} · {c.note}
                     </span>
-                    <span className="money-mask tabular-nums shrink-0">{formatVND(c.amount)}</span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      <span className="money-mask tabular-nums">{formatVND(c.amount)}</span>
+                      <button
+                        type="button"
+                        onClick={() => markExcludedFromReport([c.id])}
+                        className="px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10.5px] font-bold cursor-pointer"
+                      >
+                        Không tính là thu
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>

@@ -119,6 +119,11 @@ export interface PlusData {
   vibStmtShift1511V1?: boolean;
   /** Khoản định kỳ tính bằng ngoại tệ: recId → {amountUsd, exchangeRate, fxFeeRate} */
   recurringFx: Record<string, import('../utils/fx').FxConfig>;
+  /**
+   * Khoản định kỳ đã được bạn xác nhận là "đã ghi tay rồi": `${recId}:${YYYY-MM}` → id giao dịch bạn tự ghi.
+   * Có liên kết thì app không tự ghi thêm khoản đó trong tháng (chống trùng).
+   */
+  recurringLinks?: Record<string, string>;
   /** Tỷ giá USD dùng gần nhất (gợi ý khi nhập tay khoản ngoại tệ) */
   fxLastRate?: number;
   /** Phương án cân bằng: chi 26tr, tiết kiệm 46% */

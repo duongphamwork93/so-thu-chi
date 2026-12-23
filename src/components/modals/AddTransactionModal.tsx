@@ -97,6 +97,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [counterparty, setCounterparty] = useState<string>('');
   const [location, setLocation] = useState<string>('');
   const [excludeFromReport, setExcludeFromReport] = useState<boolean>(false);
+  /** Bạn đã tự bật/tắt ô "Không tính vào báo cáo" → không tự đổi theo loại giao dịch nữa */
+  const [excludeTouched, setExcludeTouched] = useState<boolean>(false);
+
+  // Hoàn tiền / cashback về THẺ tín dụng: chỉ giảm dư nợ thẻ, mặc định KHÔNG tính là thu (bạn vẫn bỏ chọn được)
+  const isCardCashback = type === 'in' && selectedCat === 'hoan_tien' && data.cards.some(c => c.id === selectedAccount);
+  const excludeEffective = excludeTouched ? excludeFromReport : excludeFromReport || isCardCashback;
 
   // Category search & section filter
   const [catSearch, setCatSearch] = useState<string>('');
@@ -126,6 +132,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setCounterparty(prefilledData.counterparty || '');
       setLocation(prefilledData.location || '');
       setExcludeFromReport(false);
+      setExcludeTouched(false);
       setShowDetails(Boolean(prefilledData.tripName || prefilledData.counterparty || prefilledData.location));
       if (prefilledData.accountId) {
         setSelectedAccount(prefilledData.accountId);
@@ -151,6 +158,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setCounterparty('');
     setLocation('');
     setExcludeFromReport(false);
+    setExcludeTouched(false);
     setShowDetails(false);
     setDate(initialDate || getTodayDateString());
 
@@ -391,7 +399,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       tripName: cleanTrip,
       counterparty: cleanContact,
       location: cleanLocation,
-      excludeFromReport: excludeFromReport || undefined,
+      // false rõ ràng khi bạn bỏ chọn cho hoàn tiền thẻ → không bị mặc định ghi đè
+      excludeFromReport: excludeEffective ? true : isCardCashback ? false : undefined,
     };
     // Tính cảnh báo dựa trên dữ liệu TRƯỚC khi lưu
     const notices = evaluateSpendNotices({
@@ -907,6 +916,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
           </div>
 
+          {isCardCashback && (
+            <p className="px-3 py-2 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200/70 dark:border-pink-900/60 text-[11px] text-pink-800 dark:text-pink-200 leading-snug">
+              {excludeEffective
+                ? 'Hoàn tiền về thẻ: chỉ giảm dư nợ thẻ, KHÔNG tính là thu nhập (mặc định). Muốn tính là thu thì bỏ chọn “Không tính vào báo cáo” ở Thêm chi tiết.'
+                : 'Hoàn tiền về thẻ này đang được tính là THU NHẬP theo lựa chọn của bạn.'}
+            </p>
+          )}
+
           {/* Collapsible Extended Details (MISA "Thêm chi tiết") */}
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden">
             <button
@@ -1021,8 +1038,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </div>
                   <input
                     type="checkbox"
-                    checked={excludeFromReport}
-                    onChange={e => setExcludeFromReport(e.target.checked)}
+                    checked={excludeEffective}
+                    onChange={e => {
+                      setExcludeTouched(true);
+                      setExcludeFromReport(e.target.checked);
+                    }}
                     className="w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0"
                   />
                 </label>

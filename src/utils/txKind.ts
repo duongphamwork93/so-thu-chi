@@ -9,3 +9,9 @@ export const spendAmount = (t: Pick<Transaction, 'type' | 'amount'>) =>
 
 /** Tiền vào ví (thu hoặc hoàn tiền) → cộng số dư; với thẻ tín dụng → giảm dư nợ. */
 export const isInflow = (t: Pick<Transaction, 'type'>) => t.type !== 'out';
+
+/** Hoàn tiền / cashback ghi là khoản THU vào thẻ tín dụng (danh mục Hoàn tiền) */
+export function isCardCashback(tx: Pick<import('../types/finance').Transaction, 'type' | 'cat' | 'accountId'>, cards: { id: string }[]): boolean {
+  return tx.type === 'in' && tx.cat === 'hoan_tien' && Boolean(tx.accountId) && cards.some(c => c.id === tx.accountId);
+}
+
