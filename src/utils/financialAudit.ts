@@ -57,10 +57,13 @@ export interface AuditSnapshot {
     level: 'safe' | 'warning' | 'danger';
   };
   cards: Array<{
+    id: string;
     name: string;
     /** Tổng dư nợ (gồm cả sao kê kỳ trước chưa trả) — KHÔNG dùng để so với trần tự đặt */
     currentBalance: number;
     statementDue: number;
+    /** Chi mới sau ngày sao kê (kỳ sau) */
+    newCharges: number;
     dueDate: string;
     daysUntilDue: number;
     /** Trần quẹt tự đặt cho MỖI KỲ SAO KÊ (0 = chưa đặt) */
@@ -159,9 +162,12 @@ export function buildAuditSnapshot(params: {
   const cards = data.cards.map(c => {
     const st = getCardStatementSummary(c, data.records, todayStr, plus.stmtOverrides);
     return {
+      id: c.id,
       name: c.name,
       currentBalance: c.currentBalance,
       statementDue: st.remainingDue,
+      /** Chi mới sau ngày sao kê: thuộc kỳ sau, KHÔNG phải trả đợt này (statementDue + newCharges = dư nợ) */
+      newCharges: st.postStatementSpending,
       dueDate: st.dueDate,
       daysUntilDue: st.daysUntilDue,
       selfLimit: (plus.cardSelfLimits || {})[c.id] || 0,

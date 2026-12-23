@@ -177,6 +177,9 @@ export function normalizePlus(raw: unknown): PlusData {
     cardLimitVib95Applied: Boolean(raw.cardLimitVib95Applied),
     vibStmtShift1511V1: Boolean(raw.vibStmtShift1511V1),
     recurringFx: normalizeFxMap(raw.recurringFx),
+    recurringLinks: isObj(raw.recurringLinks)
+      ? Object.fromEntries(Object.entries(raw.recurringLinks).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+      : {},
     fxLastRate: Number(raw.fxLastRate) > 0 ? Number(raw.fxLastRate) : undefined,
     familyPlanV5Applied: Boolean(raw.familyPlanV5Applied),
     cardLimitsV3Applied: Boolean(raw.cardLimitsV3Applied),

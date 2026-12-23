@@ -30,6 +30,7 @@ import {
 } from '../types/finance';
 import { formatVND, getCurrentMonthString, getTodayDateString, shiftMonthString } from '../utils/formatters';
 import { findManualPayment } from '../utils/recurringMatch';
+import { isCardCashback } from '../utils/txKind';
 import {
   cardActivityAfter,
   computeStatementSnapshot,
@@ -829,6 +830,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...tx,
       // Trả nợ thẻ / trả góp: chỉ là dòng tiền, khoản chi thật đã tính lúc quẹt → mặc định không tính báo cáo
       ...(isDebtRepayment(tx) && tx.excludeFromReport === undefined ? { excludeFromReport: true } : {}),
+      // Hoàn tiền / cashback về THẺ tín dụng: chỉ giảm dư nợ thẻ, không phải thu nhập mới → mặc định không tính báo cáo
+      // (chỉ áp cho giao dịch mới; khoản cũ app chỉ gợi ý ở "Kiểm tra số liệu" để bạn tự bấm)
+      ...(isCardCashback(tx, dataRef.current.cards) && tx.excludeFromReport === undefined ? { excludeFromReport: true } : {}),
       // Hoàn tiền dùng tiền tố riêng để nhận lại được khi tải từ đám mây (Firestore chỉ lưu type in/out)
       id: (tx.type === 'refund' ? 'tx_rf_' : 'tx_') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       createdAt: Date.now(),

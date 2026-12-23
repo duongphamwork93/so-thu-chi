@@ -35,7 +35,7 @@ import { GoalsMiniList } from '../overview/GoalsMiniList';
 import { CardsMiniRow } from '../overview/CardsMiniRow';
 import { spendingByCap } from '../../utils/categoryCaps';
 import { cardCycleSpentLikeBank } from '../../utils/cardSelfLimit';
-import { findManualPayment } from '../../utils/recurringMatch';
+import { recurringMatchState } from '../../utils/recurringMatch';
 import { addDays } from '../../utils/period';
 import { CATEGORY_MAP } from '../../constants/categories';
 import { CategoryIcon } from '../CategoryIcon';
@@ -52,6 +52,7 @@ import {
   shiftMonthString,
 } from '../../utils/formatters';
 import { getCardStatementSummary } from '../../utils/creditCardStatement';
+import { buildAuditSnapshot } from '../../utils/financialAudit';
 
 interface OverviewViewProps {
   onNavigateTab: (tab: any) => void;
@@ -220,9 +221,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   // Total balance & net worth breakdown
   const paymentAccounts = data.accts.filter(a => a.type !== 'invest');
   const totalLiquidCash = paymentAccounts.reduce((sum, a) => sum + a.balance, 0);
-  // Tiền đang "giữ chỗ" để trả thẻ: mỗi lần quẹt thẻ, dư nợ thẻ tăng → tiền mặt thực giảm tương ứng
-  const heldForCards = data.cards.reduce((sum, c) => sum + Math.max(0, c.currentBalance || 0), 0);
-  const realSpendableCash = totalLiquidCash - heldForCards;
+  // Khả năng trả thẻ: DÙNG CHUNG cách tính An toàn / Sát ngưỡng / Nguy hiểm với Cố vấn AI (buildAuditSnapshot).
+  // Chia theo hạn từng thẻ; chi mới sau ngày sao kê thuộc kỳ sau, không tính vào số phải trả đợt này.
+  const liqSnap = useMemo(
+    () => buildAuditSnapshot({ data, plus, categoryMap, range: periodRange, todayStr: getTodayDateString() }),
+    [data, plus, categoryMap, periodRange]
+  );
+  const liq = liqSnap.liquidity;
+  const liqCards = liqSnap.cards
+    .filter(c => c.statementDue > 0 || c.newCharges > 0)
+    .sort((a, b) => (a.statementDue > 0 ? a.dueDate : '9') .localeCompare(b.statementDue > 0 ? b.dueDate : '9'));
+  const sumAmt = (arr: Array<{ amount: number }>) => arr.reduce((t, x) => t + x.amount, 0);
+  const incomeSoon = sumAmt(liq.sources.incomeOnTime);
+  const depsSoon = sumAmt(liq.sources.depositsMaturing);
+  const nextCycleTotal = liqSnap.cards.reduce((t, c) => t + c.newCharges, 0);
+  const LIQ_LABEL = { safe: 'An toàn', warning: 'Sát ngưỡng', danger: 'Nguy hiểm' } as const;
+  const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
   const netWorthData = calculateNetWorthBreakdown(data, plus);
   const totalAssetsPlus = netWorthData.totalGrossAssets + netWorthData.receivables;
   const totalDebtMinus = netWorthData.totalLiabilities;
@@ -367,8 +381,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       .filter(r => r.type === 'out' && r.autoRecord !== false && r.amount > 0)
       .forEach(r => {
         const due = recurringDueDate(r.dayOfMonth, monthKey);
+        if (existing.has(recurringTxId(r.id, monthKey))) return;
+        const match = recurringMatchState(r, monthKey, data.records, plus.recurringLinks);
+        if (match.kind === 'linked') return;
+        if (match.kind === 'candidate') {
+          // Có giao dịch giống (bạn tự ghi?) → app không tự ghi; nhắc bạn xác nhận, kể cả khi đã quá hạn
+          if (due > limitDate || (r.lastRecorded || '').slice(0, 7) >= monthKey) return;
+          alertTasks.push({
+            key: `rec_${r.id}`,
+            tone: 'amber',
+            kind: 'rec',
+            title: `${r.name}: đã ghi rồi?`,
+            meta: `${formatVNDShort(r.amount)} · Giống giao dịch ${match.tx.date.slice(8, 10)}/${match.tx.date.slice(5, 7)} · bấm để xác nhận`,
+            onClick: () => onOpenRecurring?.(),
+          });
+          return;
+        }
         if (due < todayStr || due > limitDate) return;
-        if (existing.has(recurringTxId(r.id, monthKey)) || findManualPayment(r, monthKey, data.records)) return;
         alertTasks.push({
           key: `rec_${r.id}`,
           tone: due <= addDays(todayStr, 2) ? 'red' : 'amber',
@@ -535,7 +564,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </p>
               )}
             </div>
-            {/* 4. Tiền thực được tiêu (= tiền mặt khả dụng − giữ chờ trả thẻ); bấm để xem chi tiết */}
+            {/* 4. Trả thẻ đợt này (thay ô "Tiền thực được tiêu" = tiền mặt − toàn bộ dư nợ): cùng cách tính An toàn / Sát ngưỡng / Nguy hiểm với Cố vấn AI; bấm để xem từng thẻ */}
             <button
               type="button"
               onClick={() => setShowFinDetail(v => !v)}
@@ -543,64 +572,114 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm min-w-0 text-left cursor-pointer"
             >
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between gap-1">
-                <span className="truncate">Tiền thực được tiêu</span>
+                <span className="truncate">Trả thẻ đợt này</span>
                 <ChevronRight size={13} className={`shrink-0 transition-transform ${showFinDetail ? '-rotate-90' : 'rotate-90'}`} />
               </p>
-              <p
-                className={`money-mask text-base sm:text-lg font-black tabular-nums truncate ${
-                  realSpendableCash >= 0 ? 'text-cyan-700 dark:text-cyan-300' : 'text-rose-600'
-                }`}
-              >
-                {realSpendableCash < 0 ? '−' : ''}
-                {formatVND(Math.abs(realSpendableCash))}
+              <p className="money-mask text-base sm:text-lg font-black tabular-nums truncate text-slate-900 dark:text-white">
+                {formatVND(liq.dueSoonTotal)}
               </p>
-              <p className="text-[10.5px] text-slate-400 mt-0.5 truncate">
-                Tiền mặt <span className="money-mask">{formatVNDShort(totalLiquidCash)}</span> − giữ trả thẻ{' '}
-                <span className="money-mask">{formatVNDShort(heldForCards)}</span>
+              <p className="text-[10.5px] mt-0.5 truncate">
+                <span
+                  className={`font-bold ${
+                    liq.level === 'safe' ? 'text-emerald-600 dark:text-emerald-400' : liq.level === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600'
+                  }`}
+                >
+                  {LIQ_LABEL[liq.level]}
+                </span>
+                {nextCycleTotal > 0 && (
+                  <span className="text-slate-400">
+                    {' '}· kỳ sau <span className="money-mask">{formatVNDShort(nextCycleTotal)}</span>
+                  </span>
+                )}
               </p>
             </button>
           </div>
 
-          {/* Tài chính chi tiết: chỉ hiện khi bấm ô "Tiền thực được tiêu" hoặc khi nợ thẻ vượt tiền mặt.
-              Hàng nút Quét hóa đơn / Giọng nói / Ghi sổ nhanh / Lịch sử đã bỏ theo yêu cầu: các chức năng này
-              vẫn mở từ nút "Ghi sổ" ở thanh dưới và tab Sổ thu chi. */}
-          {(showFinDetail || realSpendableCash < 0) && (
+          {/* Chi tiết trả thẻ theo từng hạn: chỉ hiện khi bấm ô trên, hoặc khi Sát ngưỡng / Nguy hiểm. */}
+          {(showFinDetail || liq.level !== 'safe') && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5">
-            <div className={`${showFinDetail ? 'grid' : 'hidden'} grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10.5px]`}>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('assets')}
-                className="p-2 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/30 text-left cursor-pointer min-w-0"
+            {liq.level !== 'safe' && (
+              <div
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-start gap-1.5 ${
+                  liq.level === 'danger'
+                    ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                }`}
               >
-                <p className="font-semibold text-cyan-700 dark:text-cyan-300 truncate">Tiền mặt khả dụng</p>
-                <p className="money-mask text-[12px] font-extrabold tabular-nums text-cyan-700 dark:text-cyan-300">{formatVND(totalLiquidCash)}</p>
-                <p className="text-slate-400 truncate">{paymentAccounts.map(a => a.name).join(' + ') || 'Chưa có ví'}</p>
-              </button>
-              <div className="p-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30">
-                <p className="font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1">
-                  <Lock size={10} /> Giữ chờ trả thẻ
-                </p>
-                <p className="money-mask text-[12px] font-extrabold tabular-nums text-amber-700 dark:text-amber-400">{formatVND(heldForCards)}</p>
-              </div>
-              <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                <p className="font-semibold text-slate-500 dark:text-slate-400">Tài sản ròng</p>
-                <p className="money-mask text-[12px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">{formatVND(netWorthData.netWorth)}</p>
-              </div>
-              <div className="p-2 rounded-xl bg-green-50/70 dark:bg-green-950/30">
-                <p className="font-semibold text-green-700 dark:text-green-300">Tổng có</p>
-                <p className="money-mask text-[12px] font-extrabold tabular-nums text-green-700 dark:text-green-400">{formatVND(totalAssetsPlus)}</p>
-              </div>
-              <div className="p-2 rounded-xl bg-rose-50/60 dark:bg-rose-950/30">
-                <p className="font-semibold text-rose-700 dark:text-rose-300">Tổng nợ</p>
-                <p className="money-mask text-[12px] font-extrabold tabular-nums text-rose-600 dark:text-rose-400">{formatVND(totalDebtMinus)}</p>
-              </div>
-            </div>
-            {realSpendableCash < 0 && (
-              <div className="px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold flex items-center gap-1.5">
-                <AlertTriangle size={13} className="shrink-0" />
-                <span>Nợ thẻ đang vượt tiền mặt hiện có — hạn chế quẹt thêm thẻ</span>
+                <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+                <span>
+                  {liq.level === 'danger'
+                    ? `Nguy hiểm: hạn ${liq.shortDate ? dmy(liq.shortDate) : ''} thiếu `
+                    : `Sát ngưỡng: hạn ${liq.shortDate ? dmy(liq.shortDate) : ''} chỉ đủ nếu lương chậm về kịp hoặc rút sổ trước hạn (thiếu `}
+                  <span className="money-mask">{formatVND(liq.shortAmount)}</span>
+                  {liq.level === 'danger' ? ' kể cả khi rút hết sổ tiết kiệm — hạn chế quẹt thêm thẻ.' : ' nếu chỉ tính ví + lương đúng hẹn).'}
+                </span>
               </div>
             )}
+            <div className={showFinDetail || liq.level !== 'safe' ? 'space-y-1.5' : 'hidden'}>
+              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Phải trả đợt này, theo hạn từng thẻ</p>
+              {liqCards.length === 0 && <p className="text-[11px] text-slate-400">Không có sao kê nào cần trả.</p>}
+              {liqCards.map(c => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => goDetail('cards')}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-left cursor-pointer"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-[12px] font-bold text-slate-800 dark:text-slate-100 truncate">{c.name}</span>
+                    <span className="block text-[10.5px] text-slate-400 truncate">
+                      {c.statementDue > 0 ? `Hạn ${dmy(c.dueDate)}${c.daysUntilDue < 0 ? ' (quá hạn)' : ''}` : 'Sao kê đã trả'}
+                      {c.newCharges > 0 && (
+                        <>
+                          {' '}· chi mới kỳ sau <span className="money-mask">{formatVND(c.newCharges)}</span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <span className="money-mask text-[12.5px] font-extrabold tabular-nums text-amber-700 dark:text-amber-400 shrink-0">
+                    {formatVND(c.statementDue)}
+                  </span>
+                </button>
+              ))}
+              <div className="grid grid-cols-3 gap-1.5 text-[10.5px] pt-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('assets')}
+                  className="p-2 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/30 text-left cursor-pointer min-w-0"
+                >
+                  <p className="font-semibold text-cyan-700 dark:text-cyan-300 truncate">Ví hiện có</p>
+                  <p className="money-mask text-[12px] font-extrabold tabular-nums text-cyan-700 dark:text-cyan-300">{formatVND(liq.cashTotal)}</p>
+                </button>
+                <div className="p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 min-w-0">
+                  <p className="font-semibold text-emerald-700 dark:text-emerald-300 truncate">Lương, sổ về kịp</p>
+                  <p className="money-mask text-[12px] font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">{formatVND(incomeSoon + depsSoon)}</p>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 min-w-0">
+                  <p className="font-semibold text-slate-500 dark:text-slate-400 truncate">Chi mới kỳ sau</p>
+                  <p className="money-mask text-[12px] font-extrabold tabular-nums text-slate-700 dark:text-slate-200">{formatVND(nextCycleTotal)}</p>
+                </div>
+              </div>
+              {[...liq.sources.incomeOnTime, ...liq.sources.depositsMaturing].length > 0 && (
+                <p className="text-[10.5px] text-slate-400 leading-snug">
+                  Tính vào:{' '}
+                  {[...liq.sources.incomeOnTime, ...liq.sources.depositsMaturing]
+                    .map(x => `${x.name} ${dmy(x.date)}`)
+                    .join(' · ')}
+                  {liq.sources.incomeLate.length > 0 && ` · Chưa tính (quá ngày chưa về): ${liq.sources.incomeLate.map(x => x.name).join(', ')}`}
+                </p>
+              )}
+              {!liq.sources.hasIncomeSchedule && (
+                <p className="text-[10.5px] text-amber-700 dark:text-amber-300 leading-snug">
+                  Chưa khai lương ở Khoản định kỳ (tắt tự ghi) nên app chưa biết lương sắp về.
+                </p>
+              )}
+              <p className="text-[10.5px] text-slate-400">
+                Tài sản ròng <span className="money-mask font-semibold">{formatVND(netWorthData.netWorth)}</span> · Tổng có{' '}
+                <span className="money-mask">{formatVNDShort(totalAssetsPlus)}</span> · Tổng nợ{' '}
+                <span className="money-mask">{formatVNDShort(totalDebtMinus)}</span>
+              </p>
+            </div>
           </div>
           )}
 
