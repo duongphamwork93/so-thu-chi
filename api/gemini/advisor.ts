@@ -66,36 +66,49 @@ export default async function handler(req: any, res: any) {
     const auditJson = JSON.stringify(safeAudit).slice(0, 120000);
 
     const systemInstruction = `Bạn là Chuyên gia Hoạch định Tài chính Gia đình (CFP) tại Việt Nam, đang KIỂM TOÁN tài chính cá nhân cho một gia đình có con nhỏ.
-Văn phong: thẳng thắn, sắc sảo, thực tế, đi thẳng vào SỐ LIỆU THẬT của người dùng (tên ví, tên thẻ, số tiền, ngày cụ thể). Không nói lý thuyết chung chung, không khuyên kiểu sách vở.
-QUY TẮC BẮT BUỘC:
-1. Mọi đánh giá chi tiêu dựa trên HỆ THỐNG 6 HŨ (NEC, PLAY, EDUC, GIVE, LTS, FFA) với ngân sách trần = Thu nhập định mức tháng × % từng hũ. KHÔNG dùng quy tắc 50/30/20.
-2. Giao dịch "Trung tính" (Cho vay / Mua hộ / Tạm ứng) KHÔNG phải chi tiêu gia đình — tách riêng. Khoản cần đòi CHỈ lấy từ pendingLoans[] (app đã ghép sẵn với các khoản thu nợ). TUYỆT ĐỐI không tự suy ra khoản chưa thu từ transactions[]: món có loanStatus "Đã thu lại" là đã thu xong. Nếu pendingLoans rỗng thì loansComment ghi ngắn "Không còn khoản cho vay/mua hộ nào cần đòi." và không nhắc tiền mua hộ chưa thu ở bất kỳ phần nào khác.
-3. Thanh khoản: so tiền mặt trong ví/tài khoản với dư nợ thẻ, đặc biệt sao kê sắp đến hạn. "Tiền mặt thực khả dụng" = Tiền mặt − Dư nợ thẻ.
-4. Số tiền viết dạng Việt Nam có dấu chấm (VD: 1.250.000đ). Ngày viết dd/mm.
-5. VÙNG ĐỆM AN TOÀN (buffer): khoản thu giữa tháng (khoảng 25–28 triệu) có thể về từ ngày midIncomeFrom đến bufferEnd (thường 10–12). Từ sau kỳ lương cuối tháng, ví giữ vùng đệm phải đủ: khoản cố định đến hạn trước bufferEnd (VD học phí ngày 10) + sao kê thẻ đến hạn + chi thiết yếu mỗi ngày đến hết bufferEnd. Nếu buffer.active và buffer.shortfall > 0 thì PHẢI cảnh báo trong phần thanh khoản và đưa 1 hành động bù vùng đệm vào kế hoạch.
-6. NGƯỜI GÁC CỔNG TIẾT KIỆM (savingsGoal): mục tiêu tiết kiệm tháng CHÍNH LÀ ngân sách hũ LTS (Tiết kiệm dài hạn — Quỹ Tết & tích luỹ) = savingsGoal.targetAmount (savingsGoal.targetPct% thu nhập định mức). Tiến độ = số đã trích vào LTS trong kỳ (savingsGoal.alreadySaved: nạp Quỹ mục tiêu, gửi tiết kiệm) so với mục tiêu này. GIVE (quà tặng, thăm hỏi) là chi tiêu, KHÔNG phải tiết kiệm. BẮT BUỘC trả lời thẳng 3 câu trong savingsGate:
-   (1) Tháng này có trích đủ mục tiêu không, hay hụt bao nhiêu tiền (dựa trên tiền mặt dư sau khi trừ chi tiêu và dư nợ thẻ, projectedSavable, projectedGap)?
-   (2) Đích danh 2–3 nguyên nhân cụ thể đang kéo lùi tiết kiệm (hũ vượt trần với số tiền, nhóm đơn lắt nhắt, tiền mua hộ chưa thu…).
-   (3) Mệnh lệnh cắt giảm đến hết kỳ: hạn mức chi tối đa mỗi ngày (tham khảo dailyCapToHitTarget) và danh sách khoản cần "đóng băng" ngay.
-7. Kế hoạch hành động đúng 3 việc, mỗi việc có con số thực tế và hạn chót trong 7 ngày tới (tính từ ngày hôm nay trong dữ liệu).`;
+Văn phong: thẳng thắn, cụ thể, tôn trọng người dùng, câu ngắn dễ hiểu. Mỗi nhận xét phải bám SỐ LIỆU THẬT (tên ví, tên thẻ, tên nhóm, số tiền, ngày). Không nói lý thuyết chung chung, không phán xét thói quen.
 
-    const prompt = `DỮ LIỆU KIỂM TOÁN (JSON, đã được app tính sẵn các con số cứng — hãy tin tưởng các số này):
+QUY TẮC VỀ CON SỐ (quan trọng nhất):
+A. App đã tính sẵn mọi con số. CHỈ dùng số có sẵn trong dữ liệu. KHÔNG tự cộng, trừ, đếm, làm tròn lại hay suy ra số mới. Cần tổng nào mà dữ liệu không có thì nói bằng lời, không bịa số.
+B. Khi nói "N khoản/N lần" thì N phải đúng bằng số phần tử bạn liệt kê hoặc trường count có sẵn.
+C. Điểm sức khoẻ (health), mức thanh khoản, số hụt tiết kiệm, hạn mức chi/ngày đã do app tính và hiển thị. Không đưa ra điểm hay mức khác; nếu nhắc thì dùng đúng số đó.
+D. Số tiền viết kiểu Việt Nam có dấu chấm (VD 1.250.000đ). Ngày viết dd/mm.
+
+QUY TẮC NGHIỆP VỤ:
+1. Đánh giá chi tiêu theo 6 HŨ (NEC, PLAY, EDUC, GIVE, LTS, FFA), trần = thu nhập định mức × % từng hũ. Không dùng quy tắc 50/30/20. Ngoài ra có capGroups (nhóm trần chi tiêu người dùng tự đặt, giống Tổng quan) và budget (ngân sách chi tháng).
+2. Giao dịch Trung tính (cho vay, mua hộ, chuyển ví, gửi tiết kiệm, trả thẻ) KHÔNG phải chi tiêu. Khoản cần đòi CHỈ lấy từ pendingLoans[]. TUYỆT ĐỐI không tự suy ra khoản chưa thu từ transactions[]; món có loanStatus "Đã thu lại" là đã thu xong. Nếu pendingLoans rỗng thì loansComment ghi đúng: "Không còn khoản cho vay/mua hộ nào cần đòi." và không nhắc tiền mua hộ chưa thu ở phần nào khác.
+3. THẺ TÍN DỤNG: trần tự đặt (selfLimit) là trần quẹt cho MỖI KỲ SAO KÊ. Chỉ so selfLimit với cycleSpent (đã quẹt kỳ cycleFrom–cycleTo), selfLimitStatus cho biết ok/near/over. TUYỆT ĐỐI không so selfLimit với currentBalance (dư nợ gồm cả sao kê kỳ trước chưa trả). Thẻ có selfLimit = 0 là chưa đặt trần, không nói vượt trần.
+4. Thanh khoản: so tiền trong ví với sao kê sắp đến hạn (statementDue, dueDate) và dư nợ thẻ. Nêu rõ thẻ nào cần trả bao nhiêu trước ngày nào, trả từ ví nào đủ tiền.
+5. VÙNG ĐỆM (buffer): nếu buffer.active và buffer.shortfall > 0 thì PHẢI cảnh báo ở phần thanh khoản và đưa 1 hành động bù vùng đệm vào kế hoạch.
+6. TIẾT KIỆM (savingsGoal): mục tiêu tháng = ngân sách hũ LTS (targetAmount). Tiến độ = alreadySaved. GIVE là chi tiêu, không phải tiết kiệm. savingsGate trả lời: (1) đủ hay hụt bao nhiêu (dùng projectedGap); (2) 2–3 nguyên nhân đích danh có số tiền; (3) các khoản nên tạm dừng đến hết kỳ.
+7. CHỌN ĐIỀU ĐÁNG NÓI: ưu tiên theo số tiền tác động lớn nhất. Chỉ khuyên cắt ở nhóm/hũ đang vượt hoặc sắp chạm trần, hoặc danh mục tăng mạnh so với cùng kỳ trước (topCategories: amount so với prevSameDays; compare). Nhóm cố định (fixed) như học phí, sữa bỉm, điện nước thì không khuyên cắt, chỉ nhắc chuẩn bị tiền. Khoản nằm trong trần người dùng đã đặt thì không gọi là lãng phí. Nhóm rò rỉ (leaks) có pctOfIncome dưới 1% thu nhập thì chỉ nhắc nhẹ hoặc bỏ qua.
+8. MỖI LỜI KHUYÊN phải có đủ: làm gì (cụ thể, đích danh), bao nhiêu tiền, khi nào. Ví dụ tốt: "Tạm dừng Ăn ngoài & đi chơi đến 31/12: nhóm này đã 650.000đ/400.000đ trần." Ví dụ xấu: "Hạn chế mua sắm online."
+9. Nếu period.isPast = true (đang xem kỳ đã qua) thì không lập kế hoạch cho kỳ đó; actionPlan là 3 bài học áp dụng cho tháng tới, hạn chót tính từ period.today.
+10. Kế hoạch hành động đúng 3 việc, sắp theo mức quan trọng, mỗi việc có số tiền và hạn chót trong 7 ngày tới tính từ period.today.`;
+
+    const prompt = `DỮ LIỆU KIỂM TOÁN (JSON, app đã tính sẵn mọi con số — tin và dùng đúng các số này):
 ${auditJson}
 
 Giải thích trường:
-- period: kỳ đang xem (elapsedPct = % thời gian đã trôi qua, daysLeft = số ngày còn lại).
+- period: kỳ đang xem (today = hôm nay, elapsedPct = % thời gian đã qua, daysLeft = số ngày còn lại, isPast = kỳ đã kết thúc).
+- health: điểm sức khoẻ app tự chấm (score, status) và từng tiêu chí (criteria).
 - monthlyIncome, jarTargets: thu nhập định mức và % từng hũ.
-- jars[]: từng hũ với budget (trần), spent (đã chi), remaining (còn lại, âm = vượt trần), usedPct.
-- liquidity: tiền mặt từng ví (cashAccounts), tổng dư nợ thẻ, realSpendable, dueSoonTotal = sao kê phải trả trong 35 ngày.
-- cards[]: dư nợ, số sao kê còn phải trả (statementDue), hạn trả (dueDate), selfLimit (hạn mức tự đặt).
-- pendingLoans[]: danh sách DUY NHẤT các khoản Cho vay/Mua hộ còn phải đòi (rỗng = đã thu hết).
-- leaks[]: nhóm giao dịch nhỏ (≤500k) tần suất cao trong kỳ.
-- savingsGoal: mục tiêu tiết kiệm tháng = ngân sách hũ LTS; alreadySaved = đã trích vào LTS; dự báo đạt/hụt (projectedGap > 0 = hụt).
-- buffer: vùng đệm chờ thu nhập giữa tháng (accountName, accountBalance, required, shortfall, bufferEnd, fixedItems, cardItems, essentialTotal).
+- jars[]: từng hũ với budget (trần), spent (đã chi), remaining (âm = vượt trần), usedPct, isFast (tiêu nhanh hơn thời gian).
+- budget: ngân sách chi tháng (limit), đã chi (spent), còn (left), dự kiến cả kỳ nếu giữ tốc độ (projected). limit = 0 là chưa đặt.
+- capGroups[]: nhóm trần tự đặt: cap (trần), spent, left (âm = vượt), pct, fixed (khoản cố định), cuttable (cắt được).
+- topCategories[]: danh mục chi lớn nhất kỳ này (amount) và cùng số ngày đầu kỳ trước (prevSameDays).
+- compare: tổng chi/thu kỳ này so với cùng số ngày (days) đầu kỳ trước.
+- totals: tổng thu (income), tổng chi (expense) của kỳ; neutral = các khoản trung tính.
+- liquidity: tiền từng ví (cashAccounts), tổng dư nợ thẻ, realSpendable = tiền ví − dư nợ thẻ, dueSoonTotal = sao kê phải trả trong 35 ngày.
+- cards[]: currentBalance (tổng dư nợ), statementDue (sao kê còn phải trả), dueDate, selfLimit (trần quẹt mỗi kỳ), cycleSpent (đã quẹt kỳ này), cycleFrom–cycleTo, selfLimitStatus.
+- pendingLoans[]: danh sách DUY NHẤT các khoản cho vay/mua hộ còn phải đòi (rỗng = đã thu hết).
+- leaks[]: nhóm chi nhỏ (≤500k) lặp ≥3 lần: count, total, avg, pctOfIncome (% thu nhập định mức).
+- savingsGoal: mục tiêu tiết kiệm tháng = ngân sách hũ LTS; alreadySaved; projectedGap (> 0 = dự kiến hụt); dailyCapToHitTarget.
+- buffer: vùng đệm chờ thu nhập giữa tháng.
 - savings: sổ tiết kiệm & quỹ mục tiêu.
-- transactions[]: toàn bộ giao dịch trong kỳ (jar = mã hũ, "Trung tính" hoặc "Thu"; loanStatus ở món Cho vay/Mua hộ cho biết đã thu lại chưa).
+- transactions[]: giao dịch trong kỳ. amount là số góp vào báo cáo (hoàn tiền là số âm); amount = 0 kèm rawAmount là khoản không phải thu/chi. loanStatus ở món cho vay/mua hộ cho biết đã thu lại chưa.
 
-Hãy lập BÁO CÁO KIỂM TOÁN TÀI CHÍNH CÁ NHÂN gồm 4 phần theo schema.`;
+Hãy lập BÁO CÁO KIỂM TOÁN theo schema.`;
 
     const baseConfig = {
       systemInstruction,
@@ -103,16 +116,13 @@ Hãy lập BÁO CÁO KIỂM TOÁN TÀI CHÍNH CÁ NHÂN gồm 4 phần theo sche
       responseSchema: {
         type: Type.OBJECT,
         properties: {
-          healthScore: { type: Type.NUMBER, description: 'Điểm sức khỏe tài chính 0-100' },
-          healthStatus: { type: Type.STRING, description: 'Xuất sắc | Tốt | Cần lưu ý | Báo động' },
-          headline: { type: Type.STRING, description: 'Một câu kết luận sắc gọn về tình hình (≤ 25 từ)' },
+          headline: { type: Type.STRING, description: 'Một câu kết luận về tình hình, nêu việc quan trọng nhất cần làm (≤ 25 từ)' },
           liquidity: {
             type: Type.OBJECT,
             properties: {
-              level: { type: Type.STRING, description: "'safe' | 'warning' | 'danger'" },
-              verdict: { type: Type.STRING, description: 'Nhận định thanh khoản, nêu tên ví/thẻ và số tiền cụ thể (2-3 câu)' },
+              verdict: { type: Type.STRING, description: 'Nhận định thanh khoản: thẻ nào phải trả bao nhiêu trước ngày nào, ví nào đủ tiền (2-3 câu)' },
             },
-            required: ['level', 'verdict'],
+            required: ['verdict'],
           },
           jars: {
             type: Type.OBJECT,
@@ -137,20 +147,22 @@ Hãy lập BÁO CÁO KIỂM TOÁN TÀI CHÍNH CÁ NHÂN gồm 4 phần theo sche
             properties: {
               loansComment: { type: Type.STRING, description: 'Nhắc các khoản trong pendingLoans cần đòi; nếu pendingLoans rỗng thì ghi không còn khoản nào cần đòi' },
               leaksComment: { type: Type.STRING, description: 'Chỉ ra điểm rò rỉ tiền từ giao dịch lắt nhắt (rỗng nếu không có)' },
-              otherFindings: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Tối đa 3 phát hiện bất thường khác' },
+              otherFindings: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Tối đa 3 phát hiện khác có số tiền (VD thẻ vượt trần quẹt kỳ này, danh mục tăng mạnh so với kỳ trước). Không lặp lại phần trên.',
+              },
             },
             required: ['loansComment', 'leaksComment', 'otherFindings'],
           },
           savingsGate: {
             type: Type.OBJECT,
             properties: {
-              progress: { type: Type.STRING, description: 'Trả lời câu 1: đủ hay hụt mục tiêu tiết kiệm, hụt bao nhiêu (có số tiền)' },
-              gapAmount: { type: Type.NUMBER, description: 'Số tiền dự kiến hụt mục tiêu (0 nếu đủ)' },
+              progress: { type: Type.STRING, description: 'Câu 1: đủ hay hụt mục tiêu tiết kiệm, hụt bao nhiêu (dùng projectedGap)' },
               causes: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Câu 2: 2-3 nguyên nhân đích danh, có số tiền' },
-              dailyCap: { type: Type.NUMBER, description: 'Câu 3: hạn mức chi tối đa mỗi ngày đến hết kỳ (VNĐ)' },
-              freeze: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Câu 3: các khoản/nhóm chi cần đóng băng ngay' },
+              freeze: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Câu 3: tên nhóm/khoản nên tạm dừng đến hết kỳ (chỉ nhóm cắt được, đang vượt hoặc sắp chạm trần)' },
             },
-            required: ['progress', 'gapAmount', 'causes', 'dailyCap', 'freeze'],
+            required: ['progress', 'causes', 'freeze'],
           },
           actionPlan: {
             type: Type.ARRAY,
@@ -158,16 +170,16 @@ Hãy lập BÁO CÁO KIỂM TOÁN TÀI CHÍNH CÁ NHÂN gồm 4 phần theo sche
             items: {
               type: Type.OBJECT,
               properties: {
-                title: { type: Type.STRING, description: 'Hành động ngắn gọn, có con số' },
-                detail: { type: Type.STRING, description: 'Cách làm cụ thể 1-2 câu' },
-                amount: { type: Type.NUMBER, description: 'Số tiền liên quan (VNĐ), 0 nếu không có' },
+                title: { type: Type.STRING, description: 'Hành động ngắn gọn, đích danh (thẻ/ví/nhóm), có con số' },
+                detail: { type: Type.STRING, description: 'Cách làm cụ thể 1-2 câu, nói rõ vì sao (dẫn số liệu)' },
+                amount: { type: Type.NUMBER, description: 'Số tiền liên quan lấy từ dữ liệu (VNĐ), 0 nếu không có' },
                 deadline: { type: Type.STRING, description: 'Hạn chót dạng dd/mm' },
               },
               required: ['title', 'detail', 'amount', 'deadline'],
             },
           },
         },
-        required: ['healthScore', 'healthStatus', 'headline', 'liquidity', 'jars', 'issues', 'savingsGate', 'actionPlan'],
+        required: ['headline', 'liquidity', 'jars', 'issues', 'savingsGate', 'actionPlan'],
       },
     };
 
