@@ -34,6 +34,13 @@ export interface WaterfallStep extends BufferItem {
 
 export interface IncomeBufferStatus {
   active: boolean;
+  /**
+   * Đã qua ngày muộn nhất khoản thu giữa tháng lẽ ra về (midIncomeToDay) mà chưa thấy ghi sổ:
+   * vẫn nhắc tiếp (vùng đệm tính thêm 7 ngày tới) cho đến khi bạn ghi khoản thu đó.
+   */
+  late: boolean;
+  /** Ngày muộn nhất khoản thu giữa tháng lẽ ra đã về (chỉ có khi late) */
+  expectedBy?: string;
   accountId?: string;
   accountName: string;
   accountBalance: number;
@@ -105,10 +112,33 @@ export function computeIncomeBuffer(params: {
   // Đang trong giai đoạn chờ thu nhập giữa tháng?
   const inLateMonth = d >= cfg.startDay;
   const inEarlyMonth = d <= cfg.midIncomeToDay;
-  const active = inLateMonth || inEarlyMonth;
+  let active = inLateMonth || inEarlyMonth;
   const [ey, em] = inLateMonth && !inEarlyMonth ? (m === 12 ? [y + 1, 1] : [y, m + 1]) : [y, m];
-  const bufferEnd = clampedDate(ey, em, cfg.midIncomeToDay);
+  let bufferEnd = clampedDate(ey, em, cfg.midIncomeToDay);
   const midIncomeFrom = clampedDate(ey, em, cfg.midIncomeFromDay);
+
+  // Qua ngày midIncomeToDay mà khoản thu giữa tháng (lương) chưa về → vẫn nhắc, không tự tắt
+  let late = false;
+  let expectedBy: string | undefined;
+  if (!active) {
+    const midRecs = (data.recs || []).filter(
+      r => r.type === 'in' && r.amount > 0 && r.dayOfMonth >= cfg.midIncomeFromDay - 3 && r.dayOfMonth <= cfg.midIncomeToDay + 3
+    );
+    const isMidIncome = (t: StorageData['records'][number]) =>
+      midRecs.length > 0
+        ? midRecs.some(r => r.cat === t.cat && Math.abs(t.amount - r.amount) <= r.amount * 0.2)
+        : t.cat === 'luong' || (plus.monthlyIncome > 0 && t.amount >= plus.monthlyIncome * 0.3);
+    const from = addDays(midIncomeFrom, -3);
+    const received = data.records.some(
+      t => t.type === 'in' && !t.excludeFromReport && t.date >= from && t.date <= todayStr && isMidIncome(t)
+    );
+    if (!received) {
+      active = true;
+      late = true;
+      expectedBy = bufferEnd;
+      bufferEnd = addDays(todayStr, 7);
+    }
+  }
   const days = Math.max(0, diffDays(todayStr, bufferEnd));
 
   const accountId = cfg.accountId && data.accts.some(a => a.id === cfg.accountId) ? cfg.accountId : defaultBufferAccountId(data);
@@ -189,6 +219,8 @@ export function computeIncomeBuffer(params: {
 
   return {
     active,
+    late,
+    expectedBy,
     accountId,
     accountName: acct?.name || 'Ví thanh toán',
     accountBalance: balance,
