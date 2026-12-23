@@ -64,9 +64,23 @@ export const IncomeBufferCard: React.FC<IncomeBufferCardProps> = ({ onOpenRecurr
             <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
               Vùng Đệm Chờ Lương Giữa Tháng
             </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Đến khi lương về {dm(st.midIncomeFrom)}–{dm(st.bufferEnd)} · còn <strong>{st.days} ngày</strong>
-            </p>
+            {st.late && st.expectedBy ? (
+              <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                {st.missing ? (
+                  <>
+                    Lương mới về <span className="money-mask">{formatVND(st.receivedSoFar || 0)}</span>, còn thiếu{' '}
+                    <span className="money-mask">{formatVND(st.missing)}</span> (đợt sau chưa thấy ghi)
+                  </>
+                ) : (
+                  <>Lương lẽ ra về trước {dm(st.expectedBy)} nhưng chưa thấy ghi sổ</>
+                )}{' '}
+                · đang tính cho 7 ngày tới, app nhắc đến khi bạn ghi đủ lương
+              </p>
+            ) : (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Đến khi lương về {dm(st.midIncomeFrom)}–{dm(st.bufferEnd)} · còn <strong>{st.days} ngày</strong>
+              </p>
+            )}
           </div>
         </div>
         <button

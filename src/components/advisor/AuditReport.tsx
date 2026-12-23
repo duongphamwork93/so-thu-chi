@@ -198,7 +198,11 @@ export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | nu
             }`}
           >
             <p className="font-bold">
-              Vùng đệm chờ lương giữa tháng (đến {snap.buffer.bufferEnd.slice(8, 10)}/{snap.buffer.bufferEnd.slice(5, 7)}):{' '}
+              {snap.buffer.late && snap.buffer.expectedBy
+                ? snap.buffer.missing
+                  ? `Lương mới về một phần, còn thiếu ${formatVND(snap.buffer.missing)} · vùng đệm 7 ngày tới: `
+                  : `Lương lẽ ra về trước ${dm(snap.buffer.expectedBy)}, chưa thấy ghi · vùng đệm 7 ngày tới: `
+                : `Vùng đệm chờ lương giữa tháng (đến ${dm(snap.buffer.bufferEnd)}): `}
               {snap.buffer.shortfall > 0 ? (
                 <span className="money-mask">thiếu {formatVND(snap.buffer.shortfall)}</span>
               ) : (
