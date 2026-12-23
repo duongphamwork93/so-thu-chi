@@ -36,7 +36,7 @@ import { CardsMiniRow } from '../overview/CardsMiniRow';
 import { spendingByCap } from '../../utils/categoryCaps';
 import { cardCycleSpentLikeBank } from '../../utils/cardSelfLimit';
 import { recurringMatchState } from '../../utils/recurringMatch';
-import { addDays } from '../../utils/period';
+import { addDays, elapsedDaysInPeriod } from '../../utils/period';
 import { CATEGORY_MAP } from '../../constants/categories';
 import { CategoryIcon } from '../CategoryIcon';
 import { ReportMode, ReportsView } from './ReportsView';
@@ -332,6 +332,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const kpiLeft = kpiBudget - kpiSpent;
   const kpiPct = kpiBudget > 0 ? Math.round((kpiSpent / kpiBudget) * 100) : 0;
   const kpiSaveTarget = Math.max(0, (plus.monthlyIncome || 0) - kpiBudget);
+  // Dự báo tiết kiệm cuối kỳ theo LƯƠNG ĐÃ VỀ (không dùng thu nhập định mức): thu đã ghi − chi dự kiến cả kỳ,
+  // chi dự kiến = chi đã ghi + nhịp chi trung bình mỗi ngày đến nay × số ngày còn lại.
+  const kpiElapsed = elapsedDaysInPeriod(periodRange, todayStr);
+  const kpiPace = kpiElapsed > 0 ? totalExpense / kpiElapsed : 0;
+  const kpiForecastSpend = totalExpense + Math.round(kpiPace * daysRemainingInMonth);
+  const kpiForecastSave = totalIncome - kpiForecastSpend;
 
   // ----- TẦNG 2: cảnh báo -----
   const capSpent = useMemo(
@@ -541,7 +547,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 )}
               </p>
             </div>
-            {/* 3. Tiết kiệm: tách THEO KẾ HOẠCH và THỰC TẾ ĐẾN HÔM NAY */}
+            {/* 3. Tiết kiệm: tách rõ THỰC TẾ (thu đã về − chi), KẾ HOẠCH (thu định mức − ngân sách) và DỰ BÁO cuối kỳ */}
             <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm min-w-0">
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Tiết kiệm thực tế đến hôm nay</p>
               <p
@@ -552,15 +558,26 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 {netSavings < 0 ? '−' : ''}
                 {formatVND(Math.abs(netSavings))}
               </p>
-              <p className="text-[10.5px] text-slate-400 mt-0.5 truncate">= thu − chi đã ghi</p>
+              <p className="text-[10.5px] text-slate-400 mt-0.5 leading-snug">
+                Thu đã về <span className="money-mask">{formatVNDShort(totalIncome)}</span> − chi{' '}
+                <span className="money-mask">{formatVNDShort(totalExpense)}</span>
+              </p>
+              {daysRemainingInMonth > 0 && kpiElapsed > 0 && (
+                <p className={`text-[10.5px] font-semibold mt-0.5 leading-snug ${kpiForecastSave < 0 ? 'text-rose-600' : 'text-slate-600 dark:text-slate-300'}`}>
+                  Dự báo cuối kỳ{' '}
+                  <span className="money-mask">
+                    {kpiForecastSave < 0 ? '−' : ''}
+                    {formatVNDShort(Math.abs(kpiForecastSave))}
+                  </span>
+                  <span className="font-normal text-slate-400">
+                    {' '}(theo thu đã về, chi ~<span className="money-mask">{formatVNDShort(Math.round(kpiPace / 1000) * 1000)}</span>/ngày)
+                  </span>
+                </p>
+              )}
               {kpiSaveTarget > 0 && (
-                <p className={`text-[10.5px] font-semibold mt-0.5 ${kpiLeft < 0 ? 'text-rose-600' : 'text-slate-500 dark:text-slate-400'}`}>
-                  Kế hoạch <span className="money-mask">{formatVNDShort(kpiSaveTarget)}</span>
-                  {kpiLeft < 0 ? (
-                    <>
-                      {' '}· vượt chi → còn <span className="money-mask">{formatVNDShort(kpiSaveTarget + kpiLeft)}</span>
-                    </>
-                  ) : null}
+                <p className="text-[10.5px] text-slate-400 mt-0.5 leading-snug">
+                  Kế hoạch <span className="money-mask">{formatVNDShort(kpiSaveTarget)}</span> (thu định mức{' '}
+                  <span className="money-mask">{formatVNDShort(plus.monthlyIncome || 0)}</span> − ngân sách)
                 </p>
               )}
             </div>

@@ -5,6 +5,7 @@ import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
 import { CategoryCap } from '../../types/plus';
 import { spendingByCap, suggestCaps } from '../../utils/categoryCaps';
+import { incompleteDataFrom } from '../../utils/ledgerMath';
 import { formatVND, formatVNDShort, getTodayDateString } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
 import { showToast } from '../../utils/toast';
@@ -46,6 +47,8 @@ export const CategoryCapsCard: React.FC = () => {
     [caps, reportRecords, categoryMap, prevRange.start, prevRange.end]
   );
   const prevHasData = Object.values(prevSpent).some(v => v > 0);
+  // Tháng trước có tài khoản/thẻ mới bắt đầu ghi giữa tháng → số liệu thiếu, không dùng làm chuẩn để đặt trần
+  const prevIncompleteFrom = incompleteDataFrom(plus.openings, prevRange.start, prevRange.end);
   const income = plus.monthlyIncome || 48_000_000;
   const spendLimit = data.settings.budget > 0 ? data.settings.budget : Math.round(income * 0.65);
   const savePct = Math.max(0, Math.round((1 - spendLimit / income) * 100));
@@ -215,6 +218,13 @@ export const CategoryCapsCard: React.FC = () => {
             <p className="text-[11px] text-slate-500">Tháng trước chưa có khoản chi nào để phân tích.</p>
           ) : (
             <>
+              {prevIncompleteFrom && (
+                <p className="px-2.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-800 dark:text-amber-200 leading-snug">
+                  ⚠️ {prevRange.label} dữ liệu chưa đủ: có tài khoản/thẻ chỉ ghi sổ từ {prevIncompleteFrom.slice(8, 10)}/{prevIncompleteFrom.slice(5, 7)}, nên thực chi
+                  tháng đó thấp hơn thật. Không dùng làm chuẩn: bảng dưới chỉ để tham khảo, nút Áp dụng bị khoá. Đặt trần bằng tay, hoặc chờ hết
+                  tháng này để có một tháng đủ dữ liệu.
+                </p>
+              )}
               <ul className="rounded-xl bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
                 {suggestion.rows.map(r => (
                   <li key={r.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
@@ -251,7 +261,7 @@ export const CategoryCapsCard: React.FC = () => {
                 <button
                   type="button"
                   onClick={applySuggestion}
-                  disabled={!changed}
+                  disabled={!changed || Boolean(prevIncompleteFrom)}
                   className="min-h-[38px] rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
                 >
                   Áp dụng cho tháng này

@@ -71,3 +71,61 @@ export function computeFundStatuses(
     return { goal, linkedDeps, linkedSum, total, missing, pct, hasDate, daysLeft, paydaysLeft, paydayDates, perPayday };
   });
 }
+
+export interface FundFeasibilityRow {
+  fund: FundStatus;
+  /** Số được dành cho quỹ này mỗi kỳ khi xếp theo hạn gần trước */
+  alloc: number;
+  ok: boolean;
+  /** Nếu giữ ngày đích: đích tối đa đạt được với phần được dành (làm tròn xuống 100k) */
+  reducedTarget?: number;
+  /** Nếu giữ đích: ngày đích cần giãn tới (ước tính theo số kỳ lương mỗi tháng) */
+  extendTo?: string;
+}
+
+export interface FundFeasibility {
+  totalPerPayday: number;
+  capacityPerPayday: number;
+  feasible: boolean;
+  rows: FundFeasibilityRow[];
+}
+
+/**
+ * Tổng các quỹ có khả thi không: so tổng cần trích mỗi kỳ với khả năng tiết kiệm mỗi kỳ.
+ * Không khả thi → xếp quỹ theo hạn gần trước, quỹ nào không đủ thì gợi ý giảm đích hoặc giãn hạn.
+ */
+export function planFundFeasibility(
+  funds: FundStatus[],
+  capacityPerPayday: number,
+  paydaysPerMonth: number,
+  todayStr: string
+): FundFeasibility {
+  const active = funds.filter(f => f.perPayday > 0);
+  const totalPerPayday = active.reduce((s, f) => s + f.perPayday, 0);
+  const cap = Math.max(0, Math.round(capacityPerPayday));
+  const ordered = [...active].sort((a, b) => (a.goal.targetDate || '9').localeCompare(b.goal.targetDate || '9'));
+  let left = cap;
+  let freeFrom = todayStr; // từ ngày này toàn bộ khả năng dành cho quỹ kế tiếp (các quỹ trước đã xong)
+  const perMonth = Math.max(1, paydaysPerMonth);
+  const addMonths = (d: string, months: number) => {
+    const [y, m] = d.split('-').map(Number);
+    const idx = y * 12 + (m - 1) + Math.ceil(months);
+    return clampedDate(Math.floor(idx / 12), (idx % 12) + 1, Number(d.slice(8, 10)));
+  };
+  const rows: FundFeasibilityRow[] = ordered.map(f => {
+    const alloc = Math.min(f.perPayday, left);
+    left -= alloc;
+    if (alloc >= f.perPayday) {
+      if (f.goal.targetDate && f.goal.targetDate > freeFrom) freeFrom = f.goal.targetDate;
+      return { fund: f, alloc, ok: true };
+    }
+    const reducedTarget = Math.floor((f.total + alloc * f.paydaysLeft) / 100_000) * 100_000;
+    // Giữ đích: phần đã dành trong các kỳ còn lại, phần thiếu góp bằng toàn bộ khả năng sau khi các quỹ trước xong
+    const short = f.missing - alloc * f.paydaysLeft;
+    const base = f.goal.targetDate && f.goal.targetDate > freeFrom ? f.goal.targetDate : freeFrom;
+    const extendTo = cap > 0 ? addMonths(base, Math.ceil(short / cap) / perMonth) : undefined;
+    if (extendTo && extendTo > freeFrom) freeFrom = extendTo;
+    return { fund: f, alloc, ok: false, reducedTarget, extendTo };
+  });
+  return { totalPerPayday, capacityPerPayday: cap, feasible: totalPerPayday <= cap, rows };
+}
