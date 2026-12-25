@@ -25,6 +25,7 @@ import { CategoryIcon } from '../CategoryIcon';
 import { ReceiptScannerPanel } from '../ReceiptScannerPanel';
 import { AuditReport } from '../advisor/AuditReport';
 import { buildAuditSnapshot } from '../../utils/financialAudit';
+import { aiFetch, AI_LOGIN_REQUIRED } from '../../utils/aiFetch';
 
 export const AIAdvisorView: React.FC = () => {
   const { data, currentMonth, setCurrentMonth, addTransaction, allExpenseCategories, allIncomeCategories, categoryMap } = useFinance();
@@ -97,7 +98,7 @@ export const AIAdvisorView: React.FC = () => {
     setAdviceError(null);
 
     try {
-      const res = await fetch('/api/gemini/advisor', {
+      const res = await aiFetch('/api/gemini/advisor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ audit: auditSnapshot }),
@@ -123,7 +124,7 @@ export const AIAdvisorView: React.FC = () => {
     setIsQuickProcessing(true);
 
     try {
-      const res = await fetch('/api/gemini/quick-text', {
+      const res = await aiFetch('/api/gemini/quick-text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: quickInput }),
@@ -198,8 +199,9 @@ export const AIAdvisorView: React.FC = () => {
         setHasSavedQuick(false);
         confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      if (e?.message === AI_LOGIN_REQUIRED) alert(AI_LOGIN_REQUIRED);
     } finally {
       setIsQuickProcessing(false);
     }

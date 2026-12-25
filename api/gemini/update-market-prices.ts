@@ -1,3 +1,4 @@
+import { verifyRequestUser } from '../_auth.js';
 import { GoogleGenAI, Type } from '@google/genai';
 
 // Reference benchmark prices for Vietnamese stocks, gold, silver, crypto & funds
@@ -45,10 +46,14 @@ const BENCHMARK_MAP: Record<string, { price: number; name: string; note: string 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  // Chỉ người đã đăng nhập app mới được dùng AI (chặn người lạ dùng hết hạn mức)
+  const who = await verifyRequestUser(req);
+  if (!who.ok) return res.status(who.status).json({ error: who.error });
 
   try {
     const { holdings = [] } = req.body || {};

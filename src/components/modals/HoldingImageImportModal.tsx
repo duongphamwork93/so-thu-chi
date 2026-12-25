@@ -8,6 +8,7 @@ import { metalUnit } from '../../utils/metalUnits';
 import { showToast } from '../../utils/toast';
 import { BottomSheet } from '../ui/BottomSheet';
 import { parseDecimalInput } from '../../utils/numberFormatters';
+import { aiFetch } from '../../utils/aiFetch';
 
 interface Row {
   key: string;
@@ -51,7 +52,7 @@ export const HoldingImageImportModal: React.FC<{ isOpen: boolean; onClose: () =>
     setCount(files.length);
     try {
       const images = await Promise.all(files.slice(0, 6).map(f => compressImage(f, 1600, 0.85)));
-      const res = await fetch('/api/gemini/parse-holdings', {
+      const res = await aiFetch('/api/gemini/parse-holdings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ images }),
