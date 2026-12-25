@@ -6,6 +6,14 @@ import { enableDesktopHorizontalScroll } from './utils/wheelScroll';
 
 enableDesktopHorizontalScroll();
 
+// Tính năng "Đẩy lên GitHub" cũ từng lưu mã GitHub (quyền sửa toàn bộ kho mã) ngay trên máy.
+// Tính năng đã bỏ, nên xoá mã đó khỏi máy nếu còn sót.
+try {
+  localStorage.removeItem('sothuchi.github_pat');
+} catch {
+  // trình duyệt chặn bộ nhớ: bỏ qua
+}
+
 declare global {
   interface Window {
     __pwaInstallPrompt?: BeforeInstallPromptEvent | null;
