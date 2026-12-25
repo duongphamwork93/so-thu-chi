@@ -41,12 +41,10 @@ import { DangerZoneCard } from '../DangerZoneCard';
 import { DataCheckCard } from '../DataCheckCard';
 
 interface SettingsViewProps {
-  onOpenGitHubModal?: () => void;
   onOpenAccountSync?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
-  onOpenGitHubModal,
   onOpenAccountSync,
 }) => {
   const {

@@ -28,7 +28,6 @@ import { getColorThemeOption } from '../../constants/themes';
 interface MoreHubViewProps {
   onNavigateSub: (sub: 'assets' | 'ai' | 'settings' | 'categories') => void;
   onOpenAddModal: () => void;
-  onOpenGitHubModal?: () => void;
   onOpenAccountSync?: () => void;
   onOpenRecurring?: () => void;
 }
@@ -36,7 +35,6 @@ interface MoreHubViewProps {
 export const MoreHubView: React.FC<MoreHubViewProps> = ({
   onNavigateSub,
   onOpenAddModal,
-  onOpenGitHubModal,
   onOpenAccountSync,
   onOpenRecurring,
 }) => {

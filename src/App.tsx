@@ -18,7 +18,6 @@ import { CategoryManagerView } from './components/views/CategoryManagerView';
 import { AddTransactionModal } from './components/modals/AddTransactionModal';
 import { TransferModal } from './components/modals/TransferModal';
 import { AddAssetModal, AssetCategoryType } from './components/modals/AddAssetModal';
-import { GitHubPushModal } from './components/modals/GitHubPushModal';
 import { AccountSyncModal } from './components/modals/AccountSyncModal';
 import { VoiceTransactionModal, ParsedVoiceTransaction } from './components/modals/VoiceTransactionModal';
 import { TripsContactsModal } from './components/modals/TripsContactsModal';
@@ -45,7 +44,6 @@ const MainApp: React.FC = () => {
     setTransferInitialFromId(fromAccountId);
     setIsTransferModalOpen(true);
   };
-  const [isGitHubModalOpen, setIsGitHubModalOpen] = useState(false);
   const [isRecurringOpen, setIsRecurringOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [assetModalCategory, setAssetModalCategory] = useState<AssetCategoryType | null>(null);
@@ -151,7 +149,6 @@ const MainApp: React.FC = () => {
           <MoreHubView
             onNavigateSub={sub => setActiveTab(sub)}
             onOpenAddModal={handleOpenAddDefault}
-            onOpenGitHubModal={() => setIsGitHubModalOpen(true)}
             onOpenAccountSync={() => setIsAccountModalOpen(true)}
             onOpenRecurring={() => setIsRecurringOpen(true)}
           />
@@ -170,7 +167,6 @@ const MainApp: React.FC = () => {
         {activeTab === 'categories' && <CategoryManagerView />}
         {activeTab === 'settings' && (
           <SettingsView
-            onOpenGitHubModal={() => setIsGitHubModalOpen(true)}
             onOpenAccountSync={() => setIsAccountModalOpen(true)}
           />
         )}
@@ -231,11 +227,6 @@ const MainApp: React.FC = () => {
         isOpen={assetModalCategory !== null}
         onClose={() => setAssetModalCategory(null)}
         initialCategory={assetModalCategory || 'account'}
-      />
-
-      <GitHubPushModal
-        isOpen={isGitHubModalOpen}
-        onClose={() => setIsGitHubModalOpen(false)}
       />
 
       <RecurringManagerModal isOpen={isRecurringOpen} onClose={() => setIsRecurringOpen(false)} />
