@@ -31,6 +31,7 @@ import { resolveDefaultPaymentAccountId } from '../utils/paymentMatcher';
 import { BeneficiaryKey } from '../types/finance';
 import { getBeneficiaries } from '../constants/beneficiaries';
 import { CategoryIcon } from './CategoryIcon';
+import { aiFetch } from '../utils/aiFetch';
 
 interface QueuedReceiptImage {
   id: string;
@@ -272,7 +273,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
       const timeoutId = setTimeout(() => controller.abort(), 60000);
 
       try {
-        const res = await fetch('/api/gemini/parse-receipt', {
+        const res = await aiFetch('/api/gemini/parse-receipt', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

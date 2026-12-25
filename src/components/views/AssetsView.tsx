@@ -57,6 +57,7 @@ import { AccountDetailTarget, AccountDetailView } from '../modals/AccountDetailV
 import { SavingsDeposit } from '../../types/finance';
 import { getCardCycleSpending, getCardStatementSummary } from '../../utils/creditCardStatement';
 import { notesCardName } from '../../utils/openings';
+import { aiFetch } from '../../utils/aiFetch';
 
 interface AssetsViewProps {
   onOpenAddAsset: (type: AssetCategoryType) => void;
@@ -173,7 +174,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
     setMarketStatusMsg(null);
 
     try {
-      const res = await fetch('/api/gemini/update-market-prices', {
+      const res = await aiFetch('/api/gemini/update-market-prices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ holdings: data.holds }),

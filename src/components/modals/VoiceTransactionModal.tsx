@@ -30,6 +30,7 @@ import { autoClassifyTransaction } from '../../utils/autoClassify';
 import { CategorySelectDropdown } from '../CategorySelectDropdown';
 import { BudgetGuardrail } from '../BudgetGuardrail';
 import { BeneficiaryKey, TransactionType } from '../../types/finance';
+import { aiFetch } from '../../utils/aiFetch';
 
 export interface ParsedVoiceTransaction {
   transcript: string;
@@ -296,7 +297,7 @@ export const VoiceTransactionModal: React.FC<VoiceTransactionModalProps> = ({
         ...allIncomeCategories.map(c => ({ key: c.key, name: c.name, type: 'in' })),
       ];
 
-      const res = await fetch('/api/gemini/voice-parse', {
+      const res = await aiFetch('/api/gemini/voice-parse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
