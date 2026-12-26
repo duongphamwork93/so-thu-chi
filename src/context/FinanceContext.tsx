@@ -9,6 +9,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  increment,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -824,6 +825,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setCurrentMonth(prev => shiftMonthString(prev, offset));
   };
 
+  // Số dư ví ghi lên đám mây dạng CỘNG/TRỪ (increment), không ghi đè cả con số:
+  // máy đang giữ số dư cũ (vừa mở app, hoặc khoản khác được ghi ở máy/trình duyệt khác) không làm mất tiền đã ghi.
+  const balanceInc = (next: number, prev: number | undefined) => increment(Math.round(next - (prev || 0)));
+
   // Transaction operations (supports both Accounts and Credit Cards)
   const addTransaction = (tx: Omit<Transaction, 'id' | 'createdAt'>): Transaction => {
     const newTx: Transaction = {
@@ -924,7 +929,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
       if (updatedAccount) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(updatedAccount.id)), {
-          balance: updatedAccount.balance,
+          balance: balanceInc(updatedAccount.balance, prevSnap.accts.find(a => a.id === updatedAccount!.id)?.balance),
           updatedAt: serverTimestamp(),
         });
       } else if (updatedCard) {
@@ -1014,7 +1019,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       touchedAccIds.forEach(accId => {
         const a = accMap.get(accId)!;
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(accId)), {
-          balance: a.balance,
+          balance: balanceInc(a.balance, prevSnap.accts.find(p => p.id === accId)?.balance),
           updatedAt: serverTimestamp(),
         });
       });
@@ -1106,7 +1111,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (newAcc.length || newCard.length) {
         const batch = writeBatch(db);
         newAcc.forEach(a =>
-          batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(a.id)), { balance: a.balance, updatedAt: serverTimestamp() })
+          batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(a.id)), { balance: increment(Math.round(accDeltas[a.id])), updatedAt: serverTimestamp() })
         );
         newCard.forEach(c =>
           batch.update(doc(db, 'users', uid, 'cards', sanitizeId(c.id)), {
@@ -1190,7 +1195,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       batch.delete(doc(db, 'users', uid, 'transactions', txId));
       if (updatedAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(updatedAcc.id)), {
-          balance: updatedAcc.balance,
+          balance: balanceInc(updatedAcc.balance, prevSnap.accts.find(a => a.id === updatedAcc!.id)?.balance),
           updatedAt: serverTimestamp(),
         });
       } else if (updatedCard) {
@@ -1306,11 +1311,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             return null;
           });
           const existingAccIds = new Set(accSnap ? accSnap.docs.map(d => d.id) : []);
-          updatedAccMap.forEach((balance, id) => {
+          updatedAccMap.forEach((_balance, id) => {
             const cleanId = sanitizeId(id);
             if (existingAccIds.has(cleanId)) {
               batch.update(doc(db, 'users', uid, 'accounts', cleanId), {
-                balance,
+                balance: increment(Math.round(accDeltas.get(id) || 0)),
                 updatedAt: serverTimestamp(),
               });
               hasUpdates = true;
@@ -1435,11 +1440,11 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         toFirestoreTransfer(xferRecord, uid, true)
       );
       batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(fromAccId)), {
-        balance: newFromBal,
+        balance: increment(-amount),
         updatedAt: serverTimestamp(),
       });
       batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(toAccId)), {
-        balance: newToBal,
+        balance: increment(amount),
         updatedAt: serverTimestamp(),
       });
       await batch.commit().catch(err =>
@@ -1533,7 +1538,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       newDeps.forEach(d => ops.push(b => b.set(doc(db, 'users', uid, 'deposits', sanitizeId(d.id)), toFirestoreDeposit(d, uid, true))));
       nextAccts
         .filter(a => accDelta[a.id])
-        .forEach(a => ops.push(b => b.update(doc(db, 'users', uid, 'accounts', sanitizeId(a.id)), { balance: a.balance, updatedAt: serverTimestamp() })));
+        .forEach(a => ops.push(b => b.update(doc(db, 'users', uid, 'accounts', sanitizeId(a.id)), { balance: increment(Math.round(accDelta[a.id])), updatedAt: serverTimestamp() })));
       nextCards
         .filter(c => cardDelta[c.id])
         .forEach(c =>
@@ -1666,7 +1671,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       batch.set(doc(db, 'users', uid, 'deposits', depId), toFirestoreDeposit(newDep, uid, true));
       if (sourceAccountId && sourceAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(sourceAccountId)), {
-          balance: sourceAcc.balance - dep.amount,
+          balance: increment(-dep.amount),
           updatedAt: serverTimestamp(),
         });
       }
@@ -1749,7 +1754,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       if (intoAccountId && targetAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(intoAccountId)), {
-          balance: targetAcc.balance + dep.amount,
+          balance: increment(dep.amount),
           updatedAt: serverTimestamp(),
         });
       }
@@ -1806,7 +1811,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       if (destAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(destAccountId)), {
-          balance: destAcc.balance + withdrawAmount,
+          balance: increment(withdrawAmount),
           updatedAt: serverTimestamp(),
         });
       }
@@ -1871,7 +1876,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       if (destAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(destAccountId)), {
-          balance: destAcc.balance + totalReturn,
+          balance: increment(totalReturn),
           updatedAt: serverTimestamp(),
         });
       }
@@ -1936,7 +1941,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       batch.set(doc(db, 'users', uid, 'holdings', holdId), toFirestoreHolding(newH, uid, true));
       if (sourceAccountId && sourceAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(sourceAccountId)), {
-          balance: sourceAcc.balance - totalCost,
+          balance: increment(-totalCost),
           updatedAt: serverTimestamp(),
         });
       }
@@ -2137,7 +2142,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       if (fromAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(fromAccountId)), {
-          balance: fromAcc.balance - amount,
+          balance: increment(-amount),
           updatedAt: serverTimestamp(),
         });
       }
@@ -2278,7 +2283,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       batch.set(doc(db, 'users', uid, 'debts', did), toFirestoreDebt(newDebt, uid, true));
       if (sourceAccountId && sourceAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(sourceAccountId)), {
-          balance: sourceAcc.balance - debt.amount,
+          balance: increment(-debt.amount),
           updatedAt: serverTimestamp(),
         });
       }
@@ -2383,7 +2388,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       if (accountId && targetAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(accountId)), {
-          balance: targetAcc.balance + (isLend ? amount : -amount),
+          balance: increment(isLend ? amount : -amount),
           updatedAt: serverTimestamp(),
         });
       }
@@ -2496,7 +2501,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       if (accountId && targetAcc) {
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(accountId)), {
-          balance: targetAcc.balance - amount,
+          balance: increment(-amount),
           updatedAt: serverTimestamp(),
         });
       }
@@ -2659,7 +2664,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       );
       touchedAcc.forEach(id =>
         batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(id)), {
-          balance: accts.get(id)!.balance,
+          balance: balanceInc(accts.get(id)!.balance, snap.accts.find(a => a.id === id)?.balance),
           updatedAt: serverTimestamp(),
         })
       );
