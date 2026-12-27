@@ -44,9 +44,14 @@ const Row: React.FC<{ c: CheckItem }> = ({ c }) => {
   );
 };
 
-/** Cài đặt → "Kiểm tra số liệu": đối chiếu tự động mục C (CLAUDE.md). Chỉ đọc, không sửa dữ liệu. */
+/**
+ * Cài đặt → "Kiểm tra số liệu": đối chiếu tự động mục C (CLAUDE.md). Chỉ đọc, trừ các nút bạn tự bấm
+ * ("Không tính là thu", "Tính lại số dư theo giao dịch").
+ */
 export const DataCheckCard: React.FC = () => {
-  const { data, categoryMap, markExcludedFromReport } = useFinance();
+  const { data, categoryMap, markExcludedFromReport, updateAccount } = useFinance();
+  // Ví đang chờ xác nhận "Tính lại số dư theo giao dịch"
+  const [askFix, setAskFix] = useState<string | null>(null);
   const { plus, periodRange } = usePlus();
   const [run, setRun] = useState(false);
   const res = useMemo(
@@ -62,7 +67,7 @@ export const DataCheckCard: React.FC = () => {
             <ClipboardCheck size={16} className="text-emerald-600" /> Kiểm tra số liệu
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Đối chiếu tổng thu / chi ở mọi màn hình, số dư từng ví / thẻ, tài sản ròng và giao dịch nghi nhập trùng. Chỉ kiểm tra, không sửa dữ liệu.
+            Đối chiếu tổng thu / chi ở mọi màn hình, số dư từng ví / thẻ, tài sản ròng và giao dịch nghi nhập trùng. Chỉ kiểm tra, không tự sửa dữ liệu.
           </p>
         </div>
         <button
@@ -129,6 +134,43 @@ export const DataCheckCard: React.FC = () => {
                 ) : (
                   <p className="text-[11px] text-slate-400">Chưa có số dư đầu kỳ nên chưa đối chiếu được.</p>
                 )}
+                {!a.isCard && a.diff && a.expected !== null ? (
+                  askFix === a.id ? (
+                    <div className="mt-1.5 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-[11px] text-amber-800 dark:text-amber-200 space-y-1.5">
+                      <p className="money-mask">
+                        Đặt số dư {a.name} = {formatVND(a.expected)} (đầu kỳ + các giao dịch sau đó)? Không thêm hay xoá giao dịch nào.
+                        Chỉ bấm nếu số này khớp số dư thật trên app ngân hàng: nếu phần lệch là sổ tiết kiệm / đầu tư mở từ ví mà không có dòng giao dịch thì đừng bấm.
+                      </p>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateAccount(a.id, { balance: a.expected as number });
+                            setAskFix(null);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                        >
+                          Đồng ý
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAskFix(null)}
+                          className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800 font-semibold cursor-pointer"
+                        >
+                          Huỷ
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAskFix(a.id)}
+                      className="mt-1.5 px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10.5px] font-bold cursor-pointer"
+                    >
+                      Tính lại số dư theo giao dịch
+                    </button>
+                  )
+                ) : null}
                 {a.card && (
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 money-mask">
                     Dư nợ = còn phải trả theo sao kê {formatVND(a.card.remainingDue)} + chi mới sau sao kê {formatVND(a.card.afterStatement)}
