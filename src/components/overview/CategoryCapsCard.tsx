@@ -162,7 +162,7 @@ export const CategoryCapsCard: React.FC = () => {
           <div className="min-w-0">
             <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Trần chi tiêu theo nhóm</h3>
             <p className="text-[11px] text-slate-500">
-              {periodRange.label} ({periodRange.rangeLabel}) · bấm số trần để sửa
+              Bấm số trần để sửa
             </p>
           </div>
         </div>
@@ -189,7 +189,7 @@ export const CategoryCapsCard: React.FC = () => {
           <div className={`h-full rounded-full ${BAR[tone(totalPct)]}`} style={{ width: `${Math.max(0, Math.min(100, totalPct))}%` }} />
         </div>
         <p className="text-[10.5px] text-slate-400 mt-1">
-          Tổng trần ≤ ngân sách chi <span className="money-mask">{formatVND(spendLimit)}</span> để giữ {savePct}% tiết kiệm. Không tính trả nợ thẻ, mua hộ, khoản "không tính báo cáo".
+          Ngân sách chi <span className="money-mask">{formatVND(spendLimit)}</span> · giữ {savePct}% tiết kiệm
         </p>
         {data.settings.budget > 0 && totalCap !== spendLimit && (
           <p className={`text-[11px] mt-1 font-semibold ${totalCap > spendLimit ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}`}>
