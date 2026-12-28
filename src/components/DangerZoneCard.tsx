@@ -37,7 +37,7 @@ export const DangerZoneCard: React.FC = () => {
       <div>
         <h3 className="font-bold text-sm text-rose-700 dark:text-rose-300">Vùng nguy hiểm</h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Thao tác xoá toàn bộ — phải gõ xác nhận, app tự sao lưu trước khi xoá.
+          Phải gõ xác nhận, app tự sao lưu trước khi xoá.
         </p>
       </div>
       <button

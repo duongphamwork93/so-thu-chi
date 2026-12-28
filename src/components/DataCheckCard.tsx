@@ -67,7 +67,7 @@ export const DataCheckCard: React.FC = () => {
             <ClipboardCheck size={16} className="text-emerald-600" /> Kiểm tra số liệu
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Đối chiếu tổng thu / chi ở mọi màn hình, số dư từng ví / thẻ, tài sản ròng và giao dịch nghi nhập trùng. Chỉ kiểm tra, không tự sửa dữ liệu.
+            Soát số dư, tổng thu chi, nghi nhập trùng. Không tự sửa.
           </p>
         </div>
         <button
