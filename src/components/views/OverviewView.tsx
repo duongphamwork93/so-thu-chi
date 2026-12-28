@@ -495,7 +495,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           }`}
         >
           <Layers size={16} className={viewSection === 'overview' ? 'text-emerald-600 dark:text-emerald-400' : ''} />
-          <span>Tổng Quan Tài Chính</span>
+          <span>Tổng quan</span>
         </button>
 
         <button
@@ -508,7 +508,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           }`}
         >
           <PieChart size={16} className={viewSection === 'report' ? 'text-emerald-600 dark:text-emerald-400' : ''} />
-          <span>Báo Cáo Chi Tiêu & Con</span>
+          <span>Báo cáo</span>
         </button>
       </div>
 
@@ -569,7 +569,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
             {/* 3. Tiết kiệm: tách rõ THỰC TẾ (thu đã về − chi), KẾ HOẠCH (thu định mức − ngân sách) và DỰ BÁO cuối kỳ */}
             <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm min-w-0">
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Tiết kiệm thực tế đến hôm nay</p>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Tiết kiệm đến nay</p>
               <p
                 className={`money-mask text-base sm:text-lg font-black tabular-nums truncate ${
                   netSavings >= 0 ? 'text-violet-700 dark:text-violet-300' : 'text-rose-600'

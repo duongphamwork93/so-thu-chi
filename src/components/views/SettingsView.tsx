@@ -371,12 +371,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {!user ? (
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div className="flex gap-2 pt-1">
             <button
               type="button"
               onClick={() => (onOpenAccountSync ? onOpenAccountSync() : signInWithGoogle())}
               disabled={authLoading}
-              className="flex-1 min-h-[44px] py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-sm shadow-emerald-400/25 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all"
+              className="flex-1 min-h-[44px] py-2.5 px-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-sm shadow-emerald-400/25 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95 transition-all"
             >
               <Smartphone size={16} />
               <span>{authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
@@ -396,15 +396,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   clearLocalAppData();
                   window.location.reload();
                 }}
-                className="min-h-[44px] py-3 px-4 rounded-2xl bg-white/85 hover:bg-rose-50 dark:bg-white/10 border border-rose-200/80 dark:border-white/20 text-rose-600 dark:text-rose-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                className="min-h-[44px] py-2.5 px-3 rounded-2xl bg-white/85 hover:bg-rose-50 dark:bg-white/10 border border-rose-200/80 dark:border-white/20 text-rose-600 dark:text-rose-200 font-bold text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95 transition-all"
               >
                 <Trash2 size={14} />
-                <span>Xoá dữ liệu trên máy này</span>
+                <span>Xoá trên máy này</span>
               </button>
             )}
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div className="flex gap-2 pt-1">
             <button
               type="button"
               onClick={async () => {
@@ -416,7 +416,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="flex-1 min-h-[42px] py-2.5 px-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
             >
               <RefreshCw size={15} className={syncStatus === 'syncing' ? 'animate-spin' : ''} />
-              <span>Đồng bộ lại ngay</span>
+              <span className="whitespace-nowrap">Đồng bộ lại</span>
             </button>
             {onOpenAccountSync && (
               <button
@@ -482,10 +482,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <form onSubmit={handleSaveMemberNames} className="space-y-3.5 pt-1">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2">
             {/* Nickname Bản thân */}
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <div className="space-y-0.5">
+              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
                 <span>👩</span>
                 <span>Bạn</span>
               </label>
@@ -495,13 +495,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={e => setMeName(e.target.value)}
                 placeholder="VD: Mẹ, Vợ, Em..."
                 maxLength={20}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               />
             </div>
 
             {/* Nickname Chồng */}
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <div className="space-y-0.5">
+              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
                 <span>👨</span>
                 <span>Chồng</span>
               </label>
@@ -511,13 +511,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={e => setSpouseName(e.target.value)}
                 placeholder="VD: Bố, Chồng, Anh xã..."
                 maxLength={20}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               />
             </div>
 
             {/* Nickname Con 1 */}
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <div className="space-y-0.5">
+              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
                 <span>👦</span>
                 <span>Con 1</span>
               </label>
@@ -527,13 +527,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={e => setChild1Name(e.target.value)}
                 placeholder="VD: Bé Bin, Cún, Ken, Bảo Khang..."
                 maxLength={20}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               />
             </div>
 
             {/* Nickname Con 2 */}
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+            <div className="space-y-0.5">
+              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
                 <span>👧</span>
                 <span>Con 2</span>
               </label>
@@ -543,19 +543,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={e => setChild2Name(e.target.value)}
                 placeholder="VD: Bé Bông, Miu, Thỏ, Gia Hân..."
                 maxLength={20}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               />
             </div>
           </div>
 
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <span className="text-[11px] text-slate-400">
               Chi cho "Cả 2 con" tự chia đôi cho 2 bé.
             </span>
             <button
               type="submit"
-              className="min-h-[44px] px-5 py-2.5 bg-violet-600 hover:bg-violet-700 active:scale-95 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-sm transition-all cursor-pointer shrink-0"
+              className="min-h-[40px] px-4 py-2 bg-violet-600 hover:bg-violet-700 active:scale-95 text-white text-xs sm:text-sm font-bold rounded-xl shadow-sm transition-all cursor-pointer shrink-0"
             >
               Lưu tên
             </button>
@@ -601,16 +601,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Avatar Picker + Name Input */}
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
-                Biểu tượng:
-              </span>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
               {['👵', '👴', '👦', '👧', '👩', '👨', '🧑', '👶', '🤝'].map(em => (
                 <button
                   key={em}
                   type="button"
                   onClick={() => setNewMemberAvatar(em)}
-                  className={`w-9 h-9 rounded-xl text-base flex items-center justify-center transition-all cursor-pointer ${
+                  className={`w-9 h-9 shrink-0 rounded-xl text-base flex items-center justify-center transition-all cursor-pointer ${
                     newMemberAvatar === em
                       ? 'bg-violet-600 text-white ring-2 ring-violet-400 scale-105'
                       : 'bg-white dark:bg-slate-900 hover:bg-violet-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
@@ -632,7 +629,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     handleAddCustomMember();
                   }
                 }}
-                placeholder="Tên người mới (VD: Ông nội, Bà ngoại, Con 3...)"
+                placeholder="Tên người mới"
                 maxLength={40}
                 className="flex-1 min-h-[42px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
               />
@@ -642,12 +639,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="min-h-[42px] px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition-all"
               >
                 <Plus size={15} />
-                <span>Thêm người</span>
+                <span>Thêm</span>
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-slate-400 font-medium">Thêm nhanh:</span>
+            <div className="flex items-center gap-1.5 text-[11px] overflow-x-auto no-scrollbar -mx-1 px-1">
               {[
                 { name: 'Ông nội', avatar: '👴' },
                 { name: 'Bà nội', avatar: '👵' },
@@ -660,7 +656,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   key={p.name}
                   type="button"
                   onClick={() => handleAddCustomMember(p.name, p.avatar)}
-                  className="min-h-[32px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-950/40 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer"
+                  className="min-h-[32px] px-2.5 py-1 rounded-xl whitespace-nowrap shrink-0 bg-white dark:bg-slate-900 hover:bg-violet-50 hover:text-violet-700 dark:hover:bg-violet-950/40 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer"
                 >
                   {p.avatar} +{p.name}
                 </button>
@@ -691,7 +687,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             type="submit"
             className="min-h-[44px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-sm transition-all shrink-0 cursor-pointer"
           >
-            Lưu hạn mức
+            Lưu
           </button>
         </form>
 
@@ -727,14 +723,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Step 1: Primary Default Card/Account */}
-        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
-          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
-            Thẻ / ví mặc định
+        <div className="flex items-center gap-2">
+          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0">
+            Mặc định
           </label>
           <select
             value={data.settings.defaultPaymentAccountId || ''}
             onChange={e => handleSelectDefaultPaymentAccount(e.target.value)}
-            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+            className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
           >
             <option value="">Không đặt (chọn ví đầu tiên)</option>
             {(data.cards || []).length > 0 && (
@@ -768,12 +764,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* 1-tap Presets */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-400 font-medium mr-0.5">Thêm nhanh:</span>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
             {[
-              { label: '+ Grab / Grap / Be', kw: 'grab, grap, be, xanh sm' },
+              { label: '+ Grab / Be', kw: 'grab, grap, be, xanh sm' },
               { label: '+ Shopee / Lazada', kw: 'shopee, lazada, tiki, tiktok' },
-              { label: '+ Siêu thị (WinMart, Co.op...)', kw: 'siêu thị, winmart, co.op, bách hóa xanh, aeon, lotte, go!' },
+              { label: '+ Siêu thị', kw: 'siêu thị, winmart, co.op, bách hóa xanh, aeon, lotte, go!' },
               { label: '+ Ăn uống / Cà phê', kw: 'highlands, starbucks, phúc long, trà sữa, cà phê' },
               { label: '+ Xăng xe', kw: 'xăng, petrolimex, pvoil' },
             ].map(preset => (
@@ -781,7 +776,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={preset.label}
                 type="button"
                 onClick={() => handleAddAutoPaymentRule(preset.kw)}
-                className="min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 active:scale-95 transition-all cursor-pointer"
+                className="min-h-[34px] px-3 py-1.5 rounded-xl whitespace-nowrap shrink-0 text-xs font-semibold bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 active:scale-95 transition-all cursor-pointer"
               >
                 {preset.label}
               </button>
@@ -789,19 +784,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* Custom rule input */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
             <input
               type="text"
               value={ruleKeyword}
               onChange={e => setRuleKeyword(e.target.value)}
-              placeholder="Từ khóa (VD: grab, shopee, siêu thị...)"
+              placeholder="Từ khóa (VD: grab)"
               maxLength={80}
-              className="sm:col-span-5 min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              className="min-w-0 min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
             />
             <select
               value={ruleTargetId}
               onChange={e => setRuleTargetId(e.target.value)}
-              className="sm:col-span-5 min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+              className="min-w-0 min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
             >
               {(data.cards || []).length > 0 && (
                 <optgroup label="Thẻ tín dụng">
@@ -821,7 +816,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => handleAddAutoPaymentRule()}
-              className="sm:col-span-2 min-h-[42px] py-2.5 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+              className="min-h-[42px] py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
             >
               <Plus size={15} />
               <span>Thêm</span>
@@ -881,10 +876,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Color Theme Swatches */}
         <div className="space-y-2">
-          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
-            Màu chủ đạo
+          <div className="flex items-center justify-between gap-2">
+          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0">
+            Màu: <span className="font-semibold text-emerald-700 dark:text-emerald-300">{activeColorTheme.name}</span>
           </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="flex items-center gap-1.5">
             {COLOR_THEMES.map(opt => {
               const isSelected = activeColorTheme.id === opt.id;
               return (
@@ -892,37 +888,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => handleSelectColorTheme(opt.id)}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] flex items-center gap-2.5 ${
-                    isSelected
-                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/25 shadow-xs'
-                      : 'border-slate-200/80 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  title={opt.name}
+                  aria-label={opt.name}
+                  className={`rounded-full p-0.5 transition-all cursor-pointer active:scale-95 ${
+                    isSelected ? 'ring-2 ring-emerald-500' : ''
                   }`}
                 >
                   <div
-                    className="w-8 h-8 rounded-xl shrink-0 flex items-center justify-center text-white shadow-xs border border-white/40"
+                    className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-white shadow-xs border border-white/40"
                     style={{
                       background: `linear-gradient(135deg, ${opt.swatchHex}, ${opt.secondaryHex})`,
                     }}
                   >
                     {isSelected && <Check size={15} strokeWidth={3} />}
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                      {opt.name}
-                    </p>
-                  </div>
                 </button>
               );
             })}
           </div>
+          </div>
         </div>
 
         {/* Light / Dark Mode Switcher */}
-        <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
-            Nền sáng / tối
+        <div className="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0">
+            Nền
           </label>
-          <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
+          <div className="flex-1 grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
             {[
               { id: 'light' as const, label: 'Sáng', Icon: Sun },
               { id: 'dark' as const, label: 'Tối', Icon: Moon },
@@ -934,14 +926,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   key={id}
                   type="button"
                   onClick={() => handleSelectAppearance(id)}
-                  className={`min-h-[42px] py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`min-h-[42px] py-2.5 px-1 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                     active
                       ? 'bg-emerald-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'
                   }`}
                 >
                   <Icon size={15} />
-                  <span>{label}</span>
+                  <span className="whitespace-nowrap">{label}</span>
                 </button>
               );
             })}

@@ -952,7 +952,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                           )}
                         </div>
                         <p className="text-xs text-slate-400">
-                          Sao kê ngày {card.statementDay} • Hạn trả ngày {card.dueDay}
+                          Sao kê {card.statementDay} · hạn {card.dueDay}
                           {' · '}
                           <span
                             className="text-sky-600 dark:text-sky-400 font-semibold"
@@ -965,7 +965,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className="text-xs text-slate-400 block">{isPastView ? `Dư nợ cuối ${refDate.slice(8)}/${refDate.slice(5, 7)}:` : 'Dư nợ hiện tại:'}</span>
+                      <span className="text-xs text-slate-400 block">{isPastView ? `Dư nợ cuối ${refDate.slice(8)}/${refDate.slice(5, 7)}:` : 'Dư nợ'}</span>
                       <span className="money-mask font-bold text-base text-rose-500">
                         {formatVND(card.currentBalance)}
                       </span>
@@ -985,8 +985,8 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                         <Calendar size={13} className="text-slate-400 shrink-0" />
-                        <span>
-                          Sao kê {stmt.statementMonthLabel} (chốt {stmt.statementDateShort})
+                        <span className="whitespace-nowrap">
+                          Sao kê chốt {stmt.statementDateShort}
                         </span>
                       </span>
                       {stmt.isPaidInFull ? (
@@ -996,7 +996,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                         </span>
                       ) : stmt.remainingDue > 0 ? (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
                             stmt.daysUntilDue < 0
                               ? 'bg-rose-600 text-white'
                               : isUrgentDue
@@ -1008,7 +1008,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                             ? `Quá hạn ${Math.abs(stmt.daysUntilDue)} ngày`
                             : stmt.daysUntilDue === 0
                             ? 'Hạn trả hôm nay'
-                            : `Hạn ${stmt.dueDateShort} (còn ${stmt.daysUntilDue} ngày)`}
+                            : `Hạn ${stmt.dueDateShort} · còn ${stmt.daysUntilDue} ngày`}
                         </span>
                       ) : (
                         <span className="text-[11px] text-slate-400">Hạn trả {stmt.dueDateShort}</span>
@@ -1080,19 +1080,19 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={e => {
                           e.stopPropagation();
                           handleEditAsset('card', data.cards.find(c => c.id === card.id) || card);
                         }}
-                        className="min-h-[36px] px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
+                        className="min-h-[36px] px-2.5 py-1.5 whitespace-nowrap text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
                         title="Sửa thẻ tín dụng"
                       >
                         <Edit3 size={14} />
-                        <span>Sửa thẻ</span>
+                        <span>Sửa</span>
                       </button>
                       <button
                         type="button"
@@ -1102,7 +1102,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                             deleteCreditCard(card.id);
                           }
                         }}
-                        className="min-h-[36px] px-3 py-1.5 text-xs font-bold rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/50 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
+                        className="min-h-[36px] px-2.5 py-1.5 whitespace-nowrap text-xs font-bold rounded-xl bg-rose-50/80 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/50 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
                         title="Xóa thẻ"
                       >
                         <Trash2 size={14} />
@@ -1114,7 +1114,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                           e.stopPropagation();
                           setCashbackCardId(card.id);
                         }}
-                        className="min-h-[36px] px-3 py-1.5 text-xs font-bold rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
+                        className="min-h-[36px] px-2.5 py-1.5 whitespace-nowrap text-xs font-bold rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
                         title="Nhận hoàn tiền / Voucher"
                       >
                         <Gift size={14} />
@@ -1127,9 +1127,9 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                         e.stopPropagation();
                         onOpenTransfer(card.id);
                       }}
-                      className="min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold active:scale-95 transition-all cursor-pointer"
+                      className="min-h-[38px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap active:scale-95 transition-all cursor-pointer"
                     >
-                      {stmt.remainingDue > 0 ? 'Thanh toán sao kê' : 'Thanh toán thẻ'}
+                      {stmt.remainingDue > 0 ? 'Trả sao kê' : 'Trả thẻ'}
                     </button>
                   </div>
                 </div>
