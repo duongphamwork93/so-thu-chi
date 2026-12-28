@@ -3,7 +3,6 @@ import {
   Download,
   Upload,
   Target,
-  Shield,
   CheckCircle2,
   BookOpen,
   ShieldCheck,
@@ -50,7 +49,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const {
     data,
     updateSettings,
-    togglePrivacyMask,
     exportBackupJSON,
     importBackupJSON,
     customCategories,
@@ -316,10 +314,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="space-y-4 pb-28">
       {/* Title */}
       <div className="px-1">
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Cài Đặt Hệ Thống</h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Tùy biến tên sổ, hạn mức ngân sách, quyền riêng tư và sao lưu dữ liệu an toàn.
-        </p>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Cài đặt</h2>
       </div>
 
       {/* Action Notification Toast */}
@@ -348,12 +343,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-1.5">
-                <span>Đồng Bộ Điện Thoại & Máy Tính</span>
+                <span>Đồng bộ điện thoại & máy tính</span>
               </h3>
               <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium truncate">
                 {user
-                  ? `Đang dùng chung tài khoản: ${user.email}`
-                  : 'Đăng nhập Google để tự động đồng bộ mọi thiết bị'}
+                  ? user.email
+                  : 'Đăng nhập Google để dùng chung 1 sổ trên mọi máy'}
               </p>
             </div>
           </div>
@@ -375,10 +370,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
 
-        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          Khi đăng nhập cùng 1 tài khoản Google trên <strong className="text-slate-900 dark:text-white">điện thoại</strong> và <strong className="text-slate-900 dark:text-white">máy tính</strong>, toàn bộ sổ thu chi, tài khoản ngân hàng, thẻ tín dụng và sổ tiết kiệm sẽ tự động khớp 100% theo thời gian thực.
-        </p>
-
         {!user ? (
           <div className="flex flex-wrap gap-2 pt-1">
             <button
@@ -388,7 +379,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="flex-1 min-h-[44px] py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-sm shadow-emerald-400/25 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all"
             >
               <Smartphone size={16} />
-              <span>{authLoading ? 'Đang kết nối...' : 'Đăng Nhập Google Ngay'}</span>
+              <span>{authLoading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
             </button>
             {(data.records.length > 0 || data.accts.length > 0 || data.cards.length > 0) && (
               <button
@@ -448,281 +439,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </div>
 
-      {/* 0.2. Giao Diện & Màu Sắc (Theme Selector) */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Palette size={18} />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-                Giao Diện Màu Pastel & Sáng / Tối
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Bảng màu pastel dịu nhẹ, hài hòa cho toàn bộ ứng dụng
-              </p>
-            </div>
-          </div>
-
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
-            {activeColorTheme.name}
-          </span>
-        </div>
-
-        {/* Color Theme Swatches */}
-        <div className="space-y-2">
-          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
-            1. Tông màu chủ đạo:
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            {COLOR_THEMES.map(opt => {
-              const isSelected = activeColorTheme.id === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => handleSelectColorTheme(opt.id)}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] flex items-center gap-2.5 ${
-                    isSelected
-                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/25 shadow-xs'
-                      : 'border-slate-200/80 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <div
-                    className="w-8 h-8 rounded-xl shrink-0 flex items-center justify-center text-white shadow-xs border border-white/40"
-                    style={{
-                      background: `linear-gradient(135deg, ${opt.swatchHex}, ${opt.secondaryHex})`,
-                    }}
-                  >
-                    {isSelected && <Check size={15} strokeWidth={3} />}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                      {opt.name}
-                    </p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                      {opt.subtitle}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Light / Dark Mode Switcher */}
-        <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
-            2. Chế độ nền (Sáng / Tối):
-          </label>
-          <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
-            {[
-              { id: 'light' as const, label: 'Sáng', Icon: Sun },
-              { id: 'dark' as const, label: 'Tối', Icon: Moon },
-              { id: 'system' as const, label: 'Theo máy', Icon: Monitor },
-            ].map(({ id, label, Icon }) => {
-              const active = activeAppearance === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleSelectAppearance(id)}
-                  className={`min-h-[42px] py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    active
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'
-                  }`}
-                >
-                  <Icon size={15} />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* 0.5. Thẻ / Tài Khoản Thanh Toán Chính & Tự Động Cho Grab, Shopee, Siêu Thị */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <CreditCard size={18} />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-1.5">
-                <span>Thẻ Thanh Toán Chính Tự Động</span>
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Tự động chọn sẵn thẻ/ví cho mọi khoản chi & các giao dịch như Grab, Shopee, siêu thị...
-              </p>
-            </div>
-          </div>
-
-          {data.settings.defaultPaymentAccountId && (
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0 flex items-center gap-1">
-              <Star size={10} className="fill-current" />
-              <span>Đang bật</span>
-            </span>
-          )}
-        </div>
-
-        {/* Step 1: Primary Default Card/Account */}
-        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
-          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
-            1. Thẻ tín dụng / Tài khoản thanh toán chính mặc định:
-          </label>
-          <select
-            value={data.settings.defaultPaymentAccountId || ''}
-            onChange={e => handleSelectDefaultPaymentAccount(e.target.value)}
-            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
-          >
-            <option value="">-- Không đặt mặc định (chọn ví đầu tiên) --</option>
-            {(data.cards || []).length > 0 && (
-              <optgroup label="Thẻ tín dụng (Khuyên dùng cho Grab, Shopee, Siêu thị)">
-                {data.cards.map(card => (
-                  <option key={card.id} value={card.id}>
-                    💳 {card.name} (Dư nợ: {formatVND(card.currentBalance)} / HM: {formatVND(card.limit)})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {(data.accts || []).length > 0 && (
-              <optgroup label="Ví & Tài khoản ngân hàng">
-                {data.accts.map(acc => (
-                  <option key={acc.id} value={acc.id}>
-                    🏦 {acc.name} (Số dư: {formatVND(acc.balance)})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            Mỗi khi bấm <strong>+ Ghi sổ</strong>, <strong>Quét hóa đơn</strong> hoặc <strong>Bóc tách văn bản</strong>, ứng dụng sẽ tự động chọn sẵn thẻ/tài khoản này cho các khoản chi.
-          </p>
-        </div>
-
-        {/* Step 2: Smart Keyword Rules (Grab, Shopee, Supermarket...) */}
-        <div className="space-y-3 pt-1">
-          <div className="flex items-center justify-between gap-2">
-            <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-              <Sparkles size={14} className="text-indigo-500" />
-              <span>2. Tự động chọn thẻ theo tên giao dịch / cửa hàng:</span>
-            </label>
-          </div>
-
-          {/* 1-tap Presets */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-400 font-medium mr-0.5">Thêm nhanh:</span>
-            {[
-              { label: '+ Grab / Grap / Be', kw: 'grab, grap, be, xanh sm' },
-              { label: '+ Shopee / Lazada', kw: 'shopee, lazada, tiki, tiktok' },
-              { label: '+ Siêu thị (WinMart, Co.op...)', kw: 'siêu thị, winmart, co.op, bách hóa xanh, aeon, lotte, go!' },
-              { label: '+ Ăn uống / Cà phê', kw: 'highlands, starbucks, phúc long, trà sữa, cà phê' },
-              { label: '+ Xăng xe', kw: 'xăng, petrolimex, pvoil' },
-            ].map(preset => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => handleAddAutoPaymentRule(preset.kw)}
-                className="min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 active:scale-95 transition-all cursor-pointer"
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Custom rule input */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <input
-              type="text"
-              value={ruleKeyword}
-              onChange={e => setRuleKeyword(e.target.value)}
-              placeholder="Từ khóa (VD: grab, shopee, siêu thị...)"
-              maxLength={80}
-              className="sm:col-span-5 min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-            />
-            <select
-              value={ruleTargetId}
-              onChange={e => setRuleTargetId(e.target.value)}
-              className="sm:col-span-5 min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
-            >
-              {(data.cards || []).length > 0 && (
-                <optgroup label="Thẻ tín dụng">
-                  {data.cards.map(c => (
-                    <option key={c.id} value={c.id}>💳 {c.name}</option>
-                  ))}
-                </optgroup>
-              )}
-              {(data.accts || []).length > 0 && (
-                <optgroup label="Ví & Tài khoản">
-                  {data.accts.map(a => (
-                    <option key={a.id} value={a.id}>🏦 {a.name}</option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            <button
-              type="button"
-              onClick={() => handleAddAutoPaymentRule()}
-              className="sm:col-span-2 min-h-[42px] py-2.5 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
-            >
-              <Plus size={15} />
-              <span>Thêm</span>
-            </button>
-          </div>
-
-          {/* Active Rules List */}
-          {(data.settings.autoPaymentRules || []).length > 0 ? (
-            <div className="space-y-1.5 max-h-48 overflow-y-auto">
-              {(data.settings.autoPaymentRules || []).map((rule, idx) => {
-                const targetLabel = getPaymentTargetLabel(rule.accountId, data) || 'Ví/Thẻ không tồn tại';
-                return (
-                  <div
-                    key={`${rule.keyword}-${idx}`}
-                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
-                      <span className="font-bold text-slate-800 dark:text-slate-100 break-words">
-                        “{rule.keyword}”
-                      </span>
-                      <span className="text-slate-400">➔</span>
-                      <span className="font-semibold text-indigo-700 dark:text-indigo-300 truncate">
-                        {targetLabel}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteAutoPaymentRule(idx)}
-                      className="w-9 h-9 rounded-xl flex items-center justify-center bg-rose-50/70 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/50 active:scale-95 shrink-0 cursor-pointer transition-all"
-                      title="Xóa quy tắc"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-[11px] text-slate-400 italic">
-              Chưa có quy tắc từ khóa riêng. Bạn có thể bấm các nút thêm nhanh ở trên (Grab, Shopee, Siêu thị...) nếu muốn gán riêng từng thẻ cho từng loại chi tiêu.
-            </p>
-          )}
-        </div>
-      </div>
-
       {/* 1. Tên Sổ Thu Chi (Customizable Ledger Name) */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3.5">
         <div className="flex items-center gap-2">
           <BookOpen size={18} className="text-emerald-600 dark:text-emerald-400" />
           <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-            Tên Sổ Thu Chi Của Bạn
+            Tên sổ
           </h3>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-          Tên hiển thị trên thanh tiêu đề ứng dụng trên iPhone và máy tính.
-        </p>
 
         <div className="flex gap-2">
           <input
@@ -738,29 +462,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={() => handleSaveLedgerName()}
             className="min-h-[44px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-sm transition-all cursor-pointer shrink-0"
           >
-            Lưu Tên
+            Lưu
           </button>
         </div>
 
-        {/* Quick Suggestion Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          <span className="text-[11px] font-medium text-slate-400 mr-1">Gợi ý nhanh:</span>
-          {[
-            'Sổ Thu Chi Gia Đình',
-            'Sổ Chi Tiêu Cá Nhân',
-            'Quản Lý Tài Chính',
-            'Ví Tiền Thông Minh',
-          ].map(name => (
-            <button
-              key={name}
-              type="button"
-              onClick={() => handleSaveLedgerName(name)}
-              className="min-h-[32px] px-3 py-1 rounded-xl text-[11px] font-semibold bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 dark:bg-slate-800 dark:hover:bg-emerald-950/40 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 active:scale-95 transition-all cursor-pointer"
-            >
-              +{name}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* 2. Thành Viên Gia Đình (Biệt danh / Nickname) */}
@@ -771,11 +476,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div>
             <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-              Thành Viên Gia Đình (Biệt Danh / Nickname)
+              Thành viên gia đình
             </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Chỉ cần điền nickname thân mật để tiện ghi sổ và chia tiền cho con
-            </p>
           </div>
         </div>
 
@@ -785,7 +487,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-1">
               <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                 <span>👩</span>
-                <span>Nickname của bạn:</span>
+                <span>Bạn</span>
               </label>
               <input
                 type="text"
@@ -801,7 +503,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-1">
               <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                 <span>👨</span>
-                <span>Nickname của Chồng:</span>
+                <span>Chồng</span>
               </label>
               <input
                 type="text"
@@ -817,7 +519,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-1">
               <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                 <span>👦</span>
-                <span>Nickname Con 1:</span>
+                <span>Con 1</span>
               </label>
               <input
                 type="text"
@@ -833,7 +535,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-1">
               <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                 <span>👧</span>
-                <span>Nickname Con 2:</span>
+                <span>Con 2</span>
               </label>
               <input
                 type="text"
@@ -846,42 +548,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          {/* Quick Nickname Chips */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-            <span className="text-slate-400 font-medium mr-1">Gợi ý biệt danh:</span>
-            {[
-              { label: 'Bé Bin', target: 'child1' },
-              { label: 'Bé Bông', target: 'child2' },
-              { label: 'Cún', target: 'child1' },
-              { label: 'Miu', target: 'child2' },
-              { label: 'Mẹ', target: 'me' },
-              { label: 'Bố', target: 'spouse' },
-            ].map(item => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => {
-                  if (item.target === 'child1') setChild1Name(item.label);
-                  if (item.target === 'child2') setChild2Name(item.label);
-                  if (item.target === 'me') setMeName(item.label);
-                  if (item.target === 'spouse') setSpouseName(item.label);
-                }}
-                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-violet-50 hover:text-violet-700 dark:bg-slate-800 dark:hover:bg-violet-950/40 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-              >
-                +{item.label}
-              </button>
-            ))}
-          </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <span className="text-[11px] text-slate-400">
-              * Khoản chi chọn "Cả 2 con" sẽ tự động chia 50/50 theo nickname của 2 bé.
+              Chi cho "Cả 2 con" tự chia đôi cho 2 bé.
             </span>
             <button
               type="submit"
               className="min-h-[44px] px-5 py-2.5 bg-violet-600 hover:bg-violet-700 active:scale-95 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-sm transition-all cursor-pointer shrink-0"
             >
-              Lưu Nickname
+              Lưu tên
             </button>
           </div>
         </form>
@@ -891,11 +567,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
-                <span>Thêm Thành Viên Khác ({(data.settings.customMembers || []).length})</span>
+                <span>Thành viên khác ({(data.settings.customMembers || []).length})</span>
               </h4>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Thêm Ông bà, Bố mẹ, Con thứ 3, Em gái... để chọn nhanh khi ghi giao dịch & xem báo cáo
-              </p>
             </div>
           </div>
 
@@ -1002,12 +675,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex items-center gap-2">
           <Target size={18} className="text-emerald-600 dark:text-emerald-400" />
           <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-            Hạn Mức Ngân Sách Chi Tiêu Hàng Tháng
+            Ngân sách chi mỗi tháng
           </h3>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-          Ứng dụng sẽ cảnh báo khi bạn chi tiêu vượt ngưỡng này để giúp bạn tiết kiệm tốt hơn.
-        </p>
 
         <form onSubmit={handleSaveBudget} className="flex gap-2">
           <input
@@ -1033,32 +703,250 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </div>
 
-      {/* 3. Privacy Mode Toggle */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-4">
-        <div className="space-y-0.5 min-w-0">
-          <div className="flex items-center gap-2">
-            <Shield size={18} className="text-amber-500" />
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-              Chế Độ Ẩn Số Tiền (Privacy Mask)
-            </h3>
+
+      {/* 0.5. Thẻ / Tài Khoản Thanh Toán Chính & Tự Động Cho Grab, Shopee, Siêu Thị */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <CreditCard size={18} />
+            </div>
+            <div>
+              <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span>Thẻ / ví chọn sẵn khi ghi chi</span>
+              </h3>
+            </div>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Làm mờ tất cả các con số tiền tệ khi mở app ở nơi công cộng hoặc công ty.
-          </p>
+
+          {data.settings.defaultPaymentAccountId && (
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0 flex items-center gap-1">
+              <Star size={10} className="fill-current" />
+              <span>Đang bật</span>
+            </span>
+          )}
         </div>
 
-        <button
-          onClick={togglePrivacyMask}
-          className={`w-14 h-8 rounded-full p-1 transition-colors shrink-0 cursor-pointer ${
-            data.settings.privacyMask ? 'bg-emerald-600' : 'bg-slate-200 dark:bg-slate-700'
-          }`}
-        >
-          <div
-            className={`w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
-              data.settings.privacyMask ? 'translate-x-6' : 'translate-x-0'
-            }`}
-          />
-        </button>
+        {/* Step 1: Primary Default Card/Account */}
+        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
+          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
+            Thẻ / ví mặc định
+          </label>
+          <select
+            value={data.settings.defaultPaymentAccountId || ''}
+            onChange={e => handleSelectDefaultPaymentAccount(e.target.value)}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+          >
+            <option value="">Không đặt (chọn ví đầu tiên)</option>
+            {(data.cards || []).length > 0 && (
+              <optgroup label="Thẻ tín dụng">
+                {data.cards.map(card => (
+                  <option key={card.id} value={card.id}>
+                    💳 {card.name} (Dư nợ: {formatVND(card.currentBalance)} / HM: {formatVND(card.limit)})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {(data.accts || []).length > 0 && (
+              <optgroup label="Ví & Tài khoản ngân hàng">
+                {data.accts.map(acc => (
+                  <option key={acc.id} value={acc.id}>
+                    🏦 {acc.name} (Số dư: {formatVND(acc.balance)})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </div>
+
+        {/* Step 2: Smart Keyword Rules (Grab, Shopee, Supermarket...) */}
+        <div className="space-y-3 pt-1">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <Sparkles size={14} className="text-indigo-500" />
+              <span>Chọn thẻ riêng theo cửa hàng</span>
+            </label>
+          </div>
+
+          {/* 1-tap Presets */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-slate-400 font-medium mr-0.5">Thêm nhanh:</span>
+            {[
+              { label: '+ Grab / Grap / Be', kw: 'grab, grap, be, xanh sm' },
+              { label: '+ Shopee / Lazada', kw: 'shopee, lazada, tiki, tiktok' },
+              { label: '+ Siêu thị (WinMart, Co.op...)', kw: 'siêu thị, winmart, co.op, bách hóa xanh, aeon, lotte, go!' },
+              { label: '+ Ăn uống / Cà phê', kw: 'highlands, starbucks, phúc long, trà sữa, cà phê' },
+              { label: '+ Xăng xe', kw: 'xăng, petrolimex, pvoil' },
+            ].map(preset => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => handleAddAutoPaymentRule(preset.kw)}
+                className="min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 active:scale-95 transition-all cursor-pointer"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Custom rule input */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              value={ruleKeyword}
+              onChange={e => setRuleKeyword(e.target.value)}
+              placeholder="Từ khóa (VD: grab, shopee, siêu thị...)"
+              maxLength={80}
+              className="sm:col-span-5 min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            />
+            <select
+              value={ruleTargetId}
+              onChange={e => setRuleTargetId(e.target.value)}
+              className="sm:col-span-5 min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+            >
+              {(data.cards || []).length > 0 && (
+                <optgroup label="Thẻ tín dụng">
+                  {data.cards.map(c => (
+                    <option key={c.id} value={c.id}>💳 {c.name}</option>
+                  ))}
+                </optgroup>
+              )}
+              {(data.accts || []).length > 0 && (
+                <optgroup label="Ví & Tài khoản">
+                  {data.accts.map(a => (
+                    <option key={a.id} value={a.id}>🏦 {a.name}</option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <button
+              type="button"
+              onClick={() => handleAddAutoPaymentRule()}
+              className="sm:col-span-2 min-h-[42px] py-2.5 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            >
+              <Plus size={15} />
+              <span>Thêm</span>
+            </button>
+          </div>
+
+          {/* Active Rules List */}
+          {(data.settings.autoPaymentRules || []).length > 0 ? (
+            <div className="space-y-1.5 max-h-48 overflow-y-auto">
+              {(data.settings.autoPaymentRules || []).map((rule, idx) => {
+                const targetLabel = getPaymentTargetLabel(rule.accountId, data) || 'Ví/Thẻ không tồn tại';
+                return (
+                  <div
+                    key={`${rule.keyword}-${idx}`}
+                    className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-800 dark:text-slate-100 break-words">
+                        “{rule.keyword}”
+                      </span>
+                      <span className="text-slate-400">➔</span>
+                      <span className="font-semibold text-indigo-700 dark:text-indigo-300 truncate">
+                        {targetLabel}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAutoPaymentRule(idx)}
+                      className="w-9 h-9 rounded-xl flex items-center justify-center bg-rose-50/70 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/50 active:scale-95 shrink-0 cursor-pointer transition-all"
+                      title="Xóa quy tắc"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* 0.2. Giao Diện & Màu Sắc (Theme Selector) */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Palette size={18} />
+            </div>
+            <div>
+              <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                Giao diện
+              </h3>
+            </div>
+          </div>
+
+        </div>
+
+        {/* Color Theme Swatches */}
+        <div className="space-y-2">
+          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
+            Màu chủ đạo
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {COLOR_THEMES.map(opt => {
+              const isSelected = activeColorTheme.id === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSelectColorTheme(opt.id)}
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] flex items-center gap-2.5 ${
+                    isSelected
+                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/25 shadow-xs'
+                      : 'border-slate-200/80 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <div
+                    className="w-8 h-8 rounded-xl shrink-0 flex items-center justify-center text-white shadow-xs border border-white/40"
+                    style={{
+                      background: `linear-gradient(135deg, ${opt.swatchHex}, ${opt.secondaryHex})`,
+                    }}
+                  >
+                    {isSelected && <Check size={15} strokeWidth={3} />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                      {opt.name}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Light / Dark Mode Switcher */}
+        <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">
+            Nền sáng / tối
+          </label>
+          <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
+            {[
+              { id: 'light' as const, label: 'Sáng', Icon: Sun },
+              { id: 'dark' as const, label: 'Tối', Icon: Moon },
+              { id: 'system' as const, label: 'Theo máy', Icon: Monitor },
+            ].map(({ id, label, Icon }) => {
+              const active = activeAppearance === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectAppearance(id)}
+                  className={`min-h-[42px] py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60'
+                  }`}
+                >
+                  <Icon size={15} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Kiểm tra số liệu (đối chiếu tự động) */}

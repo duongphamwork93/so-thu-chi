@@ -96,7 +96,7 @@ const MainApp: React.FC = () => {
             className="mb-3 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition-all cursor-pointer shadow-xs"
           >
             <ArrowLeft size={14} />
-            <span>{activeTab === 'categories' ? 'Khác' : 'Quay lại Khác & Tiện ích'}</span>
+            <span>{activeTab === 'categories' ? 'Khác' : 'Quay lại Khác'}</span>
           </button>
         )}
 
@@ -148,8 +148,6 @@ const MainApp: React.FC = () => {
         {activeTab === 'more' && (
           <MoreHubView
             onNavigateSub={sub => setActiveTab(sub)}
-            onOpenAddModal={handleOpenAddDefault}
-            onOpenAccountSync={() => setIsAccountModalOpen(true)}
             onOpenRecurring={() => setIsRecurringOpen(true)}
           />
         )}
