@@ -39,9 +39,7 @@ const AiNote: React.FC<{ text?: string; pending: boolean }> = ({ text, pending }
       <strong className="text-violet-700 dark:text-violet-300">Cố vấn AI: </strong>
       {text}
     </p>
-  ) : pending ? null : (
-    <p className="text-[11px] text-slate-400 italic">Bấm "Bắt đầu kiểm toán" để AI nhận xét phần này.</p>
-  );
+  ) : null;
 
 export const AuditReport: React.FC<{ snap: AuditSnapshot; ai: AuditAIResult | null; isLoading: boolean }> = ({ snap, ai, isLoading }) => {
   // Mức thanh khoản, điểm, số hụt, hạn mức/ngày: LUÔN lấy số app tự tính — AI chỉ nhận xét bằng lời

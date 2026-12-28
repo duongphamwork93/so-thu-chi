@@ -235,11 +235,8 @@ export const AIAdvisorView: React.FC = () => {
           <div className="w-9 h-9 rounded-2xl bg-white/85 dark:bg-violet-600/40 border border-violet-200/80 dark:border-white/15 flex items-center justify-center shrink-0 shadow-2xs">
             <Bot size={20} className="text-violet-600 dark:text-violet-300" />
           </div>
-          <h2 className="text-base sm:text-lg font-extrabold">Trợ Lý Tài Chính Thông Minh (AI)</h2>
+          <h2 className="text-base sm:text-lg font-extrabold">Trợ lý AI</h2>
         </div>
-        <p className="text-xs sm:text-[13px] text-slate-600 dark:text-violet-200/90 leading-relaxed">
-          Quét bóc tách hóa đơn siêu thị, biên lai chuyển khoản ngân hàng bằng hình ảnh hoặc nhận diện câu nói tiếng Việt tự nhiên.
-        </p>
       </div>
 
       {/* 2. Sub Tabs */}
@@ -295,7 +292,7 @@ export const AIAdvisorView: React.FC = () => {
               <div className="min-w-0">
                 <h3 className="font-bold text-base text-slate-900 dark:text-white">Kiểm Toán Tài Chính Cá Nhân</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {auditSnapshot.period.label} ({periodRange.rangeLabel}) · Số liệu tính sẵn từ sổ, AI nhận xét theo 6 Hũ & dòng tiền thực tế.
+                  {auditSnapshot.period.label} ({periodRange.rangeLabel}) · Số do app tính, AI chỉ nhận xét.
                 </p>
               </div>
               <button

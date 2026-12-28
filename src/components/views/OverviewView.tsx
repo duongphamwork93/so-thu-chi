@@ -589,15 +589,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     {kpiForecastSave < 0 ? '−' : ''}
                     {formatVNDShort(Math.abs(kpiForecastSave))}
                   </span>
-                  <span className="font-normal text-slate-400">
-                    {' '}(theo thu đã về, chi ~<span className="money-mask">{formatVNDShort(Math.round(kpiPace / 1000) * 1000)}</span>/ngày)
-                  </span>
                 </p>
               )}
               {kpiSaveTarget > 0 && (
                 <p className="text-[10.5px] text-slate-400 mt-0.5 leading-snug">
-                  Kế hoạch <span className="money-mask">{formatVNDShort(kpiSaveTarget)}</span> (thu định mức{' '}
-                  <span className="money-mask">{formatVNDShort(plus.monthlyIncome || 0)}</span> − ngân sách)
+                  Kế hoạch <span className="money-mask">{formatVNDShort(kpiSaveTarget)}</span>
                 </p>
               )}
             </div>
