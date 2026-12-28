@@ -160,7 +160,7 @@ export const CategoryCapsCard: React.FC = () => {
         <div className="flex items-start gap-2 min-w-0">
           <Gauge size={18} className="text-emerald-600 shrink-0 mt-0.5" />
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Trần chi tiêu theo nhóm</h3>
+            <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Trần chi theo nhóm</h3>
             <p className="text-[11px] text-slate-500">
               Bấm số trần để sửa
             </p>
@@ -171,7 +171,7 @@ export const CategoryCapsCard: React.FC = () => {
           onClick={() => setShowSuggest(v => !v)}
           className="min-h-[36px] px-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
         >
-          <Sparkles size={13} /> Tối ưu theo tháng trước
+          <Sparkles size={13} /> Tối ưu
         </button>
       </div>
 

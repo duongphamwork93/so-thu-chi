@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Camera,
   Sparkles,
-  Bot,
   CheckCircle2,
   AlertCircle,
   FileText,
@@ -229,15 +228,7 @@ export const AIAdvisorView: React.FC = () => {
 
   return (
     <div className="space-y-4 pb-24">
-      {/* 1. Header Banner */}
-      <div className="rounded-3xl bg-gradient-to-br from-violet-100 via-indigo-50 to-emerald-50 dark:from-violet-950/60 dark:via-indigo-950/50 dark:to-slate-900 text-slate-900 dark:text-white p-5 shadow-sm border border-violet-200/80 dark:border-violet-800/50 space-y-2">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl bg-white/85 dark:bg-violet-600/40 border border-violet-200/80 dark:border-white/15 flex items-center justify-center shrink-0 shadow-2xs">
-            <Bot size={20} className="text-violet-600 dark:text-violet-300" />
-          </div>
-          <h2 className="text-base sm:text-lg font-extrabold">Trợ lý AI</h2>
-        </div>
-      </div>
+      <h2 className="px-1 text-xl font-bold text-slate-900 dark:text-white">Trợ lý AI</h2>
 
       {/* 2. Sub Tabs */}
       <div className="grid grid-cols-3 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1.5">
@@ -251,7 +242,7 @@ export const AIAdvisorView: React.FC = () => {
           }`}
         >
           <Camera size={16} className="shrink-0" />
-          <span className="leading-tight">Quét Hóa Đơn</span>
+          <span className="leading-tight whitespace-nowrap">Hóa đơn</span>
         </button>
         <button
           type="button"
@@ -263,7 +254,7 @@ export const AIAdvisorView: React.FC = () => {
           }`}
         >
           <Sparkles size={16} className="shrink-0" />
-          <span className="leading-tight">Cố Vấn 6 Hũ & Dòng Tiền</span>
+          <span className="leading-tight whitespace-nowrap">Cố vấn</span>
         </button>
         <button
           type="button"
@@ -275,7 +266,7 @@ export const AIAdvisorView: React.FC = () => {
           }`}
         >
           <FileText size={16} className="shrink-0" />
-          <span className="leading-tight">Bóc Tách Văn Bản</span>
+          <span className="leading-tight whitespace-nowrap">Văn bản</span>
         </button>
       </div>
 
@@ -292,7 +283,7 @@ export const AIAdvisorView: React.FC = () => {
               <div className="min-w-0">
                 <h3 className="font-bold text-base text-slate-900 dark:text-white">Kiểm Toán Tài Chính Cá Nhân</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {auditSnapshot.period.label} ({periodRange.rangeLabel}) · Số do app tính, AI chỉ nhận xét.
+                  {auditSnapshot.period.label} · Số do app tính, AI chỉ nhận xét.
                 </p>
               </div>
               <button
