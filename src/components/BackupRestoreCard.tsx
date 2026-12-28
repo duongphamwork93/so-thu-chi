@@ -61,9 +61,6 @@ export const BackupRestoreCard: React.FC = () => {
     <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
       <div>
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Sao Lưu & Khôi Phục Dữ Liệu</h4>
-        <p className="text-[11px] text-slate-400 mt-0.5">
-          File JSON chứa toàn bộ sổ (kể cả kịch bản chia lương, hạn mức thẻ, quỹ mục tiêu). File Excel mở được bằng Excel / Google Sheets / Numbers.
-        </p>
         {(() => {
           const at = getLastBackupAt();
           const days = daysSinceBackup();
