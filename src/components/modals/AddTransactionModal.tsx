@@ -34,7 +34,7 @@ import { ParsedVoiceTransaction } from './VoiceTransactionModal';
 import { ReceiptScannerPanel } from '../ReceiptScannerPanel';
 import { CategorySelectDropdown } from '../CategorySelectDropdown';
 import { BudgetGuardrailNote, useBudgetGuardrail } from '../BudgetGuardrail';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft } from 'lucide-react';
 import { usePlus } from '../../context/PlusContext';
 import { getCardCycleLimitSpending, selfLimitLevel } from '../../utils/cardSelfLimit';
 import { parseQuickText } from '../../utils/quickParse';
@@ -51,6 +51,8 @@ interface AddTransactionModalProps {
   initialDate?: string;
   prefilledData?: ParsedVoiceTransaction | null;
   onOpenVoice?: () => void;
+  /** Mở màn Chuyển tiền giữa các tài khoản (không tính thu/chi) */
+  onOpenTransfer?: () => void;
   /** Chế độ mở mặc định — mặc định 'receipt' (Quét hoá đơn) */
   initialMode?: 'receipt' | 'manual';
   /** Ảnh hoá đơn đã chọn sẵn từ lối tắt ở trang Tổng quan → quét ngay */
@@ -65,6 +67,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   initialDate,
   prefilledData,
   onOpenVoice,
+  onOpenTransfer,
   initialMode = 'receipt',
   initialFiles,
 }) => {
@@ -581,7 +584,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </div>
 
           {/* Type Segmented Buttons */}
-          <div className="grid grid-cols-3 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1">
+          <div className={`grid ${onOpenTransfer ? 'grid-cols-4' : 'grid-cols-3'} p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1`}>
             <button
               type="button"
               onClick={() => {
@@ -589,14 +592,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 setSelectedCat('an_uong');
                 setSelectedSection('all');
               }}
-              className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-0.5 px-0.5 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all cursor-pointer ${
                 type === 'out'
                   ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               }`}
             >
-              <ArrowDownLeft size={18} />
-              <span>Tiền Ra (Chi tiêu)</span>
+              <ArrowDownLeft size={14} className="shrink-0" />
+              <span>Chi tiêu</span>
             </button>
             <button
               type="button"
@@ -605,14 +608,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 setSelectedCat('luong');
                 setSelectedSection('all');
               }}
-              className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-0.5 px-0.5 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all cursor-pointer ${
                 type === 'in'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/20'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               }`}
             >
-              <ArrowUpRight size={18} />
-              <span>Tiền Vào (Thu nhập)</span>
+              <ArrowUpRight size={14} className="shrink-0" />
+              <span>Thu nhập</span>
             </button>
             <button
               type="button"
@@ -622,7 +625,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 if (!allExpenseCategories.some(c => c.key === selectedCat)) setSelectedCat('mua_sam');
                 setSelectedSection('all');
               }}
-              className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-0.5 px-0.5 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all cursor-pointer ${
                 type === 'refund'
                   ? 'bg-sky-600 text-white shadow-md shadow-sky-500/20'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -631,6 +634,17 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             >
               <span>↩ Hoàn tiền</span>
             </button>
+            {onOpenTransfer && (
+              <button
+                type="button"
+                onClick={onOpenTransfer}
+                className="flex items-center justify-center gap-0.5 px-0.5 py-2.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all cursor-pointer text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                title="Chuyển tiền giữa các tài khoản / trả thẻ: không tính là thu hay chi"
+              >
+                <ArrowRightLeft size={14} className="shrink-0" />
+                <span>Chuyển</span>
+              </button>
+            )}
           </div>
 
           {/* Big Amount Input */}

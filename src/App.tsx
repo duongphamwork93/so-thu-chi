@@ -193,6 +193,15 @@ const MainApp: React.FC = () => {
         initialFiles={scanFiles}
         prefilledData={voicePrefill}
         onOpenVoice={() => setIsVoiceModalOpen(true)}
+        onOpenTransfer={() => {
+          setIsAddModalOpen(false);
+          setVoicePrefill(null);
+          setAddModalInitialDate(undefined);
+          setScanFiles(null);
+          setTransferInitialToId(undefined);
+          setTransferInitialFromId(undefined);
+          setIsTransferModalOpen(true);
+        }}
       />
 
       <VoiceTransactionModal
