@@ -29,7 +29,7 @@ import {
   StorageData,
   Transaction,
 } from '../types/finance';
-import { formatVND, getCurrentMonthString, getTodayDateString, shiftMonthString } from '../utils/formatters';
+import { formatDepositTerm, formatVND, getCurrentMonthString, getTodayDateString, shiftMonthString } from '../utils/formatters';
 import { findManualPayment } from '../utils/recurringMatch';
 import { isCardCashback } from '../utils/txKind';
 import {
@@ -1642,7 +1642,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           cat: 'tiet_kiem',
           amount: dep.amount,
           date: dep.startDate || getTodayDateString(),
-          note: `Gửi sổ tiết kiệm ${dep.bank} (Kỳ hạn ${dep.termMonths}T - ${dep.interestRate}%/năm)`,
+          note: `Gửi sổ tiết kiệm ${dep.bank} (Kỳ hạn ${formatDepositTerm(dep)} - ${dep.interestRate}%/năm)`,
           accountId: sourceAccountId,
           createdAt: Date.now(),
         }

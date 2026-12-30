@@ -49,7 +49,7 @@ import { countHoldingCodes, HoldingsGrouped } from '../assets/HoldingsGrouped';
 import { CardSelfLimitBar } from '../assets/CardSelfLimitBar';
 import { cardCycleSpentLikeBank, cycleLabel } from '../../utils/cardSelfLimit';
 import { holdingUnit, normalizeMetalPrice } from '../../utils/metalUnits';
-import { getTodayDateString as todayIso } from '../../utils/formatters';
+import { formatDepositTerm, getTodayDateString as todayIso } from '../../utils/formatters';
 import { snapshotAt } from '../../utils/openings';
 import { readStored, writeStored } from '../../hooks/usePersistentState';
 import { showToast } from '../../utils/toast';
@@ -625,7 +625,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                         />
                         <div>
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-                            {dep.bank} ({dep.termMonths} tháng)
+                            {dep.bank} ({formatDepositTerm(dep)})
                           </h4>
                           <div className="flex flex-wrap items-center gap-2 mt-0.5">
                             <span className="text-[11px] text-slate-400">

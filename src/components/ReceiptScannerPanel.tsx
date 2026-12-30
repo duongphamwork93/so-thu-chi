@@ -32,6 +32,7 @@ import { BeneficiaryKey } from '../types/finance';
 import { getBeneficiaries } from '../constants/beneficiaries';
 import { CategoryIcon } from './CategoryIcon';
 import { aiFetch } from '../utils/aiFetch';
+import { DepositFromScan, ScannedDeposit } from './DepositFromScan';
 
 interface QueuedReceiptImage {
   id: string;
@@ -125,6 +126,10 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
   const [showReceiptItems, setShowReceiptItems] = useState<boolean>(false);
   const [scannedItems, setScannedItems] = useState<ScannedTransactionItem[]>([]);
   const [receiptForm, setReceiptForm] = useState<SingleReceiptForm | null>(null);
+  // Ảnh chi tiết sổ tiết kiệm: hiện thẻ xem lại để lưu sổ (không phải khoản chi/thu)
+  const [scannedDeposits, setScannedDeposits] = useState<
+    { key: string; sourceImageId: string; label: string; deposit: ScannedDeposit }[]
+  >([]);
 
   const resolveValidCategory = (catKey: string | undefined, txType: 'in' | 'out'): string => {
     const list = txType === 'out' ? allExpenseCategories : allIncomeCategories;
@@ -139,6 +144,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
     setScanResult(null);
     setReceiptForm(null);
     setScannedItems([]);
+    setScannedDeposits([]);
     setScanError(null);
     setHasSavedReceipt(false);
     setSavedBatchCount(0);
@@ -330,6 +336,9 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
         }
 
         const raw = json.data || {};
+        if (raw.deposit && Number(raw.deposit.amount) > 0) {
+          return { raw, mapped: [] as ScannedTransactionItem[], deposit: raw.deposit as ScannedDeposit };
+        }
         const rawList: any[] =
           Array.isArray(raw.transactions) && raw.transactions.length > 0
             ? raw.transactions
@@ -386,7 +395,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
           };
         });
 
-        return { raw, mapped };
+        return { raw, mapped, deposit: null as ScannedDeposit | null };
       } catch (err: any) {
         clearTimeout(timeoutId);
         if (err.name === 'AbortError') {
@@ -433,6 +442,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
     setSavedBatchCount(0);
     setScanProgress({ done: 0, total: targets.length });
 
+    setScannedDeposits(prev => (isFullRescan ? [] : prev.filter(d => !targetIdSet.has(d.sourceImageId))));
     if (isFullRescan) {
       setScannedItems([]);
       setReceiptForm(null);
@@ -449,6 +459,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
 
     const allNewItems: ScannedTransactionItem[] = [];
     let lastSingleRaw: any = null;
+    let foundDeposit = false;
     let firstErrorMsg: string | null = null;
     let completedCount = 0;
 
@@ -473,14 +484,22 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
         );
 
         try {
-          const { raw, mapped } = await scanSingleQueuedImage(current, label);
-          lastSingleRaw = raw;
+          const { raw, mapped, deposit } = await scanSingleQueuedImage(current, label);
+          if (deposit) {
+            foundDeposit = true;
+            setScannedDeposits(prev => [
+              ...prev.filter(d => d.sourceImageId !== current.id),
+              { key: `${current.id}_${Date.now()}`, sourceImageId: current.id, label, deposit },
+            ]);
+          } else {
+            lastSingleRaw = raw;
+          }
           allNewItems.push(...mapped);
 
           setSelectedImages(prev =>
             prev.map(img =>
               img.id === current.id
-                ? { ...img, status: 'done', extractedCount: mapped.length, errorMsg: undefined }
+                ? { ...img, status: 'done', extractedCount: deposit ? 1 : mapped.length, errorMsg: undefined }
                 : img
             )
           );
@@ -518,7 +537,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
       setReceiptForm(null);
     }
 
-    if (firstErrorMsg && allNewItems.length === 0) {
+    if (firstErrorMsg && allNewItems.length === 0 && !foundDeposit) {
       setScanError(firstErrorMsg);
     } else if (firstErrorMsg) {
       setScanError(
@@ -601,7 +620,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
             Chụp Hoặc Tải Lên Ảnh Hóa Đơn
           </h3>
           <p className="text-xs text-slate-400">
-            Hỗ trợ hóa đơn siêu thị, nhà thuốc, đơn Shopee, biên lai chuyển khoản... Ảnh không có ngày tự đặt ngày hôm nay.
+            Hỗ trợ hóa đơn siêu thị, nhà thuốc, đơn Shopee, biên lai chuyển khoản, ảnh chi tiết sổ tiết kiệm... Ảnh không có ngày tự đặt ngày hôm nay.
           </p>
         </div>
       )}
@@ -725,7 +744,9 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
                         {img.status === 'done' && (
                           <span className="px-2 py-0.5 rounded-lg bg-emerald-600/90 text-white text-[10px] font-bold backdrop-blur-xs flex items-center gap-1">
                             <Check size={10} />
-                            <span>{img.extractedCount || 0} khoản</span>
+                            <span>
+                              {scannedDeposits.some(d => d.sourceImageId === img.id) ? 'Sổ tiết kiệm' : `${img.extractedCount || 0} khoản`}
+                            </span>
                           </span>
                         )}
                         {img.status === 'error' && (
@@ -845,7 +866,7 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
                 Chụp hoặc tải 1 hay nhiều ảnh hóa đơn cùng lúc
               </p>
               <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                Hỗ trợ hóa đơn siêu thị, nhà thuốc, đơn Shopee, biên lai chuyển khoản. Ảnh không ghi ngày mua sẽ mặc định lấy ngày hôm nay.
+                Hỗ trợ hóa đơn siêu thị, nhà thuốc, đơn Shopee, biên lai chuyển khoản, ảnh chi tiết sổ tiết kiệm. Ảnh không ghi ngày mua sẽ mặc định lấy ngày hôm nay.
               </p>
             </div>
 
@@ -952,6 +973,16 @@ export const ReceiptScannerPanel: React.FC<ReceiptScannerPanelProps> = ({
           </div>
         </div>
       )}
+
+      {/* Ảnh chi tiết sổ tiết kiệm → thẻ xem lại & lưu sổ */}
+      {scannedDeposits.map(d => (
+        <DepositFromScan
+          key={d.key}
+          scanned={d.deposit}
+          fallbackDate={defaultDate || getTodayDateString()}
+          sourceLabel={selectedImages.length > 1 ? d.label : undefined}
+        />
+      ))}
 
       {/* Multi-transaction Result Card */}
       {scannedItems.length > 0 && !receiptForm && (

@@ -120,7 +120,7 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
     } else if (assetType === 'deposit') {
       setDepBank(assetData.bank || '');
       setDepAmountStr(formatCurrencyInput(assetData.amount ?? 0));
-      setDepTerm(String(assetData.termMonths || 6));
+      setDepTerm(String(assetData.termMonths ?? 6));
       setDepRate(String(assetData.interestRate || 5.2));
       setDepStart(assetData.startDate || '');
       setDepRollover(assetData.rollover || 'all');
@@ -194,7 +194,8 @@ export const EditAssetModal: React.FC<EditAssetModalProps> = ({
       saveOpening();
     } else if (assetType === 'deposit') {
       const amt = parseCurrencyInput(depAmountStr);
-      const term = Number(depTerm) || 6;
+      // 0 = sổ kỳ hạn tuần/ngày (ngày đáo hạn giữ nguyên), không tự đổi thành 6 tháng
+      const term = depTerm.trim() === '' ? 6 : Math.max(0, Math.round(Number(depTerm) || 0));
       const rate = Number(depRate) || 5;
       if (amt <= 0) return;
       updateDeposit(assetData.id, {

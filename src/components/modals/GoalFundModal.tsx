@@ -5,7 +5,7 @@ import { BottomSheet, inputClass, labelClass } from '../ui/BottomSheet';
 import { useFinance } from '../../context/FinanceContext';
 import { usePlus } from '../../context/PlusContext';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
-import { calculateDepositAccrued, formatVND, formatVNDShort, getTodayDateString } from '../../utils/formatters';
+import { calculateDepositAccrued, formatDepositTerm, formatVND, formatVNDShort, getTodayDateString } from '../../utils/formatters';
 import { showToast } from '../../utils/toast';
 
 interface GoalFundModalProps {
@@ -283,7 +283,7 @@ export const GoalFundModal: React.FC<GoalFundModalProps> = ({ goalId, mode, onCl
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {d.bank} · {d.termMonths} tháng · {d.interestRate}%
+                    {d.bank} · {formatDepositTerm(d)} · {d.interestRate}%
                   </p>
                   <p className="text-[11px] text-slate-400 truncate">
                     Đáo hạn {d.maturityDate.split('-').reverse().join('/')}
