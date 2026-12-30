@@ -21,30 +21,21 @@ import {
   BarChart3,
   AlertTriangle,
   Lock,
-  CreditCard,
-  PiggyBank,
-  Repeat,
-  Download,
 } from 'lucide-react';
 import { usePlus } from '../../context/PlusContext';
 import { JarBudgetCard } from '../overview/JarBudgetCard';
 import { CategoryCapsCard } from '../overview/CategoryCapsCard';
 import { AutoPostedBanner } from '../overview/AutoPostedBanner';
-import { IncomeBufferCard } from '../overview/IncomeBufferCard';
-import { recurringDueDate, recurringTxId, useFinance } from '../../context/FinanceContext';
+import { useFinance } from '../../context/FinanceContext';
 import { GoalsMiniList } from '../overview/GoalsMiniList';
 import { CardsMiniRow } from '../overview/CardsMiniRow';
-import { spendingByCap } from '../../utils/categoryCaps';
-import { cardCycleSpentLikeBank } from '../../utils/cardSelfLimit';
-import { recurringMatchState } from '../../utils/recurringMatch';
-import { addDays, elapsedDaysInPeriod } from '../../utils/period';
+import { elapsedDaysInPeriod } from '../../utils/period';
 import { CATEGORY_MAP } from '../../constants/categories';
 import { CategoryIcon } from '../CategoryIcon';
 import { ReportMode, ReportsView } from './ReportsView';
 import { Transaction } from '../../types/finance';
 import { EditTransactionModal } from '../modals/EditTransactionModal';
 import {
-  calculateDepositAccrued,
   calculateNetWorthBreakdown,
   formatDateVietnamese,
   formatVND,
@@ -52,9 +43,7 @@ import {
   getTodayDateString,
   shiftMonthString,
 } from '../../utils/formatters';
-import { getCardStatementSummary } from '../../utils/creditCardStatement';
 import { buildAuditSnapshot } from '../../utils/financialAudit';
-import { BACKUP_REMIND_DAYS, daysSinceBackup } from '../../utils/backupReminder';
 
 interface OverviewViewProps {
   onNavigateTab: (tab: any) => void;
@@ -84,7 +73,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   initialSection = 'overview',
 }) => {
   const { data, currentMonth, recordRecurringNow, categoryMap } = useFinance();
-  const { isInPeriod, getRangeForMonth, periodRange, plus, exportFullBackup } = usePlus();
+  const { isInPeriod, getRangeForMonth, periodRange, plus } = usePlus();
   const reportRecords = useReportRecords();
   const [viewSection, setViewSection] = useState<'overview' | 'report'>(initialSection);
   const [reportModeIntent, setReportModeIntent] = useState<ReportMode>('member');
@@ -92,10 +81,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'caps' | 'jars' | 'cards'>('caps');
-  // Khung "Cần chú ý ngay" mặc định thu gọn cho trang Tổng quan ngắn
-  const [alertOpen, setAlertOpen] = useState(false);
   const [showFinDetail, setShowFinDetail] = useState(false);
-  const [, setBackupTick] = useState(0); // vẽ lại sau khi sao lưu để ẩn lời nhắc
   // Lịch mặc định chỉ hiện tuần có hôm nay; bấm để mở cả tháng
   const [calExpanded, setCalExpanded] = useState(false);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -249,7 +235,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const budgetPct = monthlyBudget > 0 ? Math.round((totalExpense / monthlyBudget) * 100) : 0;
   const budgetRemaining = monthlyBudget - totalExpense;
 
-  const now = new Date();
   const [currentY, currentM] = currentMonth.split('-').map(Number);
   const todayStr = getTodayDateString();
   const daysRemainingInMonth =
@@ -258,76 +243,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       : todayStr < periodRange.start
       ? periodRange.totalDays
       : Math.max(0, Math.round((Date.parse(periodRange.end) - Date.parse(todayStr)) / 86_400_000));
-
-  // Smart due reminders
-  const dueItems: Array<{
-    id: string;
-    type: 'card' | 'dep' | 'debt' | 'rec';
-    title: string;
-    subtitle: string;
-    amount?: number;
-    badge: string;
-    isUrgent?: boolean;
-    action?: () => void;
-  }> = [];
-
-  const todayDay = now.getDate();
-  data.cards.forEach(card => {
-    const stmt = getCardStatementSummary(card, data.records, todayStr, plus.stmtOverrides);
-    if (stmt.remainingDue > 0 && stmt.daysUntilDue <= 7) {
-      dueItems.push({
-        id: card.id,
-        type: 'card',
-        title: `Sao kê thẻ ${card.name} (${stmt.statementMonthLabel})`,
-        subtitle: `Chốt ${stmt.statementDateShort} • Hạn thanh toán ${stmt.dueDateShort}`,
-        amount: stmt.remainingDue,
-        badge:
-          stmt.daysUntilDue < 0
-            ? `Quá hạn ${Math.abs(stmt.daysUntilDue)} ngày`
-            : stmt.daysUntilDue === 0
-            ? 'Hạn hôm nay'
-            : `Còn ${stmt.daysUntilDue} ngày`,
-        isUrgent: stmt.daysUntilDue <= 3,
-      });
-    }
-  });
-
-  data.deps
-    .filter(d => !d.closed)
-    .forEach(dep => {
-      const { daysToMaturity, accrued } = calculateDepositAccrued(dep);
-      if (daysToMaturity <= 14) {
-        const overdue = daysToMaturity < 0;
-        dueItems.push({
-          id: dep.id,
-          type: 'dep',
-          title: overdue
-            ? `Sổ tiết kiệm ${dep.bank} đã đáo hạn ${-daysToMaturity} ngày — cần cập nhật tái tục / tất toán`
-            : daysToMaturity === 0
-            ? `Sổ tiết kiệm ${dep.bank} đáo hạn hôm nay`
-            : `Sổ tiết kiệm ${dep.bank} sắp đáo hạn`,
-          subtitle: `Gốc ${formatVNDShort(dep.amount)} + Lãi ${overdue ? 'tới ngày đáo hạn' : 'dự tính'} ${formatVNDShort(accrued)}`,
-          amount: dep.amount,
-          badge: overdue ? `Đã đáo hạn ${-daysToMaturity} ngày` : daysToMaturity === 0 ? 'Đáo hạn hôm nay' : `Còn ${daysToMaturity} ngày`,
-          isUrgent: overdue || daysToMaturity === 0,
-        });
-      }
-    });
-
-  data.debts
-    .filter(d => !d.closed && d.dueDate)
-    .forEach(debt => {
-      const remaining = debt.amount - (debt.paidAmount || 0);
-      dueItems.push({
-        id: debt.id,
-        type: 'debt',
-        title: debt.dir === 'lend' ? `Thu nợ: ${debt.targetName}` : `Trả nợ: ${debt.targetName}`,
-        subtitle: debt.name,
-        amount: remaining,
-        badge: `Hạn: ${debt.dueDate?.slice(8)}/${debt.dueDate?.slice(5, 7)}`,
-        isUrgent: false,
-      });
-    });
 
   // ----- TẦNG 1: KPI (chi tiêu thực: bỏ "không tính báo cáo", trả nợ thẻ, mua hộ) -----
   const kpiSpent = totalExpense;
@@ -341,127 +256,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const kpiPace = kpiElapsed > 0 ? totalExpense / kpiElapsed : 0;
   const kpiForecastSpend = totalExpense + Math.round(kpiPace * daysRemainingInMonth);
   const kpiForecastSave = totalIncome - kpiForecastSpend;
-
-  // ----- TẦNG 2: cảnh báo -----
-  const capSpent = useMemo(
-    () => spendingByCap(plus.categoryCaps, reportRecords, categoryMap, periodRange.start, periodRange.end),
-    [plus.categoryCaps, reportRecords, categoryMap, periodRange.start, periodRange.end]
-  );
-  // Việc cần làm (đáo hạn, sao kê, nợ, khoản định kỳ) hiện thành dòng có biểu tượng;
-  // nhóm chi / thẻ gần hoặc vượt trần gom thành danh sách thanh tiến độ cho gọn.
-  type AlertTask = {
-    key: string;
-    tone: 'red' | 'amber';
-    kind: 'card' | 'dep' | 'debt' | 'rec' | 'backup';
-    title: string;
-    meta: string;
-    onClick: () => void;
-  };
-  type AlertCap = { key: string; name: string; pct: number; onClick: () => void };
-  const alertTasks: AlertTask[] = [];
-  const alertCaps: AlertCap[] = [];
-  dueItems.forEach(item => {
-    const amountStr = item.amount !== undefined ? formatVNDShort(item.amount) : '';
-    let title = item.title;
-    let meta = [amountStr, item.badge].filter(Boolean).join(' · ');
-    if (item.type === 'card') {
-      title = item.title.replace(/^Sao kê thẻ /, '').replace(/\s*\(.*\)$/, '');
-      meta = [`Sao kê ${item.title.match(/\(([^)]*)\)$/)?.[1] || ''}`.trim(), amountStr, item.badge]
-        .filter(Boolean)
-        .join(' · ');
-    } else if (item.type === 'dep') {
-      title = item.title.replace(/\s+(đã đáo hạn|đáo hạn hôm nay|sắp đáo hạn).*$/, '');
-      meta = [item.badge, amountStr].filter(Boolean).join(' · ') + (item.isUrgent ? ' · cần tái tục / tất toán' : '');
-    }
-    alertTasks.push({
-      key: `due_${item.id}`,
-      tone: item.isUrgent ? 'red' : 'amber',
-      kind: item.type,
-      title,
-      meta,
-      onClick: () => (item.type === 'card' ? goDetail('cards') : onNavigateTab('assets')),
-    });
-  });
-  {
-    const monthKey = todayStr.slice(0, 7);
-    const limitDate = addDays(todayStr, 7);
-    const existing = new Set(data.records.map(r => r.id));
-    data.recs
-      .filter(r => r.type === 'out' && r.autoRecord !== false && r.amount > 0)
-      .forEach(r => {
-        const due = recurringDueDate(r.dayOfMonth, monthKey);
-        if (existing.has(recurringTxId(r.id, monthKey))) return;
-        const match = recurringMatchState(r, monthKey, data.records, plus.recurringLinks);
-        if (match.kind === 'linked') return;
-        if (match.kind === 'candidate') {
-          // Có giao dịch giống (bạn tự ghi?) → app không tự ghi; nhắc bạn xác nhận, kể cả khi đã quá hạn
-          if (due > limitDate || (r.lastRecorded || '').slice(0, 7) >= monthKey) return;
-          alertTasks.push({
-            key: `rec_${r.id}`,
-            tone: 'amber',
-            kind: 'rec',
-            title: `${r.name}: đã ghi rồi?`,
-            meta: `${formatVNDShort(r.amount)} · Giống giao dịch ${match.tx.date.slice(8, 10)}/${match.tx.date.slice(5, 7)} · bấm để xác nhận`,
-            onClick: () => onOpenRecurring?.(),
-          });
-          return;
-        }
-        if (due < todayStr || due > limitDate) return;
-        alertTasks.push({
-          key: `rec_${r.id}`,
-          tone: due <= addDays(todayStr, 2) ? 'red' : 'amber',
-          kind: 'rec',
-          title: r.name,
-          meta: `${formatVNDShort(r.amount)} · Định kỳ ngày ${due.slice(8, 10)}/${due.slice(5, 7)}`,
-          onClick: () => onOpenRecurring?.(),
-        });
-      });
-  }
-  {
-    // Nhắc sao lưu JSON định kỳ (mỗi 14 ngày, tính riêng trên máy này). Bấm = tải file sao lưu ngay.
-    const since = daysSinceBackup();
-    if (since === null || since >= BACKUP_REMIND_DAYS) {
-      alertTasks.push({
-        key: 'backup',
-        tone: 'amber',
-        kind: 'backup',
-        title: 'Sao lưu dữ liệu (JSON)',
-        meta: since === null ? 'Máy này · chưa sao lưu lần nào · bấm để tải file' : `Máy này · ${since} ngày chưa sao lưu · bấm để tải file`,
-        onClick: () => {
-          exportFullBackup();
-          setBackupTick(t => t + 1);
-        },
-      });
-    }
-  }
-  plus.categoryCaps.forEach(c => {
-    const used = capSpent[c.id] || 0;
-    if (c.amount <= 0 || used < c.amount * 0.8) return;
-    alertCaps.push({
-      key: `cap_${c.id}`,
-      name: c.name.replace(/\s*\(.*\)$/, ''),
-      pct: Math.round((used / c.amount) * 100),
-      onClick: () => goDetail('caps'),
-    });
-  });
-  data.cards.forEach(card => {
-    const limit = plus.cardSelfLimits?.[card.id] || 0;
-    if (!limit) return;
-    const spentCard = cardCycleSpentLikeBank(card, data, plus.stmtOverrides, todayStr, todayStr, plus.deletedTxIds).spent;
-    if (spentCard < limit * 0.8) return;
-    alertCaps.push({
-      key: `lim_${card.id}`,
-      name: `Trần thẻ ${card.name}`,
-      pct: Math.round((spentCard / limit) * 100),
-      onClick: () => goDetail('cards'),
-    });
-  });
-  alertTasks.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === 'red' ? -1 : 1));
-  alertCaps.sort((x, y) => y.pct - x.pct);
-  const alertCount = alertTasks.length + alertCaps.length;
-  const alertCapsOver = alertCaps.filter(c => c.pct >= 100).length;
-  const ALERT_CAPS_SHOWN = 4;
-  const ALERT_TASKS_COLLAPSED = 2;
 
   const openSpecificReport = (mode: ReportMode, type: 'out' | 'in' = 'out') => {
     setReportModeIntent(mode);
@@ -716,157 +510,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
           )}
 
-          {/* ========== TẦNG 2 — CẦN CHÚ Ý NGAY (tự ẩn khi không có) ========== */}
-          {alertCount > 0 && (
-            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/60 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setAlertOpen(o => !o)}
-                className="w-full px-3 py-2.5 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5 cursor-pointer"
-                aria-expanded={alertOpen}
-              >
-                <AlertTriangle size={13} /> Cần chú ý ngay
-                <span className="normal-case tracking-normal font-bold text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                  {alertCount}
-                </span>
-                <span className="ml-auto flex items-center gap-0.5 normal-case tracking-normal text-[12px] font-bold text-slate-500 dark:text-slate-400">
-                  {alertOpen ? 'Thu gọn' : 'Xem hết'}
-                  <ChevronRight size={14} className={`transition-transform ${alertOpen ? '-rotate-90' : 'rotate-90'}`} />
-                </span>
-              </button>
-
-              {alertTasks.length > 0 && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
-                  {(alertOpen ? alertTasks : alertTasks.slice(0, ALERT_TASKS_COLLAPSED)).map(t => {
-                    const Icon = t.kind === 'card' ? CreditCard : t.kind === 'dep' ? PiggyBank : t.kind === 'debt' ? HandCoins : t.kind === 'backup' ? Download : Repeat;
-                    const toneText = t.tone === 'red' ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300';
-                    return (
-                      <button
-                        key={t.key}
-                        type="button"
-                        onClick={t.onClick}
-                        className={`w-full flex items-center gap-2.5 px-3 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-slate-100 transition-colors ${
-                          alertOpen ? 'py-2.5' : 'py-2'
-                        }`}
-                      >
-                        <span
-                          className={`shrink-0 rounded-lg flex items-center justify-center ${alertOpen ? 'w-8 h-8' : 'w-6 h-6'} ${
-                            t.tone === 'red'
-                              ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300'
-                              : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                          }`}
-                        >
-                          <Icon size={alertOpen ? 16 : 13} />
-                        </span>
-                        {alertOpen ? (
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate">{t.title}</span>
-                            <span className={`block text-[11.5px] font-semibold leading-snug money-mask ${toneText}`}>{t.meta}</span>
-                          </span>
-                        ) : (
-                          <span className="min-w-0 flex-1 flex items-baseline gap-2">
-                            <span className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 truncate">{t.title}</span>
-                            <span className={`ml-auto shrink-0 text-[11.5px] font-semibold money-mask ${toneText}`}>
-                              {t.meta.split(' · ')[t.kind === 'card' ? 2 : t.kind === 'dep' ? 0 : 1] || t.meta.split(' · ')[0]}
-                            </span>
-                          </span>
-                        )}
-                        <ChevronRight size={15} className="shrink-0 text-slate-300 dark:text-slate-600" />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {alertCaps.length > 0 && !alertOpen && (
-                <button
-                  type="button"
-                  onClick={() => goDetail('caps')}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 border-t border-slate-100 dark:border-slate-800 text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                >
-                  <span
-                    className={`shrink-0 w-6 h-6 rounded-lg flex items-center justify-center ${
-                      alertCapsOver > 0
-                        ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300'
-                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                    }`}
-                  >
-                    <PieChart size={13} />
-                  </span>
-                  <span className="min-w-0 flex-1 flex items-baseline gap-2">
-                    <span className="text-[12.5px] font-bold text-slate-800 dark:text-slate-100 truncate">
-                      {alertCapsOver > 0 ? `${alertCapsOver} nhóm vượt trần` : `${alertCaps.length} nhóm sắp chạm trần`}
-                    </span>
-                    <span
-                      className={`ml-auto shrink-0 text-[11.5px] font-semibold ${
-                        alertCaps[0].pct >= 100 ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'
-                      }`}
-                    >
-                      cao nhất {alertCaps[0].pct}%
-                    </span>
-                  </span>
-                  <ChevronRight size={15} className="shrink-0 text-slate-300 dark:text-slate-600" />
-                </button>
-              )}
-
-              {!alertOpen && alertTasks.length > ALERT_TASKS_COLLAPSED && (
-                <button
-                  type="button"
-                  onClick={() => setAlertOpen(true)}
-                  className="w-full py-1.5 border-t border-slate-100 dark:border-slate-800 text-[12px] font-bold text-slate-500 dark:text-slate-400 cursor-pointer"
-                >
-                  + {alertTasks.length - ALERT_TASKS_COLLAPSED} việc khác
-                </button>
-              )}
-
-              {alertCaps.length > 0 && alertOpen && (
-                <div className="border-t border-slate-100 dark:border-slate-800 px-3 pt-2.5 pb-2">
-                  <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
-                    {alertCapsOver > 0
-                      ? `${alertCapsOver} nhóm vượt trần${alertCaps.length > alertCapsOver ? `, ${alertCaps.length - alertCapsOver} nhóm sắp chạm trần` : ''}`
-                      : `${alertCaps.length} nhóm sắp chạm trần`}
-                  </p>
-                  <div className="space-y-1">
-                    {alertCaps.slice(0, ALERT_CAPS_SHOWN).map(c => {
-                      const over = c.pct >= 100;
-                      return (
-                        <button
-                          key={c.key}
-                          type="button"
-                          onClick={c.onClick}
-                          className="w-full grid grid-cols-[minmax(0,1fr)_4.5rem_3rem] items-center gap-2.5 py-1 text-left cursor-pointer active:opacity-70"
-                        >
-                          <span className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-200 truncate">{c.name}</span>
-                          <span className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            <span
-                              className={`block h-full rounded-full ${over ? 'bg-rose-500' : 'bg-amber-400'}`}
-                              style={{ width: `${Math.min(100, c.pct)}%` }}
-                            />
-                          </span>
-                          <span
-                            className={`text-right text-[12.5px] font-bold tabular-nums ${
-                              over ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'
-                            }`}
-                          >
-                            {c.pct}%
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => goDetail('caps')}
-                    className="mt-1.5 w-full flex items-center justify-center gap-1 py-1.5 rounded-xl text-[12px] font-bold text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                  >
-                    {alertCaps.length > ALERT_CAPS_SHOWN ? `Xem cả ${alertCaps.length} nhóm` : 'Xem trần chi tiêu'}
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
           {/* ========== TẦNG 3 — CHI TIẾT DẠNG TAB ========== */}
           <div ref={detailRef} className="space-y-3 scroll-mt-24">
             <div className="grid grid-cols-3 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl gap-1">
@@ -1023,9 +666,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
             )}
           </div>
-
-          {/* VÙNG ĐỆM CHỜ THU NHẬP GIỮA THÁNG */}
-          <IncomeBufferCard onOpenRecurring={onOpenRecurring} onPayCard={onPayCard} onOpenGoals={onOpenGoals} />
 
           {/* 2. CARD 2: TÌNH HÌNH THU CHI THÁNG NÀY + SO SÁNH 5 THÁNG */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
