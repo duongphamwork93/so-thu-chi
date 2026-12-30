@@ -117,6 +117,21 @@ export function parseVietnameseMoneyText(raw: string): number {
 }
 
 // Calculate savings deposit accrued interest
+/**
+ * Chữ kỳ hạn sổ để hiển thị. Sổ kỳ hạn tuần/ngày lưu termMonths = 0, nên lấy số ngày giữa ngày gửi và ngày đáo hạn
+ * (VD 7 ngày → "1 tuần") thay vì hiện "0 tháng".
+ */
+export function formatDepositTerm(deposit: Pick<SavingsDeposit, 'termMonths' | 'startDate' | 'maturityDate'>): string {
+  const months = Math.round(deposit.termMonths || 0);
+  if (months >= 1) return `${months} tháng`;
+  const isYmd = (v?: string) => Boolean(v && /^\d{4}-\d{2}-\d{2}/.test(v));
+  if (isYmd(deposit.startDate) && isYmd(deposit.maturityDate)) {
+    const days = daysUntil(deposit.maturityDate.slice(0, 10), deposit.startDate.slice(0, 10));
+    if (days > 0) return days % 7 === 0 ? `${days / 7} tuần` : `${days} ngày`;
+  }
+  return 'không kỳ hạn';
+}
+
 export function calculateDepositAccrued(deposit: SavingsDeposit): {
   accrued: number;
   maturityInterest: number;

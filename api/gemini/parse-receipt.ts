@@ -255,6 +255,16 @@ export default async function handler(req: any, res: any) {
 Ngày hiện tại (hôm nay) là: ${safeTodayDate}.
 
 QUY TẮC RẤT QUAN TRỌNG:
+0. ẢNH CHI TIẾT SỔ TIẾT KIỆM / TIỀN GỬI CÓ KỲ HẠN:
+- Nếu ảnh là màn hình CHI TIẾT một khoản tiền gửi tiết kiệm (có các dòng như "Số tiền gốc", "Lãi suất", "Kỳ hạn", "Ngày hiệu lực"/"Ngày gửi", "Ngày đến hạn"/"Ngày đáo hạn") thì đây KHÔNG phải hóa đơn: điền object "deposit" và để mảng "transactions" RỖNG [].
+- deposit.amount: số tiền gốc (VNĐ, số nguyên). deposit.interestRate: lãi suất %/năm (VD "0.50%/năm" -> 0.5). deposit.startDate / deposit.maturityDate: YYYY-MM-DD (VD "30 Thg 12, 2026" -> 2026-12-30); để "" nếu ảnh không ghi.
+- deposit.termText: kỳ hạn đúng như ảnh ghi (VD "1 tuần", "6 tháng", "14 ngày"). deposit.termMonths: số tháng nếu kỳ hạn tính theo tháng/năm (12 tháng = 12), còn kỳ hạn theo tuần/ngày thì ghi 0.
+- deposit.bankName: tên ngân hàng NẾU ảnh thực sự ghi/hiện logo rõ, không thì "". deposit.productName: tên sản phẩm tiền gửi ở tiêu đề (VD "Tiền gửi Phát Lộc Online").
+- deposit.accountNumber: số tài khoản/số sổ tiết kiệm (chỉ chữ số). deposit.payoutAccountNumber: số "Tài khoản nhận gốc và lãi"/tài khoản nguồn nếu có (chỉ chữ số).
+- deposit.maturityInterest: số "Lãi cuối kỳ"/"Lãi dự kiến" nếu ảnh có, không thì 0.
+- deposit.rollover: "none" nếu đáo hạn rút cả gốc và lãi / tất toán về tài khoản; "principal" nếu tái tục gốc, lãi trả về tài khoản; "all" nếu tái tục cả gốc và lãi; "" nếu ảnh không ghi.
+- Nếu ảnh KHÔNG phải chi tiết tiền gửi thì KHÔNG điền "deposit".
+
 1. TRÍCH XUẤT NHIỀU KHOẢN GIAO DỊCH (MULTI-TRANSACTIONS):
 - Nếu ảnh chứa NHIỀU ĐƠN HÀNG HOẶC NHIỀU GIAO DỊCH (Ví dụ: danh sách đơn mua có 2 đơn của 2 shop khác nhau; hoặc màn hình sao kê có 2-5 giao dịch):
   BẠN BẮT BUỘC PHẢI TRÍCH XUẤT TẤT CẢ TỪNG GIAO DỊCH / TỪNG ĐƠN HÀNG ĐÓ VÀO MẢNG "transactions".
@@ -312,6 +322,24 @@ Văn bản bổ sung nếu có: ${rawText || ''}`;
                 required: ['merchant', 'amount', 'type', 'category', 'hasDateInImage', 'date', 'note'],
               },
             },
+            deposit: {
+              type: Type.OBJECT,
+              description: 'Chỉ điền khi ảnh là chi tiết một khoản tiền gửi tiết kiệm có kỳ hạn',
+              properties: {
+                bankName: { type: Type.STRING },
+                productName: { type: Type.STRING },
+                accountNumber: { type: Type.STRING },
+                payoutAccountNumber: { type: Type.STRING },
+                amount: { type: Type.NUMBER },
+                interestRate: { type: Type.NUMBER },
+                termText: { type: Type.STRING },
+                termMonths: { type: Type.NUMBER },
+                startDate: { type: Type.STRING },
+                maturityDate: { type: Type.STRING },
+                maturityInterest: { type: Type.NUMBER },
+                rollover: { type: Type.STRING },
+              },
+            },
             merchant: { type: Type.STRING },
             hasDateInImage: { type: Type.BOOLEAN },
             date: { type: Type.STRING },
@@ -326,6 +354,35 @@ Văn bản bổ sung nếu có: ${rawText || ''}`;
     );
 
     const parsed = JSON.parse(response.text || '{}');
+
+    // Ảnh chi tiết sổ tiết kiệm: chuẩn hoá rồi trả riêng, không coi là khoản chi/thu
+    const dep = parsed.deposit;
+    const depAmount = Math.round(Number(dep?.amount) || 0);
+    if (dep && depAmount > 0) {
+      const ymd = (v: unknown) => {
+        const c = typeof v === 'string' ? v.trim() : '';
+        return /^\d{4}-\d{2}-\d{2}$/.test(c) && !Number.isNaN(Date.parse(c)) ? c : '';
+      };
+      const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '').slice(0, 30);
+      const text = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n);
+      parsed.deposit = {
+        bankName: text(dep.bankName, 60),
+        productName: text(dep.productName, 80),
+        accountNumber: digits(dep.accountNumber),
+        payoutAccountNumber: digits(dep.payoutAccountNumber),
+        amount: depAmount,
+        interestRate: Math.max(0, Math.min(30, Number(dep.interestRate) || 0)),
+        termText: text(dep.termText, 30),
+        termMonths: Math.max(0, Math.min(600, Math.round(Number(dep.termMonths) || 0))),
+        startDate: ymd(dep.startDate),
+        maturityDate: ymd(dep.maturityDate),
+        maturityInterest: Math.max(0, Math.round(Number(dep.maturityInterest) || 0)),
+        rollover: ['all', 'principal', 'none'].includes(dep.rollover) ? dep.rollover : '',
+      };
+      parsed.transactions = [];
+      return res.status(200).json({ success: true, data: parsed });
+    }
+    delete parsed.deposit;
 
     const resolveTxDate = (rawDate: unknown, hasDateFlag: unknown) => {
       const cleaned = typeof rawDate === 'string' ? rawDate.trim() : '';

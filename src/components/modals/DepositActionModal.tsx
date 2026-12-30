@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Check, PiggyBank, ArrowDownRight, CheckCircle2, Wallet, Calendar } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { SavingsDeposit } from '../../types/finance';
-import { formatVND, calculateDepositAccrued } from '../../utils/formatters';
+import { formatVND, calculateDepositAccrued, formatDepositTerm } from '../../utils/formatters';
 import { formatCurrencyInput, parseCurrencyInput } from '../../utils/numberFormatters';
 import confetti from 'canvas-confetti';
 
@@ -125,7 +125,7 @@ export const DepositActionModal: React.FC<DepositActionModalProps> = ({
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 dark:text-slate-400">Lãi suất & Kỳ hạn:</span>
-              <span className="font-semibold text-emerald-600">{deposit.interestRate}%/năm • {deposit.termMonths} tháng</span>
+              <span className="font-semibold text-emerald-600">{deposit.interestRate}%/năm • {formatDepositTerm(deposit)}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 dark:text-slate-400">Ngày đáo hạn:</span>
