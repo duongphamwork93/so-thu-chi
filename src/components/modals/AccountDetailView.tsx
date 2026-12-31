@@ -12,6 +12,8 @@ import {
   ChevronDown,
   Wallet,
   CreditCard as CardIcon,
+  ArrowRightLeft,
+  Trash2,
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { CategoryIcon } from '../CategoryIcon';
@@ -50,7 +52,7 @@ const DATE_RANGE_LABELS: Record<DateRangeKey, string> = {
 };
 
 export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, onClose }) => {
-  const { data, categoryMap } = useFinance();
+  const { data, categoryMap, deleteTransfer } = useFinance();
   const { plus, updatePlus } = usePlus();
 
   const [dateRange, setDateRange] = useState<DateRangeKey>('30days');
@@ -107,7 +109,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
 
     type TimelineEvent =
       | { kind: 'tx'; id: string; date: string; createdAt: number; deltaEffect: number }
-      | { kind: 'xfer'; date: string; createdAt: number; deltaEffect: number };
+      | { kind: 'xfer'; id: string; date: string; createdAt: number; deltaEffect: number };
 
     const events: TimelineEvent[] = accountTransactions.map(tx => ({
       kind: 'tx',
@@ -129,6 +131,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
         if (x.fromId === target.id) {
           events.push({
             kind: 'xfer',
+            id: x.id,
             date: x.date || '',
             createdAt: xferCreatedAt(x),
             deltaEffect: -(Number(x.amount) || 0),
@@ -136,6 +139,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
         } else if (x.toId === target.id) {
           events.push({
             kind: 'xfer',
+            id: x.id,
             date: x.date || '',
             createdAt: xferCreatedAt(x),
             deltaEffect: Number(x.amount) || 0,
@@ -160,9 +164,7 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
         crossed = true;
         running = op.balance;
       }
-      if (ev.kind === 'tx') {
-        map.set(ev.id, running);
-      }
+      map.set(ev.kind === 'tx' ? ev.id : `xfer:${ev.id}`, running);
       running -= ev.deltaEffect;
     }
 
@@ -209,6 +211,39 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
       return true;
     });
   }, [accountTransactions, dateRange, searchQuery, categoryMap, beneficiariesMap]);
+
+  // Chuyển tiền đi/đến ví này: hiện thành dòng riêng (không tính vào Tổng thu / Tổng chi)
+  const filteredXfers = useMemo(() => {
+    if (!target || isCard) return [];
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const thisMonthPrefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+    const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonthPrefix = `${lm.getFullYear()}-${pad(lm.getMonth() + 1)}`;
+    const d30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+    const cut30 = `${d30.getFullYear()}-${pad(d30.getMonth() + 1)}-${pad(d30.getDate())}`;
+    const q = searchQuery.trim().toLowerCase();
+    return (data.xfers || []).filter((x: any) => {
+      if (!x || (x.fromId !== target.id && x.toId !== target.id)) return false;
+      const d = x.date || '';
+      if (dateRange === '30days' && d < cut30) return false;
+      if (dateRange === 'thisMonth' && !d.startsWith(thisMonthPrefix)) return false;
+      if (dateRange === 'lastMonth' && !d.startsWith(lastMonthPrefix)) return false;
+      if (q) {
+        const other = data.accts.find(a => a.id === (x.fromId === target.id ? x.toId : x.fromId))?.name || '';
+        if (!(x.note || '').toLowerCase().includes(q) && !String(x.amount).includes(q) && !other.toLowerCase().includes(q) && !'chuyển tiền'.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [data.xfers, data.accts, target, isCard, dateRange, searchQuery]);
+  const xfersByDate = useMemo(() => {
+    const m: Record<string, any[]> = {};
+    filteredXfers.forEach((x: any) => {
+      const d = x.date || 'Khác';
+      (m[d] = m[d] || []).push(x);
+    });
+    return m;
+  }, [filteredXfers]);
 
   const totalIn = useMemo(
     () => filteredTransactions.filter(t => t.type !== 'out').reduce((s, t) => s + t.amount, 0),
@@ -278,27 +313,35 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
     Object.keys(checkpointsByDate).forEach(d => {
       if (!groups[d]) groups[d] = [];
     });
+    Object.keys(xfersByDate).forEach(d => {
+      if (!groups[d]) groups[d] = [];
+    });
     if (showOpening && opening && !groups[opening.date]) groups[opening.date] = [];
     return Object.entries(groups).sort(([a], [b]) => b.localeCompare(a));
-  }, [filteredTransactions, checkpointsByDate, showOpening, opening]);
+  }, [filteredTransactions, checkpointsByDate, xfersByDate, showOpening, opening]);
 
   // Xen thanh mốc chốt vào giữa các giao dịch trong ngày theo thời điểm ghi
   type Row =
     | { kind: 'tx'; tx: Transaction }
+    | { kind: 'xf'; x: any }
     | { kind: 'cp'; cp: { id: string; timestamp: number; balance: number } }
     | { kind: 'op' };
   const mergeRows = (dateStr: string, items: Transaction[]): Row[] => {
     const cps = [...(checkpointsByDate[dateStr] || [])];
     const rows: Row[] = [];
     let opPending = Boolean(showOpening && opening && opening.date === dateStr);
-    items.forEach(tx => {
-      while (cps.length && cps[0].timestamp >= (tx.createdAt || 0)) rows.push({ kind: 'cp', cp: cps.shift()! });
+    const entries: { row: Row; date: string; createdAt: number }[] = [
+      ...items.map(tx => ({ row: { kind: 'tx', tx } as Row, date: tx.date, createdAt: tx.createdAt || 0 })),
+      ...(xfersByDate[dateStr] || []).map((x: any) => ({ row: { kind: 'xf', x } as Row, date: x.date || '', createdAt: xferCreatedAt(x) })),
+    ].sort((a, b) => b.createdAt - a.createdAt);
+    entries.forEach(e => {
+      while (cps.length && cps[0].timestamp >= e.createdAt) rows.push({ kind: 'cp', cp: cps.shift()! });
       // Giao dịch đã gói trong số đầu kỳ nằm dưới mốc
-      if (opPending && !countsAfterOpening(opening, tx.date, tx.createdAt)) {
+      if (opPending && !countsAfterOpening(opening, e.date, e.createdAt)) {
         rows.push({ kind: 'op' });
         opPending = false;
       }
-      rows.push({ kind: 'tx', tx });
+      rows.push(e.row);
     });
     cps.forEach(cp => rows.push({ kind: 'cp', cp }));
     if (opPending) rows.push({ kind: 'op' });
@@ -659,6 +702,54 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({ target, on
                               >
                                 ×
                               </button>
+                            </div>
+                          );
+                        }
+                        if (row.kind === 'xf') {
+                          const x = row.x;
+                          const outgoing = x.fromId === target?.id;
+                          const otherName = data.accts.find(a => a.id === (outgoing ? x.toId : x.fromId))?.name || 'Ví đã xoá';
+                          const amt = Number(x.amount) || 0;
+                          const runningX = afterBalanceMap.get(`xfer:${x.id}`);
+                          return (
+                            <div key={x.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
+                                  <ArrowRightLeft size={18} />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                    {outgoing ? `Chuyển sang ${otherName}` : `Nhận từ ${otherName}`}
+                                  </p>
+                                  {x.note && !/^Chuyển từ .+ sang .+$/.test(x.note) && (
+                                    <p className="text-xs italic text-slate-500 dark:text-slate-400 truncate mt-0.5">{x.note}</p>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <div className="text-right">
+                                  <p className={`money-mask font-extrabold text-sm sm:text-base ${outgoing ? 'text-rose-500' : 'text-green-600 dark:text-green-400'}`}>
+                                    {outgoing ? '-' : '+'}
+                                    {formatVND(amt)}
+                                  </p>
+                                  {runningX !== undefined && (
+                                    <p className="money-mask text-[11px] text-slate-400 dark:text-slate-500">({formatVND(runningX)})</p>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (confirm(`Xoá lần chuyển ${formatVND(amt)} ${outgoing ? 'sang' : 'từ'} ${otherName}? Số dư hai ví sẽ được trả lại như trước khi chuyển.`)) {
+                                      deleteTransfer(x.id);
+                                    }
+                                  }}
+                                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                  aria-label="Xoá lần chuyển tiền này"
+                                  title="Xoá lần chuyển tiền này"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
                             </div>
                           );
                         }
