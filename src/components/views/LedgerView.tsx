@@ -11,6 +11,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Trash2,
+  ArrowRightLeft,
   Eraser,
   Wallet,
   ChevronDown,
@@ -40,6 +41,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
     data,
     currentMonth,
     deleteTransaction,
+    deleteTransfer,
     categoryMap,
     allExpenseCategories,
     allIncomeCategories,
@@ -152,6 +154,32 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
 
     return Object.entries(groups).sort(([dateA], [dateB]) => dateB.localeCompare(dateA));
   }, [filteredRecords]);
+
+  // Chuyển tiền giữa các ví: hiện trong sổ để đối chiếu, KHÔNG cộng vào tổng thu/chi
+  const filteredXfers = useMemo(() => {
+    if (typeFilter !== 'all' || selectedCat !== 'all') return [];
+    const q = searchQuery.trim().toLowerCase();
+    return (data.xfers || []).filter((x: any) => {
+      if (!x || !isInPeriod(x.date)) return false;
+      if (selectedAccount !== 'all' && x.fromId !== selectedAccount && x.toId !== selectedAccount) return false;
+      if (q) {
+        const names = [x.fromId, x.toId].map(id => data.accts.find(a => a.id === id)?.name || '').join(' ').toLowerCase();
+        if (!(x.note || '').toLowerCase().includes(q) && !String(x.amount).includes(q) && !names.includes(q) && !'chuyển tiền'.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [data.xfers, data.accts, isInPeriod, typeFilter, selectedCat, selectedAccount, searchQuery]);
+
+  const dayGroups = useMemo(() => {
+    const recMap = new Map(groupedByDate);
+    const xferMap = new Map<string, any[]>();
+    filteredXfers.forEach((x: any) => {
+      if (!xferMap.has(x.date)) xferMap.set(x.date, []);
+      xferMap.get(x.date)!.push(x);
+    });
+    const dates = Array.from(new Set([...recMap.keys(), ...xferMap.keys()])).sort((a, b) => b.localeCompare(a));
+    return dates.map(d => [d, recMap.get(d) || [], xferMap.get(d) || []] as const);
+  }, [groupedByDate, filteredXfers]);
 
   // Helper for MISA day presentation
   const getDayDetails = (dateStr: string) => {
@@ -345,7 +373,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
       </div>
 
       {/* 3. MISA GROUPED TRANSACTIONS LIST WITH BOLD DAY NUMBER */}
-      {groupedByDate.length === 0 ? (
+      {dayGroups.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-10 border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3">
           <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">
             Không tìm thấy giao dịch nào phù hợp
@@ -360,7 +388,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
         </div>
       ) : (
         <div className="space-y-4">
-          {groupedByDate.map(([dateStr, items]) => {
+          {dayGroups.map(([dateStr, items, dayXfers]) => {
             const { dayNum, dayLabel, monthYear } = getDayDetails(dateStr);
             const dayExpense = items.reduce((sum, i) => sum + (reportByBase.get(i.id)?.spend || 0), 0);
             const dayIncome = items.reduce((sum, i) => sum + (reportByBase.get(i.id)?.income || 0), 0);
@@ -494,6 +522,50 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onOpenAddModal, onOpenRe
                         </div>
                       </div>
                       <BundleDetails tx={tx} items={plus.txSplits?.[tx.id]} index={bundleIndex} catName={k => categoryMap[k]?.name || 'Khác'} className="px-3.5 sm:px-4 pb-3.5 -mt-2 sm:pl-[4.5rem]" />
+                      </div>
+                    );
+                  })}
+                  {dayXfers.map((x: any) => {
+                    const fromName = data.accts.find(a => a.id === x.fromId)?.name || 'Ví đã xoá';
+                    const toName = data.accts.find(a => a.id === x.toId)?.name || 'Ví đã xoá';
+                    const viewingTo = selectedAccount !== 'all' && x.toId === selectedAccount;
+                    const viewingFrom = selectedAccount !== 'all' && x.fromId === selectedAccount;
+                    return (
+                      <div key={x.id} className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
+                            <ArrowRightLeft size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">Chuyển tiền</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {fromName} → {toName}
+                              {x.note && !/^Chuyển từ .+ sang .+$/.test(x.note) ? ` · ${x.note}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <p
+                            className={`money-mask font-black text-sm sm:text-base ${
+                              viewingTo ? 'text-green-600 dark:text-green-400' : viewingFrom ? 'text-rose-500' : 'text-blue-600 dark:text-blue-400'
+                            }`}
+                          >
+                            {viewingTo ? '+' : viewingFrom ? '-' : ''}
+                            {formatVND(Number(x.amount) || 0)}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm(`Xoá lần chuyển ${formatVND(Number(x.amount) || 0)} từ ${fromName} sang ${toName}? Số dư hai ví sẽ được trả lại như trước khi chuyển.`)) {
+                                deleteTransfer(x.id);
+                              }
+                            }}
+                            className="w-9 h-9 rounded-xl flex items-center justify-center bg-rose-50/70 dark:bg-rose-950/30 text-rose-500 hover:text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/50 active:scale-95 transition-all cursor-pointer"
+                            title="Xoá lần chuyển tiền này"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}

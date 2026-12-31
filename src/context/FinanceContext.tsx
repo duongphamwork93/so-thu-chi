@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { computeFx, fmtPct, fmtRate, fmtUsd, getRecurringFx } from '../utils/fx';
-import { countsForBalance } from '../utils/openings';
+import { countsForBalance, xferCreatedAt } from '../utils/openings';
 import {
   collection,
   deleteDoc,
@@ -248,6 +248,8 @@ interface FinanceContextType {
   updateAccount: (id: string, updates: Partial<Account>) => void;
   deleteAccount: (id: string) => void;
   transferMoney: (fromAccId: string, toAccId: string, amount: number, note?: string) => void;
+  /** Xoá một lần chuyển tiền giữa ví: hoàn lại số dư 2 ví (chỉ phần đã tính sau mốc đầu kỳ). */
+  deleteTransfer: (id: string) => void;
   /** Nhập nhiều dòng sao kê một lần (giao dịch + chuyển khoản), cập nhật số dư theo mốc đầu kỳ. */
   /** `out` (tuỳ chọn) nhận lại các giao dịch vừa tạo (có id thật) */
   importBankItems: (items: BankImportItem[], out?: Transaction[]) => number;
@@ -1449,6 +1451,55 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
       await batch.commit().catch(err =>
         handleFirestoreError(err, OperationType.WRITE, `users/${uid}/transfers/${xferId}`)
+      );
+    });
+  };
+
+  const deleteTransfer = (id: string) => {
+    const prevSnap = dataRef.current;
+    const x = (prevSnap.xfers || []).find((t: any) => t.id === id);
+    if (!x) return;
+    notifyTxDeleted([id]);
+    const amount = Number(x.amount) || 0;
+    const createdAt = xferCreatedAt(x);
+    // Chỉ hoàn lại phần đã thực sự làm đổi số dư (sau mốc đầu kỳ của từng ví)
+    const fromDelta = prevSnap.accts.some(a => a.id === x.fromId) && countsForBalance(x.fromId, x.date, createdAt) ? amount : 0;
+    const toDelta = prevSnap.accts.some(a => a.id === x.toId) && countsForBalance(x.toId, x.date, createdAt) ? -amount : 0;
+    const applyAccts = (accts: Account[]) =>
+      accts.map(a => {
+        if (a.id === x.fromId && fromDelta) return { ...a, balance: a.balance + fromDelta };
+        if (a.id === x.toId && toDelta) return { ...a, balance: a.balance + toDelta };
+        return a;
+      });
+    dataRef.current = {
+      ...dataRef.current,
+      accts: applyAccts(dataRef.current.accts),
+      xfers: (dataRef.current.xfers || []).filter((t: any) => t.id !== id),
+    };
+    setData(prev => ({
+      ...prev,
+      accts: applyAccts(prev.accts),
+      xfers: (prev.xfers || []).filter((t: any) => t.id !== id),
+    }));
+
+    runCloudWrite(async uid => {
+      const batch = writeBatch(db);
+      const xferId = sanitizeId(id);
+      batch.delete(doc(db, 'users', uid, 'transfers', xferId));
+      if (fromDelta) {
+        batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(x.fromId)), {
+          balance: increment(fromDelta),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (toDelta) {
+        batch.update(doc(db, 'users', uid, 'accounts', sanitizeId(x.toId)), {
+          balance: increment(toDelta),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit().catch(err =>
+        handleFirestoreError(err, OperationType.DELETE, `users/${uid}/transfers/${xferId}`)
       );
     });
   };
@@ -3001,6 +3052,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateAccount,
         deleteAccount,
         transferMoney,
+        deleteTransfer,
         importBankItems,
         applySyncChanges,
         setTransactionsCategory,
